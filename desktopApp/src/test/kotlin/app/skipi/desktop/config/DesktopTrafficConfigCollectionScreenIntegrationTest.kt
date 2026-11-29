@@ -1159,8 +1159,14 @@ FINAL,DIRECT"""
             assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_invalid)))
             clickTopBarBack(screen.scene)
 
-            assertNotNull(awaitText(screen.scene, fixture.target.name), "Rejected raw content should still leave the editor")
-            assertEquals(0, screen.libraryTransformCount(), "An Error diagnostic must reject the document before persistence")
+            // The rejected draft stays open with the reason; a second Back with the same text gives it up.
+            assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_edit_title)))
+            assertEquals(fixture.library, screen.persistedLibrary())
+            val attempts = screen.libraryTransformCount()
+            clickTopBarBack(screen.scene)
+
+            assertNotNull(awaitText(screen.scene, fixture.target.name), "A second Back should leave the editor")
+            assertEquals(attempts, screen.libraryTransformCount(), "Giving the draft up must not save it again")
             assertEquals(fixture.library, screen.persistedLibrary())
         }
     }

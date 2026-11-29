@@ -797,17 +797,23 @@ internal fun DesktopConfigsScreen(
     var rejectedLeaveSnapshot by remember { mutableStateOf<List<Any>?>(null) }
     fun saveEditor(name: String, content: String, sourceUrl: String, updateLocked: Boolean): Boolean {
         val draft = editorDraft ?: return false
-        return persist(
+        val basics = desktopConfigEditorBasics(
+            openedBasics = DesktopConfigEditorBasics(draft.name, draft.sourceUrl, draft.updateLocked),
+            openedContent = draft.content,
+            formBasics = DesktopConfigEditorBasics(name, sourceUrl, updateLocked),
+            content = content,
+        )
+        val saved = persist(
                 transform = { latest ->
                     when (
                         val save = applyDesktopConfigEditorSave(
                             library = latest,
                             id = draft.id,
                             lastUpdatedAtMillis = draft.lastUpdatedAtMillis,
-                            name = name,
+                            name = basics.name,
                             content = content,
-                            sourceUrl = sourceUrl,
-                            updateLocked = updateLocked,
+                            sourceUrl = basics.sourceUrl,
+                            updateLocked = basics.updateLocked,
                         )
                     ) {
                         is DesktopConfigEditorSaveResult.Rejected -> throw DesktopConfigEditorSaveRejected(save.message)
@@ -820,6 +826,9 @@ internal fun DesktopConfigsScreen(
                     editorDraft = null
                 },
             )
+        // The reason stays on the open editor, and lets a second Back give the rejected draft up.
+        if (!saved) editorSaveError = message
+        return saved
     }
     val openDraft = editorDraft
     if (openDraft != null) {

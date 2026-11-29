@@ -8,12 +8,54 @@ import features.config.ConfigProfile
 import features.config.TrafficConfigResourceSettings
 import features.config.TrafficConfigState
 import features.config.analyzeShadowrocketConfig
+import features.config.skipiSectionValues
+import features.config.withSkipiSettingsReadFromRawConfig
 import features.config.ShadowrocketConfigDiagnosticSeverity
 
 /** Result of preparing one Desktop profile-editor save for the existing library adapter. */
 internal sealed interface DesktopConfigEditorSaveResult {
     data class Saved(val library: DesktopConfigLibrary) : DesktopConfigEditorSaveResult
     data class Rejected(val message: String) : DesktopConfigEditorSaveResult
+}
+
+/** The three basics the raw editor shows both as form fields and as `[SKIPI]` lines of the text. */
+internal data class DesktopConfigEditorBasics(val name: String, val sourceUrl: String, val updateLocked: Boolean)
+
+/**
+ * A form field left as the editor opened it gives way to the same setting edited in the text, as the raw editor on
+ * Android takes it from the document. A field the user changed wins over the text.
+ */
+internal fun desktopConfigEditorBasics(
+    openedBasics: DesktopConfigEditorBasics,
+    openedContent: String,
+    formBasics: DesktopConfigEditorBasics,
+    content: String,
+): DesktopConfigEditorBasics {
+    val before = openedContent.skipiSectionValues()
+    val after = content.skipiSectionValues()
+    val document = TrafficConfigState(
+        id = 0,
+        name = formBasics.name,
+        sourceUrl = formBasics.sourceUrl,
+        updateLocked = formBasics.updateLocked,
+        rawConfig = content,
+    ).withSkipiSettingsReadFromRawConfig()
+    fun <T> pick(key: String, opened: T, form: T, written: T): T =
+        if (form == opened && after[key] != null && after[key]?.lastOrNull() != before[key]?.lastOrNull()) {
+            written
+        } else {
+            form
+        }
+    return DesktopConfigEditorBasics(
+        name = pick("profile-name", openedBasics.name, formBasics.name, document.name),
+        sourceUrl = pick("profile-update-url", openedBasics.sourceUrl, formBasics.sourceUrl, document.sourceUrl),
+        updateLocked = pick(
+            "profile-update-locked",
+            openedBasics.updateLocked,
+            formBasics.updateLocked,
+            document.updateLocked,
+        ),
+    )
 }
 
 /**
