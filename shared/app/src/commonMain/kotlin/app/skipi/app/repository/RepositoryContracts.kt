@@ -45,12 +45,6 @@ interface ProxyServerRepository {
     suspend fun remove(serverId: Int)
 }
 
-/** Validates a Home selection against the current catalogue before persisting it. */
-suspend fun ProxyServerRepository.selectExisting(serverId: Int) {
-    require(servers.value.any { it.id == serverId }) { "Unknown proxy server ID: $serverId" }
-    select(serverId)
-}
-
 /** Storage-independent subscription catalog and refresh boundary. */
 interface SubscriptionRepository {
     val subscriptions: StateFlow<List<SubscriptionRecord>>

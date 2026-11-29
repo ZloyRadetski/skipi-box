@@ -244,20 +244,6 @@ class DesktopProxyHomeEffectTest {
     }
 
     @Test
-    fun reorderItemSwapsAdjacentElementsAndRejectsBoundary() {
-        val list = listOf("A", "B", "C")
-        assertEquals(listOf("B", "A", "C"), list.reorderItem(0, 1))
-        assertEquals(listOf("A", "C", "B"), list.reorderItem(1, 1))
-        assertEquals(listOf("B", "A", "C"), list.reorderItem(1, -1))
-
-        // Boundary moves
-        assertNull(list.reorderItem(0, -1))
-        assertNull(list.reorderItem(2, 1))
-        assertNull(list.reorderItem(0, 0))
-        assertNull(list.reorderItem(5, 1))
-    }
-
-    @Test
     fun reorderServerInLibraryMovesToTargetIdAndPreservesMetadata() {
         val s1 = DesktopStoredProxyServer(id = 1, serverJson = "json1", subscriptionId = 10)
         val s2 = DesktopStoredProxyServer(id = 2, serverJson = "json2", subscriptionId = 20)

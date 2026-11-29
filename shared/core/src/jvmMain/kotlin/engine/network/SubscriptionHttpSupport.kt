@@ -98,14 +98,6 @@ fun InputStream.readUtf8Limited(maxBytes: Int, exceeded: () -> Throwable): Strin
 }
 
 /**
- * Android's SOCKS implementation does not consistently expose the proxy host to [Authenticator], but the
- * dynamically allocated local port is unique.
- */
-fun isSocksProxyAuthenticationRequest(requestingPort: Int, proxyPort: Int): Boolean {
-    return requestingPort == proxyPort && proxyPort in 1..65_535
-}
-
-/**
  * True when [requestorType]/[protocol] describe a SOCKS (or proxy) credential challenge rather than a web
  * server's 401 that merely arrives on the same port. The JDK reports SOCKS handshakes as protocol "SOCKS5".
  */

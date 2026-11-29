@@ -143,17 +143,3 @@ private fun URI.toUrlConnection(
 }
 
 private const val ResourceFileDefaultUserAgent = "SKIPI/1.0"
-
-internal fun overallProgress(
-    fileIndex: Int,
-    fileCount: Int,
-    downloadedBytes: Long,
-    totalBytes: Long,
-): Int? {
-    return resourceFileUpdateOverallProgress(
-        fileIndex = fileIndex,
-        fileCount = fileCount,
-        downloadedBytes = downloadedBytes,
-        totalBytes = totalBytes,
-    )
-}

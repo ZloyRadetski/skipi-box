@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 class CustomXrayDnsRewriterTest {
     @Test
     fun replacesFixedDnsPartsWhileKeepingTheCustomProxyAndRules() {
-        val result = rewriteCustomXrayDnsConfig(
+        val result = rewriteCustomXrayDnsConfigWithReport(
             CustomXrayDnsRewriteRequest(
                 config = buildJsonObject {
                     put("fakedns", buildJsonObject {})
@@ -63,7 +63,7 @@ class CustomXrayDnsRewriterTest {
                 dnsHijackInboundTags = listOf(XrayTags.VPN_TUN_INBOUND),
                 directOutbound = buildFreedomOutbound(XrayTags.DIRECT, "UseIPv4"),
             ),
-        )
+        ).config
 
         val outboundTags = result.getValue("outbounds").jsonArray.map { outbound ->
             outbound.jsonObject["tag"]?.jsonPrimitive?.content

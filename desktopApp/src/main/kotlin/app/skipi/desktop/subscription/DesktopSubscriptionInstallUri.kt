@@ -31,10 +31,6 @@ data class DesktopSubscriptionInstallUri(
 /** Shared client format names retained under the desktop API name. */
 typealias DesktopSubscriptionInstallSource = SubscriptionInstallSource
 
-/** Convenience form for import integrations. */
-fun String.toDesktopSubscriptionInstallUriOrNull(): DesktopSubscriptionInstallUri? =
-    DesktopSubscriptionInstallUri.parseOrNull(this)
-
 /** Parses existing clipboard install formats plus SKIPI subscription links supported by Android. */
 fun String.toDesktopSubscriptionInstallClipboardUriOrNull(): DesktopSubscriptionInstallUri? {
     DesktopSubscriptionInstallUri.parseOrNull(this)?.let { return it }

@@ -126,10 +126,6 @@ private fun buildProxyOutbound(
     return outbound
 }
 
-/** The transport overlay [renderXrayOutbounds] gives a proxy outbound, for hosts that hold rendered outbounds. */
-fun JsonObject.withXrayProxyOutboundTransport(transport: XrayOutboundTransportOptions): JsonObject =
-    applyProxyOutboundTransport(transport)
-
 private fun JsonObject.applyProxyOutboundTransport(transport: XrayOutboundTransportOptions): JsonObject {
     if (stringValue("protocol") == ProxyServerConstants.PROTOCOL_WIREGUARD) {
         val settings = objectValue("settings") ?: buildJsonObject {}
@@ -150,30 +146,4 @@ private fun JsonObject.applyProxyOutboundTransport(transport: XrayOutboundTransp
         put("tcpKeepAliveIdle", transport.tcpSockopt.tcpKeepAliveIdle)
         put("tcpUserTimeout", transport.tcpSockopt.tcpUserTimeout)
     }
-}
-
-/**
- * Applies the same Mux and Fragment overlay as [renderXrayOutbounds] to already rendered
- * proxy outbounds. The caller appends [buildXrayFragmentOutbound] when [fragment] is set.
- */
-fun List<JsonObject>.withXrayMuxAndFragmentOverlay(
-    mux: XrayMuxOutboundOptions?,
-    fragment: XrayFragmentOutboundOptions?,
-): List<JsonObject> = map { source ->
-    var outbound = source
-    if (outbound.isNaiveOutbound()) return@map outbound
-    if (outbound.isXdriveOutbound()) {
-        outbound = outbound.updated { put("mux", xdriveMuxConfig(mux)) }
-    } else {
-        mux?.let {
-            outbound = outbound.updated {
-                put(
-                    "mux",
-                    buildXrayMuxConfig(it.concurrency, it.xudpConcurrency, it.xudpProxyUdp443Mode),
-                )
-            }
-        }
-    }
-    if (fragment != null) outbound = outbound.withDialerProxyTag(XrayTags.FRAGMENT)
-    outbound
 }

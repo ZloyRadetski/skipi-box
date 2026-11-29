@@ -749,7 +749,6 @@ private val TcpStartupTransports = setOf(
 
 private const val LogTag = "ProxyLatencyTest"
 private const val FailedDelayMillis = -1L
-private const val StartupCandidateCount = 1
 private const val CachedCandidateAttempts = 4
 /** Total budget for parallel cached-candidate verification. */
 private const val CachedCandidateBudgetMillis = 800L

@@ -58,14 +58,14 @@ class DesktopServerLibraryTest {
         val refreshed = DesktopServerLibraries.replaceSubscriptionServers(withTwoGroups, subscriptionId = 10, servers = listOf(second))
 
         assertEquals(3, refreshed.servers.size)
-        assertEquals(1, DesktopServerLibraries.serversForSubscription(refreshed, 10).size)
-        assertEquals(1, DesktopServerLibraries.serversForSubscription(refreshed, 20).size)
+        assertEquals(1, refreshed.servers.filter { it.subscriptionId == 10 }.size)
+        assertEquals(1, refreshed.servers.filter { it.subscriptionId == 20 }.size)
         assertEquals(1, refreshed.servers.count { it.subscriptionId == null })
 
         val removed = DesktopServerLibraries.removeSubscriptionServers(refreshed, 10)
         assertEquals(2, removed.servers.size)
-        assertEquals(0, DesktopServerLibraries.serversForSubscription(removed, 10).size)
-        assertEquals(1, DesktopServerLibraries.serversForSubscription(removed, 20).size)
+        assertEquals(0, removed.servers.filter { it.subscriptionId == 10 }.size)
+        assertEquals(1, removed.servers.filter { it.subscriptionId == 20 }.size)
     }
 
     @Test
@@ -91,7 +91,7 @@ class DesktopServerLibraryTest {
 
         assertEquals(manualJson, refreshed.servers.single { it.id == 1 }.serverJson)
         assertEquals(otherJson, refreshed.servers.single { it.id == 2 }.serverJson)
-        assertEquals("New", DesktopServerLibraries.serversForSubscription(refreshed, 10).single().decode().getOrThrow().getInfo().remarks)
+        assertEquals("New", refreshed.servers.filter { it.subscriptionId == 10 }.single().decode().getOrThrow().getInfo().remarks)
     }
 
     @Test
@@ -152,7 +152,7 @@ class DesktopServerLibraryTest {
         )
         val selected = DesktopServerLibraries.select(
             initial,
-            DesktopServerLibraries.serversForSubscription(initial, 10).single { it.decode().getOrThrow().getInfo().remarks == "Two" }.id,
+            initial.servers.filter { it.subscriptionId == 10 }.single { it.decode().getOrThrow().getInfo().remarks == "Two" }.id,
         )
 
         val refreshed = DesktopServerLibraries.replaceSubscriptionServers(
@@ -163,8 +163,8 @@ class DesktopServerLibraryTest {
 
         assertEquals(selected.selectedServerId, refreshed.selectedServerId)
         assertEquals(
-            DesktopServerLibraries.serversForSubscription(selected, 10).map { it.id }.toSet(),
-            DesktopServerLibraries.serversForSubscription(refreshed, 10).map { it.id }.toSet(),
+            selected.servers.filter { it.subscriptionId == 10 }.map { it.id }.toSet(),
+            refreshed.servers.filter { it.subscriptionId == 10 }.map { it.id }.toSet(),
         )
     }
 

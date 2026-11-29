@@ -4,26 +4,11 @@
 package features.settings
 
 import app.AppState
-import app.skipi.app.settings.DnsSettingsDraft as SharedDnsSettingsDraft
-import app.skipi.app.settings.FragmentSettingsDraft as SharedFragmentSettingsDraft
-import app.skipi.app.settings.LocalProxySettingsDraft as SharedLocalProxySettingsDraft
-import app.skipi.app.settings.MuxSettingsDraft as SharedMuxSettingsDraft
 import app.skipi.app.settings.SettingsValues
-import app.skipi.app.settings.SubscriptionPingSettingsDraft as SharedSubscriptionPingSettingsDraft
 import app.skipi.app.settings.TunSettingsDraft as SharedTunSettingsDraft
-import app.skipi.app.settings.toDnsSettingsDraft
-import app.skipi.app.settings.toFragmentSettingsDraft
-import app.skipi.app.settings.toLocalProxySettingsDraft
-import app.skipi.app.settings.toMuxSettingsDraft
-import app.skipi.app.settings.toSubscriptionPingSettingsDraft
 import app.skipi.app.settings.toTunSettingsDraft
 
 internal typealias TunSettingsDraft = SharedTunSettingsDraft
-internal typealias LocalProxySettingsDraft = SharedLocalProxySettingsDraft
-internal typealias DnsSettingsDraft = SharedDnsSettingsDraft
-internal typealias MuxSettingsDraft = SharedMuxSettingsDraft
-internal typealias FragmentSettingsDraft = SharedFragmentSettingsDraft
-internal typealias SubscriptionPingSettingsDraft = SharedSubscriptionPingSettingsDraft
 
 private fun AppState.toSettingsValues() = SettingsValues(
     tunMtu = tunMtu,
@@ -60,8 +45,3 @@ private fun AppState.toSettingsValues() = SettingsValues(
 )
 
 internal fun AppState.toTunSettingsDraft() = toSettingsValues().toTunSettingsDraft()
-internal fun AppState.toLocalProxySettingsDraft() = toSettingsValues().toLocalProxySettingsDraft()
-internal fun AppState.toDnsSettingsDraft() = toSettingsValues().toDnsSettingsDraft()
-internal fun AppState.toMuxSettingsDraft() = toSettingsValues().toMuxSettingsDraft()
-internal fun AppState.toFragmentSettingsDraft() = toSettingsValues().toFragmentSettingsDraft()
-internal fun AppState.toSubscriptionPingSettingsDraft() = toSettingsValues().toSubscriptionPingSettingsDraft()

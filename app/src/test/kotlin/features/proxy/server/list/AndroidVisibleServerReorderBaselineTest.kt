@@ -4,6 +4,7 @@
 package features.proxy.server.list
 
 import app.ProxyServerState
+import app.skipi.app.home.moveProxyHomeItem
 import features.proxy.server.model.VLESS
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -21,7 +22,7 @@ class AndroidVisibleServerReorderBaselineTest {
         val sourceIndex = orderedVisibleIds.indexOf(1)
         val targetId = orderedVisibleIds[sourceIndex + 1]
 
-        val reordered = latestCatalog.reorderVisibleServerById(fromServerId = 1, toServerId = targetId)
+        val reordered = moveProxyHomeItem(items = latestCatalog, fromId = 1, toId = targetId, idOf = ProxyServerState::id)
 
         assertEquals(listOf(2, 3, 1), reordered.map(ProxyServerState::id))
         assertEquals(listOf(onlyVisibleGroupB, secondInGroupA, firstInGroupA), reordered)

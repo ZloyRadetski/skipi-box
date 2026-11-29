@@ -52,9 +52,6 @@
     <string name="home_import_hint">Вставьте YAML (Clash), JSON (Xray), Base64 или список ссылок ниже:</string>
     <string name="home_import_placeholder">proxies: […] / vless://…</string>
     <string name="home_import_replace_configuration">Заменить текущую конфигурацию</string>
-    <string name="home_subscription_insecure_http">HTTP-ссылка может раскрыть данные подписки.</string>
-    <string name="home_subscription_enabled_toggle">Подписка включена</string>
-    <string name="home_subscription_auto_update_toggle_hint">Если отключить, серверы останутся в списке, но не будут обновляться автоматически</string>
     <string name="home_details_expanded">Подробности раскрыты</string>
     <string name="home_details_collapsed">Подробности свернуты</string>
     <string name="home_server_detail_title">Данные сервера</string>

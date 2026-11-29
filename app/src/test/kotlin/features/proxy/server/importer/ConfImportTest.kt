@@ -7,7 +7,7 @@ import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.Wireguard
 import features.proxy.server.usecase.ProxyServerImportContext
 import features.proxy.server.usecase.ProxyServerImportSource
-import features.proxy.server.usecase.importer.parseProxyServersFromWireguardConf
+import features.proxy.server.usecase.importer.parseWireguardProxyServerPayload
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import kotlin.test.assertEquals
@@ -35,7 +35,7 @@ class ConfImportTest {
             AllowedIPs = 0.0.0.0/0
         """.trimIndent()
 
-        val result = parseProxyServersFromWireguardConf(conf, context)
+        val result = parseWireguardProxyServerPayload(conf, context) { _, _ -> }
         assertEquals(1, result.servers.size)
 
         val server = assertIs<Wireguard>(result.servers.first())
@@ -77,7 +77,7 @@ class ConfImportTest {
             AllowedIPs = 0.0.0.0/0
         """.trimIndent()
 
-        val result = parseProxyServersFromWireguardConf(conf, context)
+        val result = parseWireguardProxyServerPayload(conf, context) { _, _ -> }
         assertEquals(1, result.servers.size)
 
         val server = assertIs<AmneziaWg>(result.servers.first())
@@ -115,7 +115,7 @@ class ConfImportTest {
             Endpoint = 198.51.100.2:51820
         """.trimIndent()
 
-        val result = parseProxyServersFromWireguardConf(conf, context)
+        val result = parseWireguardProxyServerPayload(conf, context) { _, _ -> }
 
         assertEquals(0, result.servers.size)
     }

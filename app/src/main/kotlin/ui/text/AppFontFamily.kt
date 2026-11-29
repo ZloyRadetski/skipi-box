@@ -8,7 +8,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import app.R
 import app.skipi.ui.text.fontFamilyAssetName
-import app.skipi.ui.text.resolveFontWeight as sharedResolveFontWeight
 
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.FontVariation
@@ -54,5 +53,3 @@ fun resolveFontFamily(fontFamilyMode: Int): FontFamily? = when (fontFamilyAssetN
     "onest.ttf" -> OnestFontFamily
     else -> null
 }
-
-fun resolveFontWeight(fontWeightMode: Int): FontWeight? = sharedResolveFontWeight(fontWeightMode)

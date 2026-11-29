@@ -30,24 +30,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import app.skipi.ui.text.formatTemplate
-
-@Composable
-fun muxSettingsSummary(
-    enabled: Boolean,
-    concurrency: String,
-    xudpConcurrency: String,
-    xudpProxyUdp443: Int,
-): String {
-    if (!enabled) {
-        return stringResource(Res.string.settings_mux_none)
-    }
-    return stringResource(Res.string.settings_mux_selected).formatTemplate(
-        "tcp" to muxConcurrencyDisplay(concurrency),
-        "xudp" to muxXudpConcurrencyDisplay(xudpConcurrency),
-        "udp443" to muxUdp443Options()[sanitizeMuxUdp443Index(xudpProxyUdp443)],
-    )
-}
 
 fun sanitizeMuxIntegerInput(input: String): String {
     return input
@@ -179,26 +161,3 @@ private fun muxUdp443Options(): List<String> {
         stringResource(Res.string.settings_mux_udp443_skip),
     )
 }
-
-@Composable
-private fun muxConcurrencyDisplay(value: String): String {
-    val concurrency = value.toIntOrNull()
-    return when {
-        concurrency == null -> stringResource(Res.string.settings_mux_display_default_8)
-        concurrency < 0 -> stringResource(Res.string.settings_mux_display_disabled)
-        concurrency == 0 -> stringResource(Res.string.settings_mux_display_default_8)
-        else -> concurrency.toString()
-    }
-}
-
-@Composable
-private fun muxXudpConcurrencyDisplay(value: String): String {
-    val concurrency = value.toIntOrNull()
-    return when {
-        concurrency == null -> stringResource(Res.string.settings_mux_display_same_as_tcp)
-        concurrency < 0 -> stringResource(Res.string.settings_mux_display_disabled)
-        concurrency == 0 -> stringResource(Res.string.settings_mux_display_same_as_tcp)
-        else -> concurrency.toString()
-    }
-}
-

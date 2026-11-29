@@ -2,6 +2,7 @@
 
 package app.skipi.desktop
 
+import features.config.withSkipiProfileMetadata
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -26,7 +27,7 @@ class DesktopSkipiProfileMetadataTest {
         assertEquals("https://phone.example/profile", metadata.sourceUrl)
         assertEquals(true, metadata.updateLocked)
 
-        val desktopProfile = androidProfile.withDesktopSkipiProfileMetadata(
+        val desktopProfile = androidProfile.withSkipiProfileMetadata(
             name = "Desktop profile",
             sourceUrl = "https://desktop.example/profile",
             updateLocked = false,

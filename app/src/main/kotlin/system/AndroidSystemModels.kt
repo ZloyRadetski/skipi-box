@@ -3,18 +3,6 @@
 
 package system
 
-data class ShellExecOptions(
-    val cwd: String? = null,
-    val env: Map<String, String> = emptyMap(),
-    val logFailure: Boolean = true,
-)
-
-data class ShellExecResult(
-    val errno: Int,
-    val stdout: String,
-    val stderr: String,
-)
-
 data class InstalledPackageInfo(
     val packageName: String,
     val appLabel: String,

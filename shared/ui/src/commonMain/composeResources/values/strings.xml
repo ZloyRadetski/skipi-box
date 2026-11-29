@@ -332,8 +332,6 @@
     <string name="settings_log_level">Log level</string>
     <string name="settings_mux">Mux</string>
     <string name="settings_mux_description">May reduce latency, but can interrupt streams. Use with care.</string>
-    <string name="settings_mux_none">Not enabled</string>
-    <string name="settings_mux_selected">Enabled: TCP {tcp}, XUDP {xudp}, QUIC {udp443}</string>
     <string name="settings_mux_enabled">Enable Mux</string>
     <string name="settings_mux_enabled_summary">Use connection multiplexing</string>
     <string name="settings_mux_concurrency">TCP concurrency</string>
@@ -346,13 +344,8 @@
     <string name="settings_mux_udp443_reject">Block</string>
     <string name="settings_mux_udp443_allow">Multiplex</string>
     <string name="settings_mux_udp443_skip">Native (no Mux)</string>
-    <string name="settings_mux_display_disabled">disabled</string>
-    <string name="settings_mux_display_default_8">default 8</string>
-    <string name="settings_mux_display_same_as_tcp">same as TCP</string>
     <string name="settings_fragment">Fragment</string>
     <string name="settings_fragment_description">Split early TCP traffic; enable only when needed</string>
-    <string name="settings_fragment_none">Not enabled</string>
-    <string name="settings_fragment_selected">Enabled: {packets}, {length}, {interval} ms</string>
     <string name="settings_fragment_enabled">Enable Fragment</string>
     <string name="settings_fragment_packets">Fragment mode</string>
     <string name="settings_fragment_length">Fragment length</string>
@@ -514,12 +507,9 @@
     <string name="proxy_server_list_chain_proxy_summary">{count} hops</string>
     <string name="proxy_server_list_no_subscription_updates">No subscriptions to update</string>
     <string name="subscription_provider_servers">%1$d servers</string>
-    <string name="subscription_provider_update">Update</string>
     <string name="subscription_provider_traffic">Traffic: {value}</string>
     <string name="subscription_provider_updated">Updated: {value}</string>
     <string name="subscription_provider_days_remaining">%1$d days remaining</string>
-    <string name="subscription_provider_support">Support</string>
-    <string name="subscription_provider_website">Website</string>
     <string name="proxy_server_list_service_started">Proxy service started</string>
     <string name="proxy_server_list_service_stopped">Proxy service stopped</string>
     <string name="proxy_server_list_select_first">Select a proxy server first</string>
@@ -687,15 +677,10 @@
     <string name="proxy_validation_awg_jmin_max_invalid">Jmin cannot be greater than Jmax</string>
 
     <!-- Routing -->
-    <string name="routing_title">Routing rules</string>
-    <string name="routing_domain_policy">Domain policy</string>
-    <string name="routing_domain_strategy">Domain strategy</string>
     <string name="routing_import_clipboard_title">Import routing rules</string>
     <string name="routing_import_clipboard_message">Detected {count} routing rules. Choose how to import.</string>
     <string name="routing_imported">Imported {count} routing rules</string>
     <string name="routing_import_no_valid_rules">No valid routing rules found</string>
-    <string name="routing_edit">Edit route</string>
-    <string name="routing_delete">Delete route</string>
     <string name="routing_default_proxy_server">Proxy server {id}</string>
     <string name="routing_new_rule">New routing rule</string>
     <string name="routing_unnamed_rule">Unnamed rule</string>
@@ -728,7 +713,6 @@
     <string name="routing_outbound_proxy">Proxy</string>
     <string name="routing_outbound_direct">Direct</string>
     <string name="routing_outbound_block">Block</string>
-    <string name="routing_empty">No routing rules yet. Tap the top-right button to add one.</string>
 
     <!-- Subscription groups -->
     <string name="subscription_group_list_title">Subscription groups</string>

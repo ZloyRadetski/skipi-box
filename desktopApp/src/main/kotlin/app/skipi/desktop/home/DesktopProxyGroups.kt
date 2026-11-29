@@ -184,16 +184,6 @@ object DesktopProxyGroups {
     }
 }
 
-internal fun <T> List<T>.reorderItem(fromIndex: Int, offset: Int): List<T>? {
-    if (fromIndex !in indices) return null
-    val toIndex = fromIndex + offset
-    if (toIndex !in indices || fromIndex == toIndex) return null
-    val mutable = toMutableList()
-    val item = mutable.removeAt(fromIndex)
-    mutable.add(toIndex, item)
-    return mutable
-}
-
 internal fun reorderServerInLibrary(
     servers: List<DesktopStoredProxyServer>,
     fromServerId: Int,

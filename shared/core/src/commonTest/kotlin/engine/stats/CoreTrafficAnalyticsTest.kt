@@ -6,40 +6,8 @@ package engine.stats
 import engine.xray.XrayTags
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class CoreTrafficAnalyticsTest {
-    @Test
-    fun parsesAndAggregatesCoreTrafficStats() {
-        val inbound = requireNotNull(
-            parseXrayInboundTrafficStat(
-                name = "inbound>>>socks-in>>>traffic>>>uplink",
-                bytes = 100L,
-            ),
-        )
-        val outbound = requireNotNull(
-            parseXrayOutboundTrafficStat(
-                name = "outbound>>>proxy-main>>>traffic>>>downlink",
-                bytes = 300L,
-            ),
-        )
-
-        assertEquals(
-            XrayTrafficStat(
-                tag = "socks-in",
-                direction = XrayTrafficDirection.Uplink,
-                bytes = 100L,
-            ),
-            inbound,
-        )
-        assertEquals(
-            mapOf("proxy-main" to XrayTrafficBytes(downlink = 300L)),
-            aggregateOutboundTraffic(listOf(outbound)),
-        )
-        assertNull(parseXrayInboundTrafficStat("inbound>>>socks-in>>>traffic>>>invalid", 1L))
-        assertNull(parseXrayOutboundTrafficStat("outbound>>>proxy-main>>>traffic", 1L))
-    }
-
     @Test
     fun retainsActiveOutboundUntilAnotherCarriesTwiceItsNewTraffic() {
         val previous = mapOf(

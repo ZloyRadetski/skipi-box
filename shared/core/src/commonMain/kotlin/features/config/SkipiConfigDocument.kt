@@ -83,32 +83,6 @@ fun Map<String, List<String>>.toSkipiSectionLines(): List<String> =
     flatMap { (key, values) -> values.map { value -> "$key = $value" } }
 
 /**
- * Compatibility writer for the portable per-app policy. Old comment-based
- * profiles are normalized to ordinary `[SKIPI]` key/value entries on save.
- */
-fun String.withSkipiPerAppSettings(
-    mode: Int,
-    selectedApps: List<String>,
-): String {
-    val modeValue = when (mode) {
-        SkipiPerAppModeBlacklist -> "blacklist"
-        SkipiPerAppModeWhitelist -> "whitelist"
-        else -> "global"
-    }
-    val values = skipiSectionValues().toMutableMap()
-    values[SkipiPerAppMode] = listOf(modeValue)
-    values[SkipiPerAppPackage] = selectedApps.asSequence()
-        .map(String::trim)
-        .filter(String::isNotBlank)
-        .distinct()
-        .toList()
-    return withoutLegacySkipiPerAppComments().withShadowrocketSectionLines(
-        SkipiSection,
-        values.toSkipiSectionLines(),
-    )
-}
-
-/**
  * Reads the per-app policy from `[SKIPI]`, or from the short-lived legacy
  * comments when a profile has not yet been normalized.
  */

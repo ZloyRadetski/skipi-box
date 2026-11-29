@@ -157,13 +157,6 @@ class SubscriptionHttpSupportTest {
             assertNull(Authenticator.requestPasswordAuthentication("127.0.0.1", InetAddress.getLoopbackAddress(), 10808, "SOCKS5", "", ""))
         }
     }
-
-    @Test
-    fun aSocksAuthenticationRequestIsRecognisedByItsPortAlone() {
-        assertEquals(true, isSocksProxyAuthenticationRequest(requestingPort = 2080, proxyPort = 2080))
-        assertEquals(false, isSocksProxyAuthenticationRequest(requestingPort = 2081, proxyPort = 2080))
-        assertEquals(false, isSocksProxyAuthenticationRequest(requestingPort = 0, proxyPort = 0))
-    }
 }
 
 class SocksProxyEndpointTest {

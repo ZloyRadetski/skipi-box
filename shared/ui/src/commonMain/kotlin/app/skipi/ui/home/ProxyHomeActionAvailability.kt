@@ -6,7 +6,6 @@ package app.skipi.ui.home
 import app.skipi.app.home.ProxyHomeAction
 import app.skipi.app.home.ProxyHomeActionId
 import app.skipi.app.home.ProxyHomeSortMode
-import app.skipi.app.home.ProxyHomeUiState
 
 /** Drag reordering needs several visible rows in the default sort. */
 @Suppress("UNUSED_PARAMETER")
@@ -90,15 +89,4 @@ internal fun canToggleHomePower(
         busyActions = busyActions,
         allowBusy = false,
     )
-}
-
-internal fun dispatchHomeAction(
-    state: ProxyHomeUiState,
-    action: ProxyHomeAction,
-    onAction: (ProxyHomeAction) -> Unit,
-) {
-    val actionId = action.requiredActionId()
-    if (actionId == null || canDispatchHomeAction(actionId, state.availableActions, state.busyActions)) {
-        onAction(action)
-    }
 }

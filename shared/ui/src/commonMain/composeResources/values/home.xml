@@ -52,9 +52,6 @@
     <string name="home_import_hint">Paste YAML (Clash), JSON (Xray), Base64, or a URI list below:</string>
     <string name="home_import_placeholder">proxies: […] / vless://…</string>
     <string name="home_import_replace_configuration">Replace existing configuration</string>
-    <string name="home_subscription_insecure_http">An HTTP URL may expose subscription credentials.</string>
-    <string name="home_subscription_enabled_toggle">Subscription enabled</string>
-    <string name="home_subscription_auto_update_toggle_hint">Disable to keep servers in the list but skip automatic updates</string>
     <string name="home_details_expanded">Details expanded</string>
     <string name="home_details_collapsed">Details collapsed</string>
     <string name="home_server_detail_title">Server details</string>

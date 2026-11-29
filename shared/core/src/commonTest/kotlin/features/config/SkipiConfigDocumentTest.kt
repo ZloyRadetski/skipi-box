@@ -25,31 +25,6 @@ class SkipiConfigDocumentTest {
     }
 
     @Test
-    fun normalizesLegacyPerAppCommentsWithoutDroppingOtherSkipiValues() {
-        val original = """
-            # SKIPI-PER-APP-MODE: whitelist
-            # SKIPI-PER-APP: com.legacy.one
-            # SKIPI-PER-APP: com.legacy.one
-            [SKIPI]
-            enable-fake-dns = true
-        """.trimIndent()
-
-        val updated = original.withSkipiPerAppSettings(
-            mode = SkipiPerAppModeBlacklist,
-            selectedApps = listOf("com.example.one", "com.example.one", " ", "com.example.two"),
-        )
-
-        assertFalse(updated.contains(SkipiPerAppModeComment))
-        assertFalse(updated.contains(SkipiPerAppItemComment))
-        assertTrue(updated.contains("enable-fake-dns = true"))
-        assertEquals("blacklist", updated.skipiSectionValues()[SkipiPerAppMode]?.single())
-        assertEquals(
-            listOf("com.example.one", "com.example.two"),
-            updated.skipiSectionValues()[SkipiPerAppPackage],
-        )
-    }
-
-    @Test
     fun retainsRepeatedValuesAndUsesDocumentedBooleanSpellings() {
         val values = """
             [SKIPI]

@@ -4,13 +4,9 @@
 package app.skipi.desktop
 
 import features.subscription.StoredSubscription
-import features.subscription.StoredSubscriptionMetadata
-import features.subscription.SubscriptionExpiryReminder
 import features.subscription.SubscriptionMetadata
-import features.subscription.SubscriptionProviderEdit
 import features.subscription.SubscriptionProviderLibraries
 import features.subscription.SubscriptionProviderLibrary
-import features.subscription.toProviderEdit as toSharedProviderEdit
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -22,15 +18,8 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /** Compatibility aliases preserve Desktop call sites and persisted JSON field names. */
-typealias DesktopStoredSubscriptionMetadata = StoredSubscriptionMetadata
 typealias DesktopStoredSubscription = StoredSubscription
 typealias DesktopSubscriptionLibrary = SubscriptionProviderLibrary
-typealias DesktopSubscriptionProviderEdit = SubscriptionProviderEdit
-typealias DesktopSubscriptionExpiryReminderUnit = features.subscription.ExpiryReminderUnit
-typealias DesktopSubscriptionExpiryReminder = SubscriptionExpiryReminder
-
-fun DesktopStoredSubscription.toProviderEdit(): DesktopSubscriptionProviderEdit =
-    toSharedProviderEdit()
 
 /** Desktop filesystem/JSON adapter; provider operations and validation live in shared core. */
 object DesktopSubscriptionLibraries {
@@ -69,17 +58,6 @@ object DesktopSubscriptionLibraries {
         metadata = metadata,
         nowMillis = System.currentTimeMillis(),
     )
-
-    fun addManualGroup(
-        library: DesktopSubscriptionLibrary,
-        name: String,
-    ): DesktopSubscriptionLibrary = SubscriptionProviderLibraries.addManualGroup(library, name)
-
-    fun updateProvider(
-        library: DesktopSubscriptionLibrary,
-        subscriptionId: Int,
-        edit: DesktopSubscriptionProviderEdit,
-    ): DesktopSubscriptionLibrary = SubscriptionProviderLibraries.updateProvider(library, subscriptionId, edit)
 
     fun remove(library: DesktopSubscriptionLibrary, subscriptionId: Int): DesktopSubscriptionLibrary =
         SubscriptionProviderLibraries.remove(library, subscriptionId)

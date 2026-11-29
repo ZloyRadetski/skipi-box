@@ -447,23 +447,6 @@ fun String.withShadowrocketProxyGroupAdded(rawGroup: String): String {
     return sourceLines.joinToString("\n").trimEnd() + "\n"
 }
 
-/** Swaps two parsed routing lines.  Comments stay at their original positions. */
-fun String.withShadowrocketRulesSwapped(
-    firstLineNumber: Int,
-    secondLineNumber: Int,
-): String {
-    val sourceLines = lines().toMutableList()
-    val first = firstLineNumber - 1
-    val second = secondLineNumber - 1
-    require(first in sourceLines.indices && second in sourceLines.indices) {
-        "Rule line is outside of the config"
-    }
-    val previous = sourceLines[first]
-    sourceLines[first] = sourceLines[second]
-    sourceLines[second] = previous
-    return sourceLines.joinToString("\n").trimEnd() + "\n"
-}
-
 /** Reorders normal rules in the [Rule] section. */
 fun String.withShadowrocketRulesReordered(
     fromRuleIndex: Int,

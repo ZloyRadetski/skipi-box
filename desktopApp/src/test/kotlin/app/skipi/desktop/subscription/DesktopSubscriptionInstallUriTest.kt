@@ -15,7 +15,7 @@ class DesktopSubscriptionInstallUriTest {
         val https = DesktopSubscriptionInstallUri.parseOrNull(
             "https://example.com/subscription#My%20VPN%2BOne",
         )
-        val http = "http://example.com/subscription".toDesktopSubscriptionInstallUriOrNull()
+        val http = DesktopSubscriptionInstallUri.parseOrNull("http://example.com/subscription")
 
         assertEquals(DesktopSubscriptionInstallSource.RawHttp, https?.source)
         assertEquals("My VPN+One", https?.name)

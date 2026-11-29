@@ -321,8 +321,6 @@
     <string name="settings_log_level">Уровень логирования</string>
     <string name="settings_mux">Мультиплексирование (Mux)</string>
     <string name="settings_mux_description">Может снизить задержку соединения, но способно вызывать прерывания в стриминговых потоках. Используйте с осторожностью.</string>
-    <string name="settings_mux_none">Не включено</string>
-    <string name="settings_mux_selected">Включено: TCP {tcp}, XUDP {xudp}, QUIC {udp443}</string>
     <string name="settings_mux_enabled">Включить Mux</string>
     <string name="settings_mux_enabled_summary">Использовать мультиплексирование соединений</string>
     <string name="settings_mux_concurrency">Параллельность TCP (Concurrency)</string>
@@ -335,13 +333,8 @@
     <string name="settings_mux_udp443_reject">Блокировать</string>
     <string name="settings_mux_udp443_allow">Мультиплексировать</string>
     <string name="settings_mux_udp443_skip">Нативно (без Mux)</string>
-    <string name="settings_mux_display_disabled">отключено</string>
-    <string name="settings_mux_display_default_8">по умолчанию 8</string>
-    <string name="settings_mux_display_same_as_tcp">как в TCP</string>
     <string name="settings_fragment">Фрагментация (Fragment)</string>
     <string name="settings_fragment_description">Разбивать начальные TCP-пакеты; включайте только при необходимости обхода блокировок DPI</string>
-    <string name="settings_fragment_none">Не включено</string>
-    <string name="settings_fragment_selected">Включено: режим {packets}, длина {length}, интервал {interval} мс</string>
     <string name="settings_fragment_enabled">Включить Fragment</string>
     <string name="settings_fragment_packets">Режим фрагментации</string>
     <string name="settings_fragment_length">Длина фрагментов</string>
@@ -661,15 +654,10 @@
     <string name="proxy_validation_vless_vision_flow_unsupported">Поток VLESS Vision поддерживает работу только в связке RAW + TLS/REALITY</string>
     <string name="proxy_validation_awg_jmin_max_invalid">Jmin не может быть больше Jmax</string>
 
-    <string name="routing_title">Правила маршрутизации</string>
-    <string name="routing_domain_policy">Политика доменов</string>
-    <string name="routing_domain_strategy">Стратегия доменов</string>
     <string name="routing_import_clipboard_title">Импорт правил маршрутизации</string>
     <string name="routing_import_clipboard_message">Обнаружено правил маршрутизации: {count}. Выберите вариант импорта.</string>
     <string name="routing_imported">Импортировано правил маршрутизации: {count}</string>
     <string name="routing_import_no_valid_rules">Допустимые правила маршрутизации не найдены</string>
-    <string name="routing_edit">Редактировать правило</string>
-    <string name="routing_delete">Удалить правило</string>
     <string name="routing_default_proxy_server">Прокси-сервер {id}</string>
     <string name="routing_new_rule">Новое правило</string>
     <string name="routing_unnamed_rule">Безымянное правило</string>
@@ -702,7 +690,6 @@
     <string name="routing_outbound_proxy">Прокси (Proxy)</string>
     <string name="routing_outbound_direct">Напрямую (Direct)</string>
     <string name="routing_outbound_block">Блокировать (Block)</string>
-    <string name="routing_empty">Правила маршрутизации отсутствуют. Нажмите кнопку в правом верхнем углу для их создания.</string>
 
     <string name="subscription_group_list_title">Группы подписок</string>
     <string name="subscription_group_list_count">Групп: {count}</string>
@@ -767,7 +754,6 @@
     <string name="subscription_age_secret_key">Секретный ключ Age для Mihomo</string>
     <string name="subscription_ping_mode">Тип проверки подписки</string>
     <string name="subscription_provider_servers">Серверов: %1$d</string>
-    <string name="subscription_provider_update">Обновить</string>
     <string name="subscription_provider_traffic">Трафик: {value}</string>
     <string name="subscription_ping_settings">Настройки пинга</string>
     <string name="subscription_ping_settings_summary">{url} · {timeout} мс</string>
@@ -782,8 +768,6 @@
     <string name="subscriptions_refreshing">Обновление подписок…</string>
     <string name="subscriptions_refreshed">Подписки обновлены</string>
     <string name="subscription_provider_days_remaining">Осталось %1$d дн.</string>
-    <string name="subscription_provider_support">Поддержка</string>
-    <string name="subscription_provider_website">Сайт</string>
     <string name="settings_color_mode_summary">Выберите: следовать системной теме или использовать светлую, тёмную либо AMOLED с истинным чёрным.</string>
     <string name="settings_theme_preset_summary">Эта палитра задаёт собственные цвета. Пользовательские цвета интерфейса могут её переопределить.</string>
     <string name="settings_tunnel_memory_show_on_home">Показывать использование памяти на главной</string>

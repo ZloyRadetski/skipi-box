@@ -50,9 +50,6 @@
     <string name="home_import_hint">YAML (Clash)، JSON (Xray)، Base64 یا فهرست URI را در پایین وارد کنید:</string>
     <string name="home_import_placeholder">proxies: […] / vless://…</string>
     <string name="home_import_replace_configuration">جایگزینی پیکربندی موجود</string>
-    <string name="home_subscription_insecure_http">نشانی HTTP ممکن است اطلاعات ورود اشتراک را افشا کند.</string>
-    <string name="home_subscription_enabled_toggle">اشتراک فعال است</string>
-    <string name="home_subscription_auto_update_toggle_hint">با غیرفعال کردن، سرورها در فهرست می‌مانند اما خودکار به‌روزرسانی نمی‌شوند</string>
     <string name="home_details_expanded">جزئیات باز است</string>
     <string name="home_details_collapsed">جزئیات بسته است</string>
     <string name="home_server_detail_title">جزئیات سرور</string>

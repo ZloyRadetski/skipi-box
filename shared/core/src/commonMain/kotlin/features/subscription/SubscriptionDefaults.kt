@@ -42,35 +42,3 @@ val DefaultSubscriptionUserAgents = listOf(
     "Surfboard/2.23.0",
     "NekoBoxForAndroid/1.3.9",
 )
-enum class SubscriptionUserAgentSelection {
-    V2rayNg,
-    ClashMeta,
-    FlClashX,
-    Custom,
-}
-
-val SubscriptionUserAgentSelections = listOf(
-    SubscriptionUserAgentSelection.V2rayNg,
-    SubscriptionUserAgentSelection.ClashMeta,
-    SubscriptionUserAgentSelection.FlClashX,
-    SubscriptionUserAgentSelection.Custom,
-)
-
-fun SubscriptionUserAgentSelection.userAgentOrNull(): String? = when (this) {
-    SubscriptionUserAgentSelection.V2rayNg -> DefaultSubscriptionUserAgent
-    SubscriptionUserAgentSelection.ClashMeta -> ClashMetaSubscriptionUserAgent
-    SubscriptionUserAgentSelection.FlClashX -> FlClashXSubscriptionUserAgent
-    SubscriptionUserAgentSelection.Custom -> null
-}
-
-fun SubscriptionUserAgentSelection.resolveUserAgent(customUserAgent: String): String {
-    return userAgentOrNull() ?: normalizeSkipiUserAgent(customUserAgent)
-}
-
-fun subscriptionUserAgentSelectionFor(userAgent: String): SubscriptionUserAgentSelection {
-    if (isSkipiUserAgent(userAgent)) return SubscriptionUserAgentSelection.V2rayNg
-    val trimmedUserAgent = userAgent.trim()
-    return SubscriptionUserAgentSelections.firstOrNull { selection ->
-        selection.userAgentOrNull() == trimmedUserAgent
-    } ?: SubscriptionUserAgentSelection.Custom
-}

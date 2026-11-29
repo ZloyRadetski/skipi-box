@@ -44,15 +44,6 @@ fun ShadowrocketRule.convertToXrayRouteRules(
 fun ShadowrocketRule.toXrayRouteRules(firstId: Int, resolvePolicy: (String) -> String): List<RouteRule> =
     convertToXrayRouteRules(firstId, resolvePolicy).rules
 
-/** Every leaf condition of an OR / AND rule (empty for a plain rule). */
-fun ShadowrocketRule.logicalLeaves(): List<ShadowrocketCondition.Leaf> =
-    condition?.leaves()?.distinct().orEmpty()
-
-private fun ShadowrocketCondition.leaves(): List<ShadowrocketCondition.Leaf> = when (this) {
-    is ShadowrocketCondition.Leaf -> listOf(this)
-    is ShadowrocketCondition.Group -> children.flatMap { it.leaves() }
-}
-
 /** The Xray rules that match this condition, as alternatives (any of them matches). */
 private fun ShadowrocketCondition.toAlternatives(rule: ShadowrocketRule, outboundTag: String): List<RouteRule> = when (this) {
     is ShadowrocketCondition.Leaf -> listOf(

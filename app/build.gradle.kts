@@ -175,7 +175,6 @@ dependencies {
     implementation(libs.miuix.icons)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)
-    implementation(libs.reorderable)
     implementation(libs.sora.editor)
     implementation(libs.zxing.android.embedded)
     implementation(libs.tukaani.xz)

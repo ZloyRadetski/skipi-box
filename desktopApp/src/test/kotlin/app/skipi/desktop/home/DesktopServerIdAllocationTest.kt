@@ -39,7 +39,7 @@ class DesktopServerIdAllocationTest {
                 proxy("subscription-two.example", "Subscription two"),
             ),
         )
-        val addedGroup = DesktopServerLibraries.serversForSubscription(updated, 10)
+        val addedGroup = updated.servers.filter { it.subscriptionId == 10 }
 
         assertEquals(existing.servers.single(), updated.servers.single { it.subscriptionId == null })
         assertEquals(listOf(3, 4), addedGroup.map { it.id })
@@ -83,7 +83,7 @@ class DesktopServerIdAllocationTest {
             subscriptionId = 20,
             servers = listOf(proxy("subscription.example", "Subscription")),
         )
-        val selectedSubscriptionId = DesktopServerLibraries.serversForSubscription(withSubscription, 20).single().id
+        val selectedSubscriptionId = withSubscription.servers.filter { it.subscriptionId == 20 }.single().id
         val afterDeletingSubscription = DesktopServerLibraries.removeSubscriptionServers(
             DesktopServerLibraries.select(withSubscription, selectedSubscriptionId),
             subscriptionId = 20,

@@ -44,12 +44,6 @@ data class SharedApplicationState(
     val inFlightActionIds: Set<Long> = emptySet(),
 )
 
-/** Host-specific data and operations are attached outside the common state contract. */
-interface HostApplicationExtension {
-    val extensionId: String
-    val capabilities: Set<String>
-}
-
 sealed interface SharedApplicationAction {
     data class UpdateSettings(val transform: (PersistedSettings) -> PersistedSettings) : SharedApplicationAction
     data class SelectProxyServer(val serverId: Int) : SharedApplicationAction

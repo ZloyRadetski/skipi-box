@@ -48,7 +48,6 @@ import app.LocalIsWideScreen
 import app.LocalNavigator
 import app.navigation.route
 import app.skipi.ui.navigation.SkipiTool
-import app.LocalProxyPageScrollToTopRequest
 import app.LocalUpdateAppState
 import app.AppState
 import app.ProxyServerState
@@ -153,7 +152,6 @@ fun ProxyServerListPage(
     floatingNavigationBottomInset: Dp = 0.dp,
 ) {
     val isWideScreen = LocalIsWideScreen.current
-    val scrollToTopRequest = LocalProxyPageScrollToTopRequest.current
     val stateStore = LocalAppStateStore.current
     val appState by stateStore.collectProxyHomeAppState()
     val proxyListState by stateStore.collectProxyServerListState()

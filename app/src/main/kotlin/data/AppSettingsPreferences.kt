@@ -547,7 +547,6 @@ internal class AppSettingsPreferences(
             .putInt(KeyNextSubscriptionGroupId, state.nextSubscriptionGroupId)
             .putBoolean(KeyEnableAllProxyGroup, state.enableAllProxyGroup)
             .putBoolean(KeyEnableDeletionConfirmation, state.enableDeletionConfirmation)
-            .putInt(KeyRunMode, state.runMode)
             .putBoolean(KeyEnableResolveProxyServerDomain, state.enableResolveProxyServerDomain)
             .putBoolean(KeyEnableVpnLocalDns, state.enableVpnLocalDns)
             .putString(KeyLocalProxyPort, state.localProxyPort)
@@ -1030,7 +1029,6 @@ private const val KeySubscriptionInstallationUuid = "subscription_installation_u
 private const val KeyNextSubscriptionGroupId = "next_subscription_group_id"
 private const val KeyEnableAllProxyGroup = "enable_all_proxy_group"
 private const val KeyEnableDeletionConfirmation = "enable_deletion_confirmation"
-private const val KeyRunMode = "run_mode"
 private const val KeyEnableResolveProxyServerDomain = "enable_resolve_proxy_server_domain"
 private const val KeyEnableVpnLocalDns = "enable_vpn_local_dns"
 private const val KeyLocalProxyPort = "local_proxy_port"

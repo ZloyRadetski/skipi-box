@@ -101,12 +101,6 @@ data class ProxyServerListInvalidDeleteResult(
     val removedServerIds: Set<Int>,
 )
 
-data class ProxyServerEditApplyResult(
-    val state: AppState,
-    val existingGroupId: Int?,
-    val wasExisting: Boolean,
-)
-
 fun AppState.withUpdatedSubscriptionServers(
     updates: List<ProxyServerListSubscriptionUpdate>,
     updatedAtMillis: Long,

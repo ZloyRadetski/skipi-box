@@ -48,21 +48,17 @@ class CustomSkipiExtras(
     val serverHosts: List<String> = emptyList(),
 )
 
-/**
- * Replaces the inbound, DNS, fixed outbounds, and DNS routing of a raw custom
- * profile while retaining its proxy outbounds and, unless [CustomXrayDnsRewriteRequest.skipiRouting]
- * replaces them, its original user routing.
- */
-fun rewriteCustomXrayDnsConfig(request: CustomXrayDnsRewriteRequest): JsonObject =
-    rewriteCustomXrayDnsConfigWithReport(request).config
-
 /** The rewritten raw config and the SKIPI rules it did not apply as written (empty without SKIPI routing). */
 class CustomXrayDnsRewriteResult(
     val config: JsonObject,
     val unappliedRules: List<String> = emptyList(),
 )
 
-/** Like [rewriteCustomXrayDnsConfig], also reporting [CustomSkipiRouting.unappliedRules]. */
+/**
+ * Replaces the inbound, DNS, fixed outbounds, and DNS routing of a raw custom
+ * profile while retaining its proxy outbounds and, unless [CustomXrayDnsRewriteRequest.skipiRouting]
+ * replaces them, its original user routing. Also reports [CustomSkipiRouting.unappliedRules].
+ */
 fun rewriteCustomXrayDnsConfigWithReport(request: CustomXrayDnsRewriteRequest): CustomXrayDnsRewriteResult {
     val outboundsRewrite = request.config.rewriteCustomDnsOutbounds(
         directOutbound = request.directOutbound,

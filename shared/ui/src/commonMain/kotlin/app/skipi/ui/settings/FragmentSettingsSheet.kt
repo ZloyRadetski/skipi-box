@@ -20,11 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.skipi.app.settings.isValidFragmentRange
 import app.skipi.app.settings.normalizeFragmentPackets
-import app.skipi.app.settings.normalizeFragmentRange
 import app.skipi.app.settings.FragmentSettingsDraft
 import app.skipi.app.settings.toSavedSettings
-import engine.xray.DefaultFragmentInterval
-import engine.xray.DefaultFragmentLength
 import engine.xray.FragmentPacketsValues
 import engine.xray.MaxFragmentInputLength
 import org.jetbrains.compose.resources.stringResource
@@ -32,24 +29,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
-import app.skipi.ui.text.formatTemplate
-
-@Composable
-fun fragmentSettingsSummary(
-    enabled: Boolean,
-    packets: String,
-    length: String,
-    interval: String,
-): String {
-    if (!enabled) {
-        return stringResource(Res.string.settings_fragment_none)
-    }
-    return stringResource(Res.string.settings_fragment_selected).formatTemplate(
-        "packets" to normalizeFragmentPackets(packets),
-        "length" to normalizeFragmentRange(length, DefaultFragmentLength, min = 1),
-        "interval" to normalizeFragmentRange(interval, DefaultFragmentInterval, min = 0),
-    )
-}
 
 fun sanitizeFragmentRangeInput(input: String): String {
     return input

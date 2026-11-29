@@ -18,7 +18,6 @@ import engine.network.isIpAddress
 import engine.network.toPortOrNull
 import utils.toIntInRangeOrNull
 import features.settings.servicecontrol.ServiceControlSettings
-import features.settings.servicecontrol.normalizeServiceControlSettings
 
 /** Portable values read from persisted settings before editing. */
 data class SettingsValues(
@@ -182,10 +181,6 @@ fun normalizeFragmentRange(value: String, fallback: String, min: Int): String {
     return range.end?.let { end -> "${range.start}-$end" } ?: range.start.toString()
 }
 
-fun TunSettingsDraft.hasValidRanges(): Boolean =
-    isValidTunMtu(mtu) && isValidTunIpv4Cidr(ipv4Cidr) && isValidTunIpv6Cidr(ipv6Cidr) &&
-        isValidTunTcpKeepAliveInterval(tcpKeepAliveInterval) && isValidTunTcpUserTimeout(tcpUserTimeout)
-
 fun isValidTunMtu(value: String): Boolean =
     value.trim().toIntOrNull() in VpnDefaults.MTU_MIN..VpnDefaults.MTU_MAX
 
@@ -206,8 +201,6 @@ fun isValidTunTcpUserTimeout(value: String): Boolean =
     value.trim().toIntOrNull() in VpnDefaults.TCP_USER_TIMEOUT_MIN..VpnDefaults.TCP_USER_TIMEOUT_MAX
 
 fun LocalProxySettingsDraft.hasValidPort(): Boolean = port.toPortOrNull() != null
-
-fun ServiceControlSettings.toSettingsDraft(): ServiceControlSettings = normalizeServiceControlSettings(this)
 
 private fun List<String>.toSettingsList(): List<String> =
     asSequence().map(String::trim).filter(String::isNotEmpty).distinct().toList()

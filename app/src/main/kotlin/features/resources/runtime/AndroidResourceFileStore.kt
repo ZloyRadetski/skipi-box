@@ -7,18 +7,14 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.system.ErrnoException
 import android.system.Os
-import android.system.OsConstants
 import features.config.TrafficConfigCustomResourceFile
 import features.resources.ResourceFilesStatus
 import features.resources.ResourceFileKind
 import features.resources.ResourceFileSourceLoyalsoldierGithub
 import features.resources.ResourceSnapshotFiles
-import features.resources.shouldRestoreBundledResourceFile
 import java.io.File
 import java.io.FileNotFoundException
-import java.util.zip.ZipInputStream
 
 internal class AndroidResourceFileStore(
     context: Context,
@@ -95,27 +91,6 @@ internal class AndroidResourceFileStore(
         kind.applyPermissions(file(kind))
     }
 
-    private fun writeXrayCoreCandidate(input: java.io.InputStream): File {
-        val candidate = createXrayCoreCandidateFile()
-        try {
-            candidate.outputStream().use { output ->
-                input.copyTo(output)
-                output.flush()
-                output.fd.sync()
-            }
-            require(candidate.length() > 0) { "Xray core candidate is empty" }
-            return candidate
-        } catch (error: Throwable) {
-            candidate.delete()
-            throw error
-        }
-    }
-
-    private fun createXrayCoreCandidateFile(): File {
-        require(appContext.cacheDir.exists() || appContext.cacheDir.mkdirs())
-        return File.createTempFile("xray-core-", ".candidate", appContext.cacheDir)
-    }
-
     fun replaceCustom(customFile: TrafficConfigCustomResourceFile, uri: Uri) {
         snapshotFiles.replaceCustom(customFile) {
             appContext.contentResolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString())
@@ -160,23 +135,6 @@ internal class AndroidResourceFileStore(
         )
     }
 
-}
-
-private fun File.shouldRestoreBundled(
-    kind: ResourceFileKind,
-    resourceFileSource: Int,
-    bundledUpdatedAtMillis: Long,
-    restoreAfterPackageUpdate: Boolean,
-): Boolean {
-    return shouldRestoreBundledResourceFile(
-        kind = kind,
-        resourceFileSource = resourceFileSource,
-        targetExists = exists(),
-        targetLength = takeIf { exists() }?.length() ?: 0L,
-        targetLastModifiedMillis = takeIf { exists() }?.lastModified() ?: 0L,
-        bundledUpdatedAtMillis = bundledUpdatedAtMillis,
-        restoreAfterPackageUpdate = restoreAfterPackageUpdate,
-    )
 }
 
 internal data class XrayResourceFilePaths(
@@ -226,19 +184,6 @@ private fun Context.packageUpdatedAtMillis(): Long {
     }.getOrDefault(0L)
 }
 
-
-private fun syncDirectory(directory: File) {
-    val descriptor = Os.open(
-        directory.absolutePath,
-        OsConstants.O_RDONLY,
-        0,
-    )
-    try {
-        Os.fsync(descriptor)
-    } finally {
-        Os.close(descriptor)
-    }
-}
 
 internal fun writeAtomically(
     target: File,

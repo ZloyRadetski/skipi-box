@@ -7,10 +7,8 @@ import android.app.Activity
 import android.content.res.Resources
 import android.os.Build
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -45,8 +43,6 @@ import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
-val LocalBackgroundStyle = compositionLocalOf { BackgroundStyleClassic }
-
 /** Compatibility aliases for Android-only callers while the source of truth lives in shared UI. */
 typealias AppColors = app.skipi.ui.theme.AppColors
 
@@ -54,17 +50,12 @@ val DefaultAppAccentColor: Color
     get() = app.skipi.ui.theme.DefaultAppAccentColor
 
 val LocalAppColors = app.skipi.ui.theme.LocalAppColors
-val LocalPopupTextStyles = app.skipi.ui.theme.LocalPopupTextStyles
-val LocalPopupColors = app.skipi.ui.theme.LocalPopupColors
 
 object AppTheme {
     val colors: AppColors
         @Composable
         get() = LocalAppColors.current
 }
-
-val LocalColorMode = compositionLocalOf<Int> { ColorModeSystem }
-private val LocalResolvedDarkTheme = compositionLocalOf { false }
 
 fun resolveSystemAccentColor(context: Context): Color {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -195,24 +186,18 @@ fun AppTheme(
 
     val resolvedFontFamily = remember(fontFamilyMode) { resolveFontFamily(fontFamilyMode) }
 
-    CompositionLocalProvider(
-        LocalColorMode provides colorMode,
-        LocalResolvedDarkTheme provides resolvedDark,
-        LocalBackgroundStyle provides backgroundStyle,
+    ProvideSkipiTheme(
+        colors = appColors,
+        miuixColors = miuixColors,
+        fontFamily = resolvedFontFamily,
+        fontSizeMode = fontSizeMode,
+        fontWeightMode = fontWeightMode,
     ) {
-        ProvideSkipiTheme(
-            colors = appColors,
-            miuixColors = miuixColors,
-            fontFamily = resolvedFontFamily,
-            fontSizeMode = fontSizeMode,
-            fontWeightMode = fontWeightMode,
-        ) {
-            SystemBarAppearance(
-                statusBarDark = resolvedDark,
-                navigationBarDark = resolvedDark,
-            )
-            content()
-        }
+        SystemBarAppearance(
+            statusBarDark = resolvedDark,
+            navigationBarDark = resolvedDark,
+        )
+        content()
     }
 }
 

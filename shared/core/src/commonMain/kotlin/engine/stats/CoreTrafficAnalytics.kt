@@ -5,17 +5,6 @@ package engine.stats
 
 import engine.xray.XrayTags
 
-enum class XrayTrafficDirection {
-    Uplink,
-    Downlink,
-}
-
-data class XrayTrafficStat(
-    val tag: String,
-    val direction: XrayTrafficDirection,
-    val bytes: Long,
-)
-
 data class XrayTrafficBytes(
     val uplink: Long = 0L,
     val downlink: Long = 0L,
@@ -116,44 +105,6 @@ class XrayTrafficSessionAccumulator {
     }
 }
 
-fun parseXrayInboundTrafficStat(
-    name: String,
-    bytes: Long,
-): XrayTrafficStat? = parseXrayTrafficStat(name, bytes, XrayInboundStatPrefix)
-
-fun parseXrayOutboundTrafficStat(
-    name: String,
-    bytes: Long,
-): XrayTrafficStat? = parseXrayTrafficStat(name, bytes, XrayOutboundStatPrefix)
-
-fun aggregateOutboundTraffic(stats: List<XrayTrafficStat>): Map<String, XrayTrafficBytes> =
-    stats.groupBy(XrayTrafficStat::tag).mapValues { (_, tagStats) ->
-        tagStats.fold(XrayTrafficBytes()) { total, stat ->
-            when (stat.direction) {
-                XrayTrafficDirection.Uplink -> total.copy(uplink = total.uplink + stat.bytes)
-                XrayTrafficDirection.Downlink -> total.copy(downlink = total.downlink + stat.bytes)
-            }
-        }
-    }
-
-fun aggregateInboundTraffic(
-    stats: List<XrayTrafficStat>,
-    excludedInboundTags: Set<String>,
-): XrayTrafficBytes {
-    var uplink = 0L
-    var downlink = 0L
-    stats
-        .asSequence()
-        .filter { stat -> stat.tag !in excludedInboundTags }
-        .forEach { stat ->
-            when (stat.direction) {
-                XrayTrafficDirection.Uplink -> uplink += stat.bytes
-                XrayTrafficDirection.Downlink -> downlink += stat.bytes
-            }
-        }
-    return XrayTrafficBytes(uplink = uplink, downlink = downlink)
-}
-
 fun xrayTrafficExcludedInboundTags(): Set<String> = setOf(
     XrayTags.DEFAULT_ROUTE_LOOPBACK_INBOUND,
     XrayTags.DNS_PROXY_LOOPBACK_INBOUND,
@@ -164,31 +115,4 @@ private data class XrayTrafficSpeedSample(
     val elapsedMillis: Long,
 )
 
-private fun parseXrayTrafficStat(
-    name: String,
-    bytes: Long,
-    prefix: String,
-): XrayTrafficStat? {
-    val parts = name.split(XrayStatNameSeparator)
-    if (parts.size != XrayTrafficStatPartCount) return null
-    if (parts[0] != prefix || parts[2] != XrayTrafficStatMiddle) return null
-    val direction = when (parts[3]) {
-        XrayTrafficStatUplink -> XrayTrafficDirection.Uplink
-        XrayTrafficStatDownlink -> XrayTrafficDirection.Downlink
-        else -> return null
-    }
-    return XrayTrafficStat(
-        tag = parts[1],
-        direction = direction,
-        bytes = bytes,
-    )
-}
-
-private const val XrayStatNameSeparator = ">>>"
-private const val XrayTrafficStatPartCount = 4
-private const val XrayInboundStatPrefix = "inbound"
-private const val XrayOutboundStatPrefix = "outbound"
-private const val XrayTrafficStatMiddle = "traffic"
-private const val XrayTrafficStatUplink = "uplink"
-private const val XrayTrafficStatDownlink = "downlink"
 private const val TrafficSpeedWindowMillis = 3_000L

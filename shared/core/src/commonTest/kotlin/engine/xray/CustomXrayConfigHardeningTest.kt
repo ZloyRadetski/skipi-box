@@ -11,7 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CustomXrayConfigHardeningTest {
-    private fun rewrite(extraTopLevel: Map<String, String>) = rewriteCustomXrayDnsConfig(
+    private fun rewrite(extraTopLevel: Map<String, String>) = rewriteCustomXrayDnsConfigWithReport(
         CustomXrayDnsRewriteRequest(
             config = buildJsonObject {
                 extraTopLevel.forEach { (key, listen) -> put(key, buildJsonObject { put("listen", listen) }) }
@@ -32,7 +32,7 @@ class CustomXrayConfigHardeningTest {
             dnsHijackInboundTags = listOf(XrayTags.VPN_TUN_INBOUND),
             directOutbound = buildFreedomOutbound(XrayTags.DIRECT, "UseIPv4"),
         ),
-    )
+    ).config
 
     @Test
     fun importedConfigCannotOpenItsOwnNetworkListeners() {

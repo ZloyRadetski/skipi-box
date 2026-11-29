@@ -227,15 +227,6 @@ fun CoreLogEntry.isOlderThanDays(days: Int, nowMillis: Long = System.currentTime
     return millis < (nowMillis - days * 24L * 60L * 60L * 1000L)
 }
 
-fun CoreLogRepository.appendParsedCoreLogLine(line: String, defaultLevel: String) {
-    val parsedLine = parseCoreLogLine(line, defaultLevel) ?: return
-    if (parsedLine.time == null) {
-        append(level = parsedLine.level, message = parsedLine.message)
-    } else {
-        append(level = parsedLine.level, message = parsedLine.message, time = parsedLine.time)
-    }
-}
-
 fun CoreLogRepository.appendParsedCoreLogLines(lines: List<String>, defaultLevel: String) {
     appendBatch(lines.mapNotNull { line -> parseCoreLogLine(line, defaultLevel) })
 }

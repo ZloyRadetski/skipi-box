@@ -37,12 +37,6 @@ data class DesktopSystemProxyLeaseResult(
     val message: String = "",
 )
 
-@Serializable
-enum class DesktopSystemProxyLeasePhase {
-    Prepared,
-    Active,
-}
-
 interface DesktopSystemProxyManager {
     fun isSupportedHost(): Boolean
     fun acquire(endpoints: DesktopSystemProxyEndpoints): Result<DesktopSystemProxyLeaseResult>

@@ -12,7 +12,6 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -222,17 +221,6 @@ class AndroidResourceFileDownloaderOracleTest {
         assertTrue(unknownProgress.isNotEmpty())
         assertEquals(0L to -1L, unknownProgress.first())
         assertEquals("chunked-payload".length.toLong() to -1L, unknownProgress.last())
-        assertTrue(unknownProgress.all { (_, total) -> overallProgress(0, 1, 1, total) == null })
-    }
-
-    @Test
-    fun overallProgressKeepsItsExistingBoundsAndUnknownLengthRules() {
-        assertNull(overallProgress(fileIndex = 0, fileCount = 1, downloadedBytes = 0, totalBytes = 0))
-        assertNull(overallProgress(fileIndex = 0, fileCount = 0, downloadedBytes = 1, totalBytes = 2))
-        assertEquals(25, overallProgress(fileIndex = -1, fileCount = 2, downloadedBytes = 5, totalBytes = 10))
-        assertEquals(75, overallProgress(fileIndex = 1, fileCount = 2, downloadedBytes = 5, totalBytes = 10))
-        assertEquals(100, overallProgress(fileIndex = 2, fileCount = 2, downloadedBytes = 0, totalBytes = 10))
-        assertEquals(50, overallProgress(fileIndex = 0, fileCount = 2, downloadedBytes = 20, totalBytes = 10))
     }
 
     @Test

@@ -4,6 +4,7 @@
 package features.proxy.server.list
 
 import app.ProxyServerState
+import app.skipi.app.home.moveProxyHomeItem
 import features.proxy.server.model.VLESS
 import features.subscription.DefaultSubscriptionGroupId
 import org.junit.Assert.assertEquals
@@ -32,7 +33,7 @@ class ProxyServerReorderTest {
         val server3 = createServer(103, "Balancer 3")
         val list = listOf(server1, server2, server3)
 
-        val reordered = list.reorderVisibleServerById(fromServerId = 101, toServerId = 103)
+        val reordered = moveProxyHomeItem(items = list, fromId = 101, toId = 103, idOf = ProxyServerState::id)
         assertEquals(listOf(102, 103, 101), reordered.map { it.id })
     }
 
@@ -43,7 +44,7 @@ class ProxyServerReorderTest {
         val server3 = createServer(103, "Balancer 3")
         val list = listOf(server1, server2, server3)
 
-        val reordered = list.reorderVisibleServerById(fromServerId = 103, toServerId = 101)
+        val reordered = moveProxyHomeItem(items = list, fromId = 103, toId = 101, idOf = ProxyServerState::id)
         assertEquals(listOf(103, 101, 102), reordered.map { it.id })
     }
 
@@ -53,9 +54,9 @@ class ProxyServerReorderTest {
         val server2 = createServer(102, "Balancer 2")
         val list = listOf(server1, server2)
 
-        assertSame(list, list.reorderVisibleServerById(fromServerId = 101, toServerId = 101))
-        assertSame(list, list.reorderVisibleServerById(fromServerId = 999, toServerId = 101))
-        assertSame(list, list.reorderVisibleServerById(fromServerId = 101, toServerId = 999))
+        assertSame(list, moveProxyHomeItem(items = list, fromId = 101, toId = 101, idOf = ProxyServerState::id))
+        assertSame(list, moveProxyHomeItem(items = list, fromId = 999, toId = 101, idOf = ProxyServerState::id))
+        assertSame(list, moveProxyHomeItem(items = list, fromId = 101, toId = 999, idOf = ProxyServerState::id))
     }
 
     @Test
@@ -67,7 +68,7 @@ class ProxyServerReorderTest {
         val regular2 = createServer(2, "Server 2", groupId = 0)
         val list = listOf(regular1, balancer1, balancer2, balancer3, regular2)
 
-        val reordered = list.reorderVisibleServerById(fromServerId = 10, toServerId = 30)
+        val reordered = moveProxyHomeItem(items = list, fromId = 10, toId = 30, idOf = ProxyServerState::id)
         assertEquals(listOf(1, 20, 30, 10, 2), reordered.map { it.id })
     }
 
@@ -83,9 +84,11 @@ class ProxyServerReorderTest {
         }
 
         assertEquals(listOf(1, 3), visiblePageOrder.map { it.id })
-        val reordered = sourceOrder.reorderVisibleServerById(
-            fromServerId = visiblePageOrder.first().id,
-            toServerId = visiblePageOrder.last().id,
+        val reordered = moveProxyHomeItem(
+            items = sourceOrder,
+            fromId = visiblePageOrder.first().id,
+            toId = visiblePageOrder.last().id,
+            idOf = ProxyServerState::id,
         )
         assertEquals(listOf(2, 3, 1), reordered.map { it.id })
     }

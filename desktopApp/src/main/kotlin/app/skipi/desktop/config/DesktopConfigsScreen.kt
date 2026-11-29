@@ -175,14 +175,10 @@ import app.skipi.ui.theme.SkipiTheme
 import utils.runCatchingCancellable
 import app.skipi.ui.components.AppEntriesMenu
 
-private val ConfigBackground: Color
-    @Composable get() = DesktopContentBackground
 private val ConfigSurface = Color(0xFF202126)
-private val ConfigRaisedSurface = Color(0xFF292B31)
 private val ConfigBorder = Color(0xFF3C3E45)
 private val ConfigText = Color(0xFFF4F4F6)
 private val ConfigMuted = Color(0xFFA2A5AF)
-private val ConfigGreen = Color(0xFF58D27A)
 
 private data class DesktopConfigDraft(
     val id: Int?,

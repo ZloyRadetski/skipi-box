@@ -50,9 +50,6 @@
     <string name="home_import_hint">在下方粘贴 YAML（Clash）、JSON（Xray）、Base64 或 URI 列表：</string>
     <string name="home_import_placeholder">proxies: […] / vless://…</string>
     <string name="home_import_replace_configuration">替换现有配置</string>
-    <string name="home_subscription_insecure_http">HTTP 地址可能会泄露订阅凭据。</string>
-    <string name="home_subscription_enabled_toggle">订阅已启用</string>
-    <string name="home_subscription_auto_update_toggle_hint">停用后服务器仍保留在列表中，但不会自动更新</string>
     <string name="home_details_expanded">详情已展开</string>
     <string name="home_details_collapsed">详情已收起</string>
     <string name="home_server_detail_title">服务器详情</string>

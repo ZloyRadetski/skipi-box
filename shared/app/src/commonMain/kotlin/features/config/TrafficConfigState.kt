@@ -49,15 +49,6 @@ fun AppState.withCreatedTrafficConfig(
     )
 }
 
-/** Compatibility wrapper; catalog reconciliation is dispatched through the shared store. */
-fun AppState.withDuplicatedTrafficConfig(
-    source: TrafficConfigState,
-    name: String,
-): AndroidTrafficConfigCreation {
-    val creation = withDuplicatedTrafficConfigProfile(source, name)
-    return creation
-}
-
 /** Duplicates a profile without writing the proxy catalog from the editor path. */
 fun AppState.withDuplicatedTrafficConfigProfile(
     source: TrafficConfigState,
@@ -73,11 +64,6 @@ fun AppState.withDuplicatedTrafficConfigProfile(
         state = copy(trafficConfigs = update.profiles, nextTrafficConfigId = update.nextId),
         profileId = update.affectedProfileId,
     )
-}
-
-/** Compatibility wrapper that changes profiles only; callers dispatch catalog reconciliation. */
-fun AppState.withDeletedTrafficConfig(profileId: Int): AppState {
-    return withDeletedTrafficConfigProfile(profileId)
 }
 
 /** Deletes a profile without writing the proxy catalog from the editor path. */

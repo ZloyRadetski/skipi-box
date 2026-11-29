@@ -82,16 +82,4 @@ class XdriveMuxOutboundTest {
         assertEquals(-1, withGlobal["concurrency"]?.jsonPrimitive?.int)
         assertEquals("skip", withGlobal["xudpProxyUDP443"]?.jsonPrimitive?.content)
     }
-
-    @Test
-    fun theOverlayForAlreadyRenderedOutboundsFollowsTheSameRule() {
-        val source = vless("xdrive").toXrayOutbound("proxy").toJsonObject()
-
-        val off = listOf(source).withXrayMuxAndFragmentOverlay(mux = null, fragment = null).single().muxObject()
-        val unsafe = listOf(source)
-            .withXrayMuxAndFragmentOverlay(XrayMuxOutboundOptions("-1", "-1", 2), null).single().muxObject()
-
-        assertCoreSafe(off)
-        assertCoreSafe(unsafe)
-    }
 }

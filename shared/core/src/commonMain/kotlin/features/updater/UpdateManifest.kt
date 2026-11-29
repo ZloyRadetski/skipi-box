@@ -45,8 +45,6 @@ object UpdateManifestParser {
         return manifest.takeIf { usable }
     }
 
-    fun isManifest(body: String): Boolean = parse(body) != null
-
     /** The APK of the first supported ABI that has one, then the universal APK; null when there is none or it is not newer. */
     fun androidOffer(manifest: UpdateManifest, current: CurrentAppVersion, supportedAbis: List<String>): AppUpdateInfo? {
         if (!manifest.isNewerThan(current)) return null

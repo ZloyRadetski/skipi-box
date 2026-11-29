@@ -2478,9 +2478,6 @@ private fun DesktopSidebarNavigation(
     )
 }
 
-private val SkipiBackground: Color
-    @Composable get() = DesktopContentBackground
-
 private class DesktopSubscriptionServerStopAction {
     var action: suspend () -> Unit = {}
 

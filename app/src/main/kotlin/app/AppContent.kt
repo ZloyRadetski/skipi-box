@@ -139,7 +139,6 @@ private object MainNavigation {
 
 val LocalNavigator = staticCompositionLocalOf<Navigator> { error("No navigator found!") }
 val LocalIsWideScreen = staticCompositionLocalOf { false }
-val LocalProxyPageScrollToTopRequest = staticCompositionLocalOf { 0 }
 
 private inline fun <reified T : NavKey> NavEntryBuilder.appEntry(
     crossinline content: @Composable (T) -> Unit,
@@ -178,7 +177,6 @@ fun AppContent(
     CompositionLocalProvider(
         LocalNavigator provides navigator,
         LocalIsWideScreen provides isWideScreen,
-        LocalProxyPageScrollToTopRequest provides mainPagerState.proxyPageScrollToTopRequest,
     ) {
         // The background reads its own style; keying the entries on it would rebuild the open page on every change.
         val transitionEffects = remember {

@@ -67,9 +67,9 @@ class TrafficConfigProxyGroupPersistenceTest {
             ),
         )
 
-        val duplicated = state.withDuplicatedTrafficConfig(state.trafficConfigs.first(), "Copy").state
+        val duplicated = state.withDuplicatedTrafficConfigProfile(state.trafficConfigs.first(), "Copy").state
         val selected = state.withActiveTrafficConfig(999)
-        val deleted = state.withDeletedTrafficConfig(1)
+        val deleted = state.withDeletedTrafficConfigProfile(1)
         val updated = state.withUpdatedTrafficConfig(1) { config ->
             config.copy(rawConfig = "[Proxy Group]\nFast = select, A, skipi-display=always")
         }

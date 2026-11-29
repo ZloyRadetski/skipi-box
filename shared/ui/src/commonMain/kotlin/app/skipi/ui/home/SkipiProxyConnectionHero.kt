@@ -647,12 +647,3 @@ private fun SkipiProxyHeroLatencyChip(
         )
     }
 }
-
-@Composable
-private fun SkipiProxyHeroMetricSeparator(color: Color) {
-    Spacer(Modifier.width(8.dp))
-    Text(text = "|", fontSize = 12.sp, color = color.copy(alpha = 0.35f))
-    Spacer(Modifier.width(8.dp))
-}
-
-private fun Color.coerceAlpha(): Color = copy(alpha = alpha.coerceIn(0f, 1f))

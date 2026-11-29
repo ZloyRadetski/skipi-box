@@ -44,8 +44,7 @@ class UpdateManifestTest {
         assertNull(UpdateManifestParser.parse(manifest().replace("\"schema\":1", "\"schema\":0")))
         assertNull(UpdateManifestParser.parse(manifest(code = 0)))
         assertNull(UpdateManifestParser.parse(manifest(name = " ")))
-        assertFalse(UpdateManifestParser.isManifest("not json"))
-        assertTrue(UpdateManifestParser.isManifest(manifest()))
+        assertNull(UpdateManifestParser.parse("not json"))
     }
 
     @Test

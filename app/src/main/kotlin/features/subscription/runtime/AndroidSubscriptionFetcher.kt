@@ -23,7 +23,6 @@ import features.subscription.SubscriptionAgeCrypto
 internal class AndroidSubscriptionFetcher private constructor(
     hwidProvider: () -> String,
     private val ageCrypto: SubscriptionAgeCrypto,
-    private val context: Context?,
     private val transport: SubscriptionHttpTransport = SubscriptionHttpTransport(),
 ) {
     // Resolved on the first fetch, which runs on IO: the Keystore round trip stays off the main thread.
@@ -32,8 +31,7 @@ internal class AndroidSubscriptionFetcher private constructor(
     constructor(
         installationHwid: String,
         ageCrypto: SubscriptionAgeCrypto,
-        context: Context? = null,
-    ) : this({ installationHwid }, ageCrypto, context)
+    ) : this({ installationHwid }, ageCrypto)
 
     constructor(context: Context) : this(
         hwidProvider = { AppSettingsPreferences(context.applicationContext).getOrCreateSubscriptionHwid() },
@@ -42,7 +40,6 @@ internal class AndroidSubscriptionFetcher private constructor(
         } else {
             UnsupportedSubscriptionAgeCrypto
         },
-        context = context,
     )
 
     suspend fun fetch(

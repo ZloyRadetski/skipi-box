@@ -11,12 +11,8 @@ import app.skipi.app.proxy.proxyServerBulkDeleteRequiresStop
 import app.skipi.app.server.createProxyServerEditorDraft
 import app.ProxyServerListState
 import app.ProxyServerState
-import app.modes.ProxyServerListSortDefault
 import app.R
 import features.proxy.server.model.StrategyGroup
-import app.modes.ProxyServerListSortLatency
-import app.modes.ProxyServerListSortName
-import app.modes.ProxyServerListSortProtocol
 import app.navigation.Navigator
 import app.navigation.Route
 import data.AndroidAppStateStore
@@ -29,8 +25,6 @@ import features.proxy.server.usecase.ProxyServerProviderUrlFetcher
 import features.proxy.server.usecase.deleteDuplicateServersInGroup
 import features.proxy.server.usecase.deleteInvalidServersInGroup
 import features.proxy.server.usecase.importProxyServersFromText
-import features.proxy.server.usecase.updatableSubscriptionGroups
-import features.proxy.server.usecase.applyProxySubscriptionUpdates
 import features.proxy.server.usecase.toProxyHomeServerKind
 import features.subscription.DefaultSubscriptionGroupId
 import features.subscription.SubscriptionFetchResponse
@@ -38,9 +32,6 @@ import features.subscription.SubscriptionInstallConfigUseCase
 import features.subscription.runtime.AndroidSubscriptionFetchOptions
 import features.subscription.runtime.AndroidSubscriptionFetcher
 import features.subscription.subscriptionInstallMessage
-import features.subscription.usecase.subscriptionUpdateMessage
-import features.subscription.usecase.toSubscriptionFetchOptions
-import features.subscription.usecase.updateSubscriptions
 import features.subscription.toSubscriptionInstallConfigOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -316,52 +307,6 @@ internal fun handleProxyServerListToolAction(
             )
         }
 
-        ProxyServerListToolAction.TestLatency -> {
-            onTestProxyServerLatency(
-                groupState.currentFilteredServers,
-                ProxyServerLatencyTestMode.TcpConnect,
-                messages.latencyDoneTemplate,
-                false,
-            )
-        }
-
-        ProxyServerListToolAction.TestRealConnection -> {
-            onTestProxyServerLatency(
-                groupState.currentFilteredServers,
-                ProxyServerLatencyTestMode.RealConnection,
-                messages.realConnectionDoneTemplate,
-                false,
-            )
-        }
-
-        ProxyServerListToolAction.SetSortDefault -> {
-            updateAppState { state -> state.copy(proxyServerListSort = ProxyServerListSortDefault) }
-        }
-
-        ProxyServerListToolAction.SetSortName -> {
-            updateAppState { state -> state.copy(proxyServerListSort = ProxyServerListSortName) }
-        }
-
-        ProxyServerListToolAction.SetSortLatency -> {
-            updateAppState { state -> state.copy(proxyServerListSort = ProxyServerListSortLatency) }
-        }
-
-        ProxyServerListToolAction.SetSortProtocol -> {
-            updateAppState { state -> state.copy(proxyServerListSort = ProxyServerListSortProtocol) }
-        }
-
-        ProxyServerListToolAction.UpdateSubscriptions -> {
-            updateSubscriptionGroups(
-                proxyListState = proxyListState,
-                stateStore = stateStore,
-                updateAppState = updateAppState,
-                subscriptionFetcher = subscriptionFetcher,
-                tipNotifier = tipNotifier,
-                backgroundScope = backgroundScope,
-                messages = messages,
-            )
-        }
-
         ProxyServerListToolAction.DeleteDuplicateServers -> {
             deleteDuplicateServers(
                 servers = groupState.currentGroupServers,
@@ -403,6 +348,9 @@ internal fun handleProxyServerListToolAction(
                 runProxyServiceOperation = runProxyServiceOperation,
             )
         }
+
+        // The page's tool menu sends no other action here.
+        else -> Unit
     }
 }
 
@@ -443,44 +391,6 @@ private fun restartSelectedProxyService(
                 tipNotifier.showError(result.error, messages.serviceStopped)
             }
         }
-    }
-}
-
-private fun updateSubscriptionGroups(
-    proxyListState: ProxyServerListState,
-    stateStore: AndroidAppStateStore,
-    updateAppState: ((AppState) -> AppState) -> Unit,
-    subscriptionFetcher: AndroidSubscriptionFetcher,
-    tipNotifier: AndroidToastTipNotifier,
-    backgroundScope: CoroutineScope,
-    messages: ProxyServerListMessages,
-) {
-    val subscriptionGroups = proxyListState.subscriptionGroups.updatableSubscriptionGroups()
-    backgroundScope.launch {
-        if (subscriptionGroups.isEmpty()) {
-            tipNotifier.show(messages.noSubscriptionUpdates)
-            return@launch
-        }
-        val result = updateSubscriptions(
-            groups = subscriptionGroups,
-            subscriptionFetcher = subscriptionFetcher,
-            fetchOptions = { group -> stateStore.state.value.toSubscriptionFetchOptions(group) },
-        )
-        if (result.updates.isNotEmpty()) {
-            applyProxySubscriptionUpdates(
-                stateStore = stateStore,
-                updates = result.updates,
-                updatedAtMillis = result.updatedAtMillis,
-                updateAppState = updateAppState,
-            )
-        }
-        tipNotifier.show(
-            subscriptionUpdateMessage(
-                result = result,
-                successTemplate = messages.subscriptionUpdateResultTemplate,
-                failedTemplate = messages.subscriptionUpdateResultWithFailedTemplate,
-            ),
-        )
     }
 }
 

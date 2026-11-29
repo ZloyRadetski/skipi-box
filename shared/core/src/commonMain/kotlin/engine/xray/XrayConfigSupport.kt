@@ -19,13 +19,6 @@ val XrayConfigJson = Json {
     encodeDefaults = true
 }
 
-val XrayConfigPrettyJson = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = true
-    prettyPrint = true
-    prettyPrintIndent = "  "
-}
-
 /** Stable tags used by both generated Xray configurations and their routing. */
 object XrayTags {
     const val PROXY = "proxy"
@@ -36,14 +29,8 @@ object XrayTags {
     const val DIRECT_DNS = "dns-direct"
     const val LOCAL_SOCKS_INBOUND = "socks-in"
     const val VPN_APPEND_HTTP_INBOUND = "vpn-http-in"
-    const val TPROXY_INBOUND = "tproxy-in"
-    const val TPROXY_HTTP_INBOUND = "tproxy-http-in"
     const val FRAGMENT = "fragment"
     const val VPN_TUN_INBOUND = "vpn-tun-in"
-    const val TUN2SOCKS_INBOUND = "tun2socks-in"
-    const val TUN2SOCKS_HTTP_INBOUND = "tun2socks-http-in"
-    const val BPF2SOCKS_INBOUND = "bpf2socks-in"
-    const val BPF2SOCKS_HTTP_INBOUND = "bpf2socks-http-in"
     const val DEFAULT_ROUTE_LOOPBACK = "skipi-internal-default-route-loopback"
     const val DEFAULT_ROUTE_LOOPBACK_INBOUND = "skipi-internal-default-route-loopback-in"
     /** Lets an outbound-only DNS dialer re-enter routing and use the proxy balancer. */
@@ -66,7 +53,6 @@ object XrayProtocols {
     const val BLACKHOLE = "blackhole"
     const val SOCKS = "socks"
     const val HTTP = "http"
-    const val TUNNEL = "tunnel"
     const val LOOPBACK = "loopback"
 }
 

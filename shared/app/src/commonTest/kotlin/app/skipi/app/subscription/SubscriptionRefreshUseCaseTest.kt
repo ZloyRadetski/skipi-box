@@ -3,7 +3,6 @@
 
 package app.skipi.app.subscription
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -13,8 +12,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 
 class SubscriptionRefreshUseCaseTest {
     @Test
@@ -162,86 +159,5 @@ class SubscriptionRefreshUseCaseTest {
 
         assertEquals(requests.toSet(), cancelled)
         assertFalse(sampledCompletionTime)
-    }
-
-    @Test
-    fun singleRefreshCapturesBeforeLoadAndCommitsWithThatSnapshot() = runTest {
-        val events = mutableListOf<String>()
-        val outcome = runSubscriptionRefresh(
-            request = "subscription",
-            captureSnapshot = { request ->
-                events += "snapshot:$request"
-                "baseline"
-            },
-            loader = SubscriptionRefreshLoader { request ->
-                events += "load:$request"
-                "response"
-            },
-            commit = { snapshot, request, update ->
-                events += "commit:$request"
-                "$snapshot:$update"
-            },
-        )
-
-        assertEquals("baseline:response", outcome)
-        assertEquals(listOf("snapshot:subscription", "load:subscription", "commit:subscription"), events)
-    }
-
-    @Test
-    fun singleRefreshDoesNotCommitAfterLoadFailure() = runTest {
-        var committed = false
-        assertFailsWith<IllegalStateException> {
-            runSubscriptionRefresh(
-                request = "subscription",
-                captureSnapshot = { "baseline" },
-                loader = SubscriptionRefreshLoader { error("fetch failed") },
-                commit = { _, _, _ ->
-                    committed = true
-                    Unit
-                },
-            )
-        }
-        assertEquals(false, committed)
-    }
-
-    @Test
-    fun singleRefreshPropagatesCancellationWithoutCommit() = runTest {
-        var committed = false
-        assertFailsWith<CancellationException> {
-            runSubscriptionRefresh(
-                request = "subscription",
-                captureSnapshot = { "baseline" },
-                loader = SubscriptionRefreshLoader { throw CancellationException("cancelled") },
-                commit = { _, _, _ ->
-                    committed = true
-                    Unit
-                },
-            )
-        }
-        assertEquals(false, committed)
-    }
-
-    @Test
-    fun commitPolicyRejectsProfileEditedDuringFetch() {
-        val conflict = subscriptionRefreshConflict(
-            baselineTarget = "subscription-v1",
-            latestTarget = "subscription-v1",
-            baselineProfile = "original profile",
-            latestProfile = "manually edited profile",
-        )
-
-        assertEquals(SubscriptionRefreshConflict.EMBEDDED_PROFILE_CHANGED, conflict)
-    }
-
-    @Test
-    fun commitPolicyAllowsUnchangedTargetAndProfile() {
-        assertNull(
-            subscriptionRefreshConflict(
-                baselineTarget = "subscription",
-                latestTarget = "subscription",
-                baselineProfile = "profile",
-                latestProfile = "profile",
-            ),
-        )
     }
 }

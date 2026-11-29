@@ -225,9 +225,6 @@ object DesktopServerLibraries {
         ).normalized()
     }
 
-    fun serversForSubscription(library: DesktopServerLibrary, subscriptionId: Int): List<DesktopStoredProxyServer> =
-        library.servers.filter { stored -> stored.subscriptionId == subscriptionId }
-
     fun select(library: DesktopServerLibrary, serverId: Int): DesktopServerLibrary {
         require(library.servers.any { it.id == serverId }) { "Unknown desktop server ID: $serverId" }
         return library.copy(selectedServerId = serverId)

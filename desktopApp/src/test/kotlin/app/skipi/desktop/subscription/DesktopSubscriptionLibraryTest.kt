@@ -8,6 +8,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import java.nio.file.Files
 import features.subscription.SubscriptionMetadata
+import features.subscription.ExpiryReminderUnit
+import features.subscription.StoredSubscriptionMetadata
+import features.subscription.SubscriptionExpiryReminder
+import features.subscription.SubscriptionProviderLibraries
+import features.subscription.toProviderEdit
 
 class DesktopSubscriptionLibraryTest {
     @Test fun persists_and_replaces_by_url() {
@@ -105,7 +110,7 @@ class DesktopSubscriptionLibraryTest {
         ).subscriptions.single()
         val library = DesktopSubscriptionLibrary(listOf(before))
 
-        val updated = DesktopSubscriptionLibraries.updateProvider(
+        val updated = SubscriptionProviderLibraries.updateProvider(
             library = library,
             subscriptionId = before.id,
             edit = before.toProviderEdit().copy(
@@ -148,28 +153,28 @@ class DesktopSubscriptionLibraryTest {
         val target = library.subscriptions.first()
 
         assertFailsWith<IllegalArgumentException> {
-            DesktopSubscriptionLibraries.updateProvider(
+            SubscriptionProviderLibraries.updateProvider(
                 library,
                 target.id,
                 target.toProviderEdit().copy(url = "https://example.com/second"),
             )
         }
         assertFailsWith<IllegalArgumentException> {
-            DesktopSubscriptionLibraries.updateProvider(
+            SubscriptionProviderLibraries.updateProvider(
                 library,
                 target.id,
                 target.toProviderEdit().copy(updateInterval = "0.2"),
             )
         }
         assertFailsWith<IllegalArgumentException> {
-            DesktopSubscriptionLibraries.updateProvider(
+            SubscriptionProviderLibraries.updateProvider(
                 library,
                 target.id,
                 target.toProviderEdit().copy(userAgent = "safe\nnot-safe"),
             )
         }
         assertFailsWith<IllegalArgumentException> {
-            DesktopSubscriptionLibraries.updateProvider(
+            SubscriptionProviderLibraries.updateProvider(
                 library,
                 999,
                 target.toProviderEdit(),
@@ -209,7 +214,7 @@ class DesktopSubscriptionLibraryTest {
         assertNull(legacy.customExpiryReminders)
         assertEquals("Still here", legacy.metadata.description)
 
-        val edited = DesktopSubscriptionLibraries.updateProvider(
+        val edited = SubscriptionProviderLibraries.updateProvider(
             library = DesktopSubscriptionLibrary(listOf(legacy)),
             subscriptionId = legacy.id,
             edit = legacy.toProviderEdit().copy(enabled = false, updateInterval = "0.25"),
@@ -231,17 +236,17 @@ class DesktopSubscriptionLibraryTest {
             id = 10,
             url = "https://example.com/sub",
             name = "Provider",
-            metadata = DesktopStoredSubscriptionMetadata(description = "Fetched metadata"),
+            metadata = StoredSubscriptionMetadata(description = "Fetched metadata"),
             ageSecretKey = "AGE-SECRET-KEY-1EXAMPLE",
             updateViaProxy = true,
             autoOverrideRules = false,
             notifyOnExpiry = false,
             customExpiryReminders = listOf(
-                DesktopSubscriptionExpiryReminder(3, DesktopSubscriptionExpiryReminderUnit.Days),
-                DesktopSubscriptionExpiryReminder(0, DesktopSubscriptionExpiryReminderUnit.AtExpiration),
+                SubscriptionExpiryReminder(3, ExpiryReminderUnit.Days),
+                SubscriptionExpiryReminder(0, ExpiryReminderUnit.AtExpiration),
             ),
         )
-        val edited = DesktopSubscriptionLibraries.updateProvider(
+        val edited = SubscriptionProviderLibraries.updateProvider(
             library = DesktopSubscriptionLibrary(listOf(original)),
             subscriptionId = original.id,
             edit = original.toProviderEdit().copy(
@@ -250,7 +255,7 @@ class DesktopSubscriptionLibraryTest {
                 autoOverrideRules = true,
                 notifyOnExpiry = true,
                 customExpiryReminders = listOf(
-                    DesktopSubscriptionExpiryReminder(12, DesktopSubscriptionExpiryReminderUnit.Hours),
+                    SubscriptionExpiryReminder(12, ExpiryReminderUnit.Hours),
                 ),
             ),
         ).subscriptions.single()
@@ -262,7 +267,7 @@ class DesktopSubscriptionLibraryTest {
         assertTrue(edited.autoOverrideRules)
         assertTrue(edited.notifyOnExpiry)
         assertEquals(
-            listOf(DesktopSubscriptionExpiryReminder(12, DesktopSubscriptionExpiryReminderUnit.Hours)),
+            listOf(SubscriptionExpiryReminder(12, ExpiryReminderUnit.Hours)),
             edited.customExpiryReminders,
         )
 
@@ -297,30 +302,30 @@ class DesktopSubscriptionLibraryTest {
         val library = DesktopSubscriptionLibrary(listOf(subscription))
 
         assertFailsWith<IllegalArgumentException> {
-            DesktopSubscriptionLibraries.updateProvider(
+            SubscriptionProviderLibraries.updateProvider(
                 library,
                 subscription.id,
                 subscription.toProviderEdit().copy(ageSecretKey = "bad\nkey"),
             )
         }
         assertFailsWith<IllegalArgumentException> {
-            DesktopSubscriptionLibraries.updateProvider(
+            SubscriptionProviderLibraries.updateProvider(
                 library,
                 subscription.id,
                 subscription.toProviderEdit().copy(
                     customExpiryReminders = listOf(
-                        DesktopSubscriptionExpiryReminder(0, DesktopSubscriptionExpiryReminderUnit.Days),
+                        SubscriptionExpiryReminder(0, ExpiryReminderUnit.Days),
                     ),
                 ),
             )
         }
         assertFailsWith<IllegalArgumentException> {
-            DesktopSubscriptionLibraries.updateProvider(
+            SubscriptionProviderLibraries.updateProvider(
                 library,
                 subscription.id,
                 subscription.toProviderEdit().copy(
                     customExpiryReminders = listOf(
-                        DesktopSubscriptionExpiryReminder(1, DesktopSubscriptionExpiryReminderUnit.AtExpiration),
+                        SubscriptionExpiryReminder(1, ExpiryReminderUnit.AtExpiration),
                     ),
                 ),
             )
@@ -339,8 +344,8 @@ class DesktopSubscriptionLibraryTest {
                 userAgent = "DesktopAgent",
                 name = "Real Subscription",
             )
-            val withGroup1 = DesktopSubscriptionLibraries.addManualGroup(initial, "Manual Group Alpha")
-            val withGroup2 = DesktopSubscriptionLibraries.addManualGroup(withGroup1, "Manual Group Beta")
+            val withGroup1 = SubscriptionProviderLibraries.addManualGroup(initial, "Manual Group Alpha")
+            val withGroup2 = SubscriptionProviderLibraries.addManualGroup(withGroup1, "Manual Group Beta")
 
             DesktopSubscriptionLibraries.save(path, withGroup2).getOrThrow()
             val loaded = DesktopSubscriptionLibraries.load(path).getOrThrow()
@@ -364,7 +369,7 @@ class DesktopSubscriptionLibraryTest {
             assertEquals("", groupBeta.url)
             assertEquals(initial.subscriptions.single(), realSub)
 
-            val edited = DesktopSubscriptionLibraries.updateProvider(
+            val edited = SubscriptionProviderLibraries.updateProvider(
                 library = loaded,
                 subscriptionId = groupAlpha.id,
                 edit = groupAlpha.toProviderEdit().copy(

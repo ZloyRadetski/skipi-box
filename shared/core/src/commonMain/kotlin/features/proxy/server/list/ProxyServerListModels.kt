@@ -37,12 +37,6 @@ enum class ProxyServerListToolAction {
     DeleteAllServers,
 }
 
-enum class ProxyServerListCopyAction {
-    QrCode,
-    Url,
-    FullJson,
-}
-
 data class ProxyServerListGroupTabUi(
     val id: Int,
     val name: String,

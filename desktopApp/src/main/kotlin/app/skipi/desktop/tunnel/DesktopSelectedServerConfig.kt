@@ -30,7 +30,6 @@ import features.config.analyzeShadowrocketConfig
 import engine.xray.XrayOutboundTransportOptions
 import engine.xray.buildXrayBalancers
 import engine.xray.buildXrayObservatory
-import engine.xray.withXrayProxyOutboundTransport
 import engine.xray.xrayWireguardDomainStrategy
 import features.config.TrafficConfigReference
 import features.proxy.server.model.AmneziaWg

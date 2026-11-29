@@ -472,9 +472,6 @@ data class DesktopSubscriptionSocksProxy(
     internal fun toEndpoint(): SocksProxyEndpoint = SocksProxyEndpoint(host, port, username, password)
 }
 
-@Deprecated("Use DesktopSubscriptionSocksProxy instead", ReplaceWith("DesktopSubscriptionSocksProxy"))
-typealias DesktopSubscriptionHttpProxy = DesktopSubscriptionSocksProxy
-
 internal fun <T> DesktopSubscriptionSocksProxy?.withAuthenticator(block: () -> T): T =
     if (this == null) block() else toEndpoint().withAuthenticator(block)
 

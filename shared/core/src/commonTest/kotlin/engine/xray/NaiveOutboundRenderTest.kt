@@ -53,12 +53,4 @@ class NaiveOutboundRenderTest {
         assertEquals("hop", outbound["streamSettings"]!!.jsonObject["sockopt"]!!.jsonObject["dialerProxy"]!!.jsonPrimitive.content)
         assertNull(outbound["mux"])
     }
-
-    @Test
-    fun overlayLeavesNaiveWithoutMuxAndFragment() {
-        val rendered = naive.toXrayOutbound("proxy").toJsonObject()
-        val out = listOf(rendered).withXrayMuxAndFragmentOverlay(mux, fragment).single()
-        assertNull(out["mux"])
-        assertNull(out["streamSettings"])
-    }
 }

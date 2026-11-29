@@ -5,6 +5,7 @@ package ui.text
 
 import androidx.compose.ui.text.font.FontWeight
 import app.AppState
+import app.skipi.ui.text.resolveFontWeight
 import app.modes.FontFamilyModeClimateCrisis
 import app.modes.FontFamilyModeDefault
 import app.modes.FontFamilyModeGolosText

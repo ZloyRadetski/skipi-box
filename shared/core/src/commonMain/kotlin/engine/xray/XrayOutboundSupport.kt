@@ -3,7 +3,6 @@
 
 package engine.xray
 
-import engine.network.NetworkDefaults
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonArray
@@ -37,27 +36,6 @@ fun XrayOutboundPlan.dnsDialerProxyTag(): String? = when (val proxyTarget = rout
     else -> when (proxyTarget.kind) {
         XrayRouteTargetKind.Balancer -> XrayTags.DNS_PROXY_LOOPBACK
         XrayRouteTargetKind.Outbound -> proxyTarget.tag
-    }
-}
-
-fun buildXrayBurstObservatory(
-    selectors: List<String>,
-    probeUrl: String? = null,
-    probeInterval: String? = null,
-    probeTimeout: String? = null,
-): JsonObject? {
-    if (selectors.isEmpty()) return null
-    return buildJsonObject {
-        put("subjectSelector", selectors.distinct().toJsonStringArray())
-        put(
-            "pingConfig",
-            buildJsonObject {
-                put("destination", probeUrl?.takeIf(String::isNotBlank) ?: XrayObservatoryProbeUrl)
-                put("interval", probeInterval?.takeIf(String::isNotBlank) ?: XrayObservatoryProbeInterval)
-                put("sampling", 1)
-                put("timeout", probeTimeout?.takeIf(String::isNotBlank) ?: "2s")
-            },
-        )
     }
 }
 
@@ -244,6 +222,3 @@ fun JsonObject.withDialerProxyTag(tag: String): JsonObject = withSockopt {
 
 fun JsonObject.withSockopt(block: JsonObjectBuilder.() -> Unit): JsonObject =
     updatedNestedObject("streamSettings", "sockopt", block)
-
-private const val XrayObservatoryProbeUrl = NetworkDefaults.CONNECTIVITY_CHECK_URL
-private const val XrayObservatoryProbeInterval = "1m"
