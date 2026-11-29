@@ -51,7 +51,15 @@ class RawServerConfigResult(
 )
 
 fun buildRawServerConfig(input: RawServerConfigInput): RawServerConfigResult {
-    val customJson = parseCustomXrayConfigJsonObject(input.server.configJson)
+    // A pasted profile is untrusted: whatever the layout or override, it opens no channels of its own and never
+    // decides logging, in any spelling of those keys. The exact "log" key only holds the place that the layout
+    // fills with the application's log.
+    val customJson = JsonObject(
+        parseCustomXrayConfigJsonObject(input.server.configJson).filterKeys { key ->
+            UntrustedCustomTopLevelKeys.none { it.equals(key, ignoreCase = true) } &&
+                (key == "log" || !key.equals("log", ignoreCase = true))
+        },
+    )
     var unapplied = emptyList<String>()
     val rewritten = if (input.server.overrideInboundAndDns) {
         val startupProxyServerDomains = (
@@ -89,7 +97,9 @@ fun buildRawServerConfig(input: RawServerConfigInput): RawServerConfigResult {
                     put("log", input.log)
                     put("inbounds", JsonArray(input.inbounds))
                     withStats.forEach { (key, value) ->
-                        if (key != "inbounds" && key != "log") put(key, value)
+                        if (!key.equals("inbounds", ignoreCase = true) && !key.equals("log", ignoreCase = true)) {
+                            put(key, value)
+                        }
                     }
                 },
             )

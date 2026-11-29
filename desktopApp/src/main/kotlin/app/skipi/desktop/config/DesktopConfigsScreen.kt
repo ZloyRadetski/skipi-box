@@ -872,8 +872,9 @@ internal fun DesktopConfigsScreen(
                             text = stringResource(Res.string.configs_import_file),
                             onClick = {
                                 showAddMenu = false
-                                DesktopProfileFiles.chooseProfileToOpen()?.let { path ->
-                                    DesktopProfileFiles.read(path).onSuccess { content ->
+                                scope.launch {
+                                    val path = DesktopProfileFiles.chooseProfileToOpen() ?: return@launch
+                                    withContext(Dispatchers.IO) { DesktopProfileFiles.read(path) }.onSuccess { content ->
                                         importRawConfig(content, path.fileName.toString().substringBeforeLast('.'))
                                     }.onFailure { error ->
                                         message = desktopText(Res.string.desktop_config_open_file_failed, error.message.orEmpty())
@@ -942,8 +943,9 @@ internal fun DesktopConfigsScreen(
                 },
                 onExport = {
                     contextMenuConfig = null
-                    DesktopProfileFiles.chooseProfileToSave()?.let { path ->
-                        DesktopProfileFiles.write(path, config.content).onSuccess {
+                    scope.launch {
+                        val path = DesktopProfileFiles.chooseProfileToSave() ?: return@launch
+                        withContext(Dispatchers.IO) { DesktopProfileFiles.write(path, config.content) }.onSuccess {
                             message = desktopText(Res.string.desktop_config_exported_to, path.fileName)
                         }.onFailure { error -> message = desktopText(Res.string.desktop_config_export_failed, error.message.orEmpty()) }
                     }

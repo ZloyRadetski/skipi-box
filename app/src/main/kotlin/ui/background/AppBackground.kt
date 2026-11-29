@@ -48,6 +48,7 @@ import app.skipi.ui.background.SkipiAppBackground
 import app.skipi.ui.anim.rememberInfinitePulse
 import java.io.File
 import java.io.FileOutputStream
+import java.lang.ref.SoftReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ui.AppTheme
@@ -71,9 +72,44 @@ fun customBackgroundPhotoFile(context: Context): File =
 fun customBackgroundPhotoExists(context: Context): Boolean =
     customBackgroundPhotoFile(context).exists()
 
-fun loadCustomBackgroundBitmap(context: Context): ImageBitmap? {
+private data class DecodedPhotoKey(val path: String, val modifiedAt: Long, val length: Long, val seed: Long)
+
+/** Pages that draw the bitmap keep it alive; once none does, memory pressure may take it. */
+private class CachedBitmap<K>(val key: K, bitmap: ImageBitmap) {
+    val bitmap = SoftReference(bitmap)
+}
+
+private val photoCacheLock = Any()
+private var decodedPhoto: CachedBitmap<DecodedPhotoKey>? = null
+private var blurredPhoto: CachedBitmap<Pair<ImageBitmap, Float>>? = null
+
+/** The saved photo, decoded once and shared by every page until the file changes. Call it off the main thread. */
+fun loadCustomBackgroundBitmap(context: Context): ImageBitmap? = synchronized(photoCacheLock) {
     val file = customBackgroundPhotoFile(context)
-    if (!file.exists() || file.length() == 0L) return null
+    if (!file.exists() || file.length() == 0L) {
+        forgetCachedPhoto()
+        return@synchronized null
+    }
+    val key = DecodedPhotoKey(file.absolutePath, file.lastModified(), file.length(), backgroundPhotoUpdateSeed)
+    decodedPhoto?.takeIf { it.key == key }?.bitmap?.get()
+        ?: decodeCustomBackgroundBitmap(context, file)?.also { decodedPhoto = CachedBitmap(key, it) }
+}
+
+/** The blurred copy for devices without `Modifier.blur`, computed once per photo and radius. */
+private fun cachedBlurredPhoto(photo: ImageBitmap, radiusPx: Float): ImageBitmap = synchronized(photoCacheLock) {
+    val key = photo to radiusPx
+    blurredPhoto?.takeIf { it.key == key }?.bitmap?.get()
+        ?: blurredImageBitmap(photo.asAndroidBitmap(), radiusPx).also { blurredPhoto = CachedBitmap(key, it) }
+}
+
+private fun forgetCachedPhoto() {
+    synchronized(photoCacheLock) {
+        decodedPhoto = null
+        blurredPhoto = null
+    }
+}
+
+private fun decodeCustomBackgroundBitmap(context: Context, file: File): ImageBitmap? {
     return runCatching {
         val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, boundsOptions)
@@ -195,6 +231,7 @@ private fun getExifRotation(context: Context, uri: Uri): Int {
 fun clearCustomBackgroundPhoto(context: Context): Boolean {
     val file = customBackgroundPhotoFile(context)
     val deleted = if (file.exists()) file.delete() else true
+    forgetCachedPhoto()
     backgroundPhotoUpdateSeed = System.currentTimeMillis()
     return deleted
 }
@@ -237,7 +274,7 @@ fun AppBackground(
                     bitmap
                 } else {
                     runCatchingCancellable {
-                        blurredImageBitmap(bitmap.asAndroidBitmap(), app.skipi.ui.background.backgroundBlurRadiusDp(fallbackBlurPercent) * density)
+                        cachedBlurredPhoto(bitmap, app.skipi.ui.background.backgroundBlurRadiusDp(fallbackBlurPercent) * density)
                     }.getOrDefault(bitmap)
                 }
             }

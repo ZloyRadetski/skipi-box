@@ -3,6 +3,7 @@
 
 package app.skipi.app.tools
 
+import engine.network.isIpAddress
 import features.tools.ipinfo.IpInfoAnalysis
 import features.tools.ipinfo.IpInfoData
 import kotlinx.coroutines.async
@@ -19,8 +20,9 @@ class IpInfoRunner(
     suspend fun fetch(): IpInfoData = coroutineScope {
         // Query concurrently: strict IPv4, the dual-stack endpoint (IPv6 if egress is active) and
         // the geo details of the current connection.
-        val ipv4 = async { text(Ipv4OnlyUrl)?.trim()?.takeIf { it.isNotBlank() && !it.contains(":") } }
-        val ipv6 = async { text(DualStackIpUrl)?.trim()?.takeIf { it.isNotBlank() && it.contains(":") } }
+        // Only a well-formed address is kept: these answers are shown and become part of the geo URL.
+        val ipv4 = async { text(Ipv4OnlyUrl)?.trim()?.takeIf { isIpAddress(it) && !it.contains(":") } }
+        val ipv6 = async { text(DualStackIpUrl)?.trim()?.takeIf { isIpAddress(it) && it.contains(":") } }
         val directGeo = async { text(PrimaryGeoUrl) }
 
         val directJson = directGeo.await()

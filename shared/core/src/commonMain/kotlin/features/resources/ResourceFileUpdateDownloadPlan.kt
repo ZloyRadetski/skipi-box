@@ -84,9 +84,20 @@ internal fun resourceFileName(customFile: TrafficConfigCustomResourceFile): Stri
         fallback = "custom-resource-${customFile.id}.dat",
     )
 
+/**
+ * Whether a custom resource may not be stored under [name]. Case-insensitive: GeoIP.dat is the same file as
+ * geoip.dat on Windows and macOS. Dotfiles are SKIPI's own markers (.resource-source, migration marker), never
+ * user resources. A ':' is stored as '_'.
+ */
+internal fun isReservedResourceFileName(name: String): Boolean {
+    val storedName = name.replace(':', '_')
+    return storedName.startsWith(".") ||
+        ResourceFileKind.entries.any { kind -> kind.fileName.equals(storedName, ignoreCase = true) }
+}
+
 private fun TrafficConfigCustomResourceFile.toResourceFileUpdateDownloadOrNull(): ResourceFileUpdateDownload.Custom? {
     val targetName = resourceFileName(this)
-    if (ResourceFileKind.entries.any { kind -> kind.fileName == targetName }) return null
+    if (isReservedResourceFileName(targetName)) return null
     val updateUrl = url.trim()
     if (updateUrl.isBlank()) return null
     return ResourceFileUpdateDownload.Custom(

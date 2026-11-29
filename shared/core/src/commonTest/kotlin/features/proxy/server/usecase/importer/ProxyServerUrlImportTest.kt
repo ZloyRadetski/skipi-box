@@ -90,4 +90,44 @@ class ProxyServerUrlImportTest {
         assertEquals(listOf(link), failures.map(ProxyServerUrlImportFailure::url))
         assertEquals(listOf(0), failures.map(ProxyServerUrlImportFailure::index))
     }
+
+    @Test
+    fun naiveLinksWithUnsafeSettingsAreReportedAsFailures() {
+        listOf(
+            "insecure-concurrency=999999",
+            "insecure-concurrency=0",
+            "extra-headers=Host%3A%20other.example.com",
+            "extra-headers=Proxy-Authorization%3A%20Basic%20dGVzdA%3D%3D",
+            "extra-headers=Bad%20Name%3A%20v",
+        ).forEach { query ->
+            val failures = mutableListOf<ProxyServerUrlImportFailure>()
+
+            val result = importProxyServersFromUrls(
+                "naive+https://alice:pw@naive.example.com:443?$query#Edge",
+                failures::add,
+            )
+
+            assertEquals(0, result.servers.size, "'$query' must not be imported")
+            assertEquals(1, failures.size, "'$query' must be reported")
+        }
+    }
+
+    @Test
+    fun masqueLinksWithUnsafeHeadersAreReportedAsFailures() {
+        listOf(
+            "%7B%22Host%22%3A%22other.example.com%22%7D",
+            "%7B%22X-Token%22%3A1%7D",
+            "%7B%22X-Token%22%3A%22a%5Cr%5Cnb%22%7D",
+        ).forEach { headers ->
+            val failures = mutableListOf<ProxyServerUrlImportFailure>()
+
+            val result = importProxyServersFromUrls(
+                "masque://alice:pw@masque.example.com:443?headers=$headers#Edge",
+                failures::add,
+            )
+
+            assertEquals(0, result.servers.size, "'$headers' must not be imported")
+            assertEquals(1, failures.size, "'$headers' must be reported")
+        }
+    }
 }

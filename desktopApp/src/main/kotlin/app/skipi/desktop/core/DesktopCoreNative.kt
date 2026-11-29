@@ -550,18 +550,17 @@ internal class DesktopCoreFfmNative(
             ?.let(::readOwnedString)
             .orEmpty()
         val detail = explicitMessage.ifBlank {
+            // NULL (a cleared or raced error) reads as empty; dereferencing it would take the JVM down.
             runCatching { readOwnedString(invokePointer(lastErrorFunction)) }.getOrDefault("")
         }.ifBlank { "unknown native error" }
         return IllegalStateException("SKIPI Core could not $operation: $detail")
     }
 
-    private fun readOwnedString(value: MemorySegment): String = try {
-        value.reinterpret(Long.MAX_VALUE).getString(0)
-    } finally {
+    private fun readOwnedString(value: MemorySegment): String = readOwnedCoreString(value) { owned ->
         // Not through invoke(): a close() racing in would make its checkOpen() throw before the free and leak
         // the string. The library is never unloaded (see close), so freeing after close is safe.
         try {
-            freeStringFunction.invokeWithArguments(value)
+            freeStringFunction.invokeWithArguments(owned)
         } catch (error: Throwable) {
             throw IllegalStateException("SKIPI Core native call failed", error)
         }
@@ -579,3 +578,13 @@ internal class DesktopCoreFfmNative(
     }
 }
 internal const val NoMultilink = "This SKIPI Core library has no link merging"
+
+/** Copies a C string Core allocated and frees it. NULL reads as empty and is not freed. */
+internal fun readOwnedCoreString(value: MemorySegment, free: (MemorySegment) -> Unit): String {
+    if (value.address() == 0L) return ""
+    return try {
+        value.reinterpret(Long.MAX_VALUE).getString(0)
+    } finally {
+        free(value)
+    }
+}

@@ -77,6 +77,8 @@ internal fun DesktopVpnSettings(
     onRequestTunElevation: () -> Unit = {},
     onBack: () -> Unit,
     onPersist: (DesktopAppSettings, String) -> Unit,
+    /** Shows something the user has to know, such as a failed autostart registration. */
+    onMessage: (String) -> Unit,
     onApplyLaunchOnLogin: (Boolean) -> Result<Unit>,
     onOpenNetworkAutomation: () -> Unit,
     contentPadding: PaddingValues,
@@ -136,7 +138,7 @@ internal fun DesktopVpnSettings(
                 withContext(Dispatchers.IO) { onApplyLaunchOnLogin(enabled) }.fold(
                     onSuccess = { onPersist(settings.copy(launchOnLogin = enabled), saved) },
                     onFailure = { error ->
-                        onPersist(settings, desktopText(Res.string.desktop_vpn_autostart_failed, error.message.orEmpty()))
+                        onMessage(desktopText(Res.string.desktop_vpn_autostart_failed, error.message.orEmpty()))
                     },
                 )
             }

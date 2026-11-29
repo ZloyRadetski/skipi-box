@@ -466,4 +466,156 @@ class ResourceFileDownloadTransferTest {
         val attempts: RecordingAttemptFactory,
         val transfer: ResourceFileDownloadTransfer,
     )
+
+    @Test
+    fun aLinkThatIsNotHttpIsRefusedBeforeAConnectionIsOpened() {
+        listOf(
+            "file:///tmp/geoip.dat",
+            "ftp://resources.example.com/geoip.dat",
+            "jar:file:/tmp/a.jar!/geoip.dat",
+            "geoip.dat",
+        ).forEach { url ->
+            val target = AtomicMemoryTarget("scheme.dat", "previous")
+            var openCount = 0
+            val delays = mutableListOf<Long>()
+            val attempts = RecordingAttemptFactory {
+                FakeOpener {
+                    openCount += 1
+                    FakeConnection(contentLength = 5L, body = ByteArrayInputStream("fresh".encodeToByteArray()))
+                }
+            }
+
+            val result = runCatching { transfer(attempts, target, delays = delays).download(url) }
+
+            assertTrue(result.isFailure, url)
+            assertEquals(0, openCount, url)
+            assertTrue(delays.isEmpty(), url)
+            assertEquals("previous", target.publishedBytes.decodeToString(), url)
+        }
+    }
+
+    @Test
+    fun plainHttpAndUpperCaseSchemesAreStillDownloaded() {
+        listOf("http://resources.example.com/a.dat", "HTTPS://resources.example.com/a.dat").forEach { url ->
+            val target = AtomicMemoryTarget("scheme.dat", "previous")
+            val attempts = RecordingAttemptFactory {
+                FakeOpener { FakeConnection(contentLength = 5L, body = ByteArrayInputStream("fresh".encodeToByteArray())) }
+            }
+
+            transfer(attempts, target).download(url)
+
+            assertEquals("fresh", target.publishedBytes.decodeToString(), url)
+        }
+    }
+
+    @Test
+    fun anAnnouncedLengthBeyondTheLimitIsRefusedWithoutPublishing() {
+        val target = AtomicMemoryTarget("huge.dat", "previous")
+        val attempts = RecordingAttemptFactory {
+            FakeOpener {
+                FakeConnection(
+                    contentLength = 4L * 1024 * 1024 * 1024,
+                    body = ByteArrayInputStream("x".encodeToByteArray()),
+                )
+            }
+        }
+
+        val result = runCatching {
+            transfer(attempts, target).download("https://resources.example.com/huge.dat")
+        }
+
+        assertTrue(result.isFailure)
+        assertEquals(1, attempts.beginCount, "asking again cannot make the file smaller")
+        assertEquals(0, target.publishCount)
+        assertEquals("previous", target.publishedBytes.decodeToString())
+    }
+
+    @Test
+    fun anOversizedBodyOfUnknownLengthIsCutOffAndNeverPublished() {
+        var published = false
+        val sink = CountingSink()
+
+        val result = runCatching {
+            countingTransfer(sink, contentLength = -1L, bodySize = 1024L * 1024 * 1024) { published = true }
+                .download("https://resources.example.com/endless.dat")
+        }
+
+        assertTrue(result.isFailure)
+        assertFalse(published)
+        assertTrue(sink.written <= 512L * 1024 * 1024, "wrote ${sink.written} bytes")
+    }
+
+    @Test
+    fun aGeoDatabaseOfSixtyFourMebibytesIsStillAccepted() {
+        val size = 64L * 1024 * 1024
+        val sink = CountingSink()
+
+        countingTransfer(sink, contentLength = size, bodySize = size)
+            .download("https://resources.example.com/large.dat")
+
+        assertEquals(size, sink.written)
+    }
+
+    @Test
+    fun progressOfALargeFileIsThrottledAndStillStartsAndEndsExactly() {
+        val size = 20L * 1024 * 1024
+        listOf(size, -1L).forEach { announced ->
+            val progress = mutableListOf<Pair<Long, Long>>()
+
+            countingTransfer(CountingSink(), contentLength = announced, bodySize = size)
+                .download("https://resources.example.com/progress.dat") { done, total -> progress += done to total }
+
+            assertTrue(progress.size <= 200, "$announced: ${progress.size} progress calls")
+            assertTrue(progress.size > 2, "$announced: progress must still move")
+            assertEquals(0L to announced, progress.first())
+            assertEquals(size to announced, progress.last())
+            assertEquals(progress.map { it.first }.sorted(), progress.map { it.first })
+        }
+    }
+
+    private fun countingTransfer(
+        sink: CountingSink,
+        contentLength: Long,
+        bodySize: Long,
+        onPublished: () -> Unit = {},
+    ) = ResourceFileDownloadTransfer(
+        attempts = RecordingAttemptFactory {
+            FakeOpener { FakeConnection(contentLength = contentLength, body = zeros(bodySize)) }
+        },
+        publishAtomically = { write ->
+            write(sink)
+            onPublished()
+        },
+        isCancelled = { false },
+        throwIfCancelled = {},
+        waitBeforeRetry = {},
+    )
+
+    /** Counts what is written without keeping it. */
+    private class CountingSink : OutputStream() {
+        var written = 0L
+            private set
+
+        override fun write(b: Int) {
+            written += 1
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            written += len
+        }
+    }
+
+    private fun zeros(size: Long): InputStream = object : InputStream() {
+        private var served = 0L
+
+        override fun read(): Int = if (served >= size) -1 else 0.also { served += 1 }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (served >= size) return -1
+            val count = minOf(len.toLong(), size - served).toInt()
+            b.fill(0, off, off + count)
+            served += count
+            return count
+        }
+    }
 }

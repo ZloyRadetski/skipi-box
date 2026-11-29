@@ -73,6 +73,12 @@ private fun logMihomoYamlImportDiagnostic(diagnostic: MihomoYamlImportDiagnostic
                             "reason=provider URL fetcher unavailable",
                     )
 
+                MihomoProviderSkipReason.FetchLimitReached ->
+                    AppLog.warn(
+                        LogTag,
+                        "Provider '${diagnostic.providerName}' skipped: provider fetch limit reached.",
+                    )
+
                 MihomoProviderSkipReason.FetchFailed ->
                     AppLog.warn(
                         LogTag,

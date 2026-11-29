@@ -156,8 +156,7 @@ private val DomainTypes = setOf("DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DO
 private val IpTypes = setOf("IP-CIDR", "IP-CIDR6", "GEOIP")
 private val PortToken = Regex("""\d{1,5}(-\d{1,5})?""")
 
-// Commas and parentheses would split or close a rule line, so such values cannot be written.
-private fun String.isSafeRuleValue(): Boolean = isNotBlank() && none { it == ',' || it == '(' || it == ')' }
+private fun String.isSafeRuleValue(): Boolean = isNotBlank() && isSafeShadowrocketRuleValue()
 
 private fun String.hasPrefixIgnoreCase(prefix: String) = startsWith(prefix, ignoreCase = true)
 

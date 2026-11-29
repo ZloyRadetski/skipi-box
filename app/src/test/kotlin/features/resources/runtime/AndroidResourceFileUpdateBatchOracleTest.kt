@@ -8,6 +8,7 @@ import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import features.resources.ResourceFileKind
 import features.resources.ResourceFileUpdateSource
+import features.resources.ResourceFileUpdateTarget
 import com.sun.net.httpserver.HttpServer
 import engine.proxy.LocalProxyRuntime
 import features.config.TrafficConfigCustomResourceFile
@@ -84,16 +85,16 @@ class AndroidResourceFileUpdateBatchOracleTest {
 
     @Test
     fun cancellationOnSecondAllDownloadKeepsTheFileThatAlreadyFinishedAndDoesNotMarkSource() {
-        val geoIpFile = java.util.concurrent.atomic.AtomicReference<File?>(null)
+        val geoIpPublished = java.util.concurrent.atomic.AtomicBoolean(false)
         withLoopbackServer(
             cancelPath = "/geosite",
-            // The files download side by side: cancel only once the first one has been published.
-            readyToCancel = { geoIpFile.get()?.takeIf { it.exists() }?.readText() == "response:/geoip" },
+            // The files download side by side: cancel only once the first one has been published. The file itself is
+            // not read here: Windows refuses to replace a file that is open.
+            readyToCancel = { geoIpPublished.get() },
         ) { server, requests ->
             withFilesContext { context, root ->
                 val scope = ResourceFileScope(trafficConfigId = 89, resourceFileSource = 999)
                 val store = AndroidResourceFileStore(context, scope)
-                geoIpFile.set(store.file(ResourceFileKind.GeoIp))
                 store.dataDir.mkdirs()
                 store.file(ResourceFileKind.GeoIp).writeText("old geoip")
                 store.file(ResourceFileKind.GeoSite).writeText("old geosite")
@@ -104,6 +105,11 @@ class AndroidResourceFileUpdateBatchOracleTest {
                             scope = scope,
                             source = source(server.address.port),
                             options = ResourceFileUpdateOptions(showNotifications = false),
+                            onTargetFinished = { target ->
+                                if (target == ResourceFileUpdateTarget.BuiltIn(ResourceFileKind.GeoIp)) {
+                                    geoIpPublished.set(true)
+                                }
+                            },
                         )
                     }
                 }.exceptionOrNull()

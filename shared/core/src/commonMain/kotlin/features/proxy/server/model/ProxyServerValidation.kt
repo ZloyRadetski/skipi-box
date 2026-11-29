@@ -4,6 +4,8 @@
 package features.proxy.server.model
 
 import engine.network.NetworkLimits
+import engine.network.isIpv4Address
+import engine.network.isIpv6Address
 import engine.network.isPort
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -71,7 +73,7 @@ internal fun MutableList<ProxyServerValidationIssue>.validateServer(server: Stri
     } else {
         value
     }
-    if (!isValidIpv4(host) && !isValidIpv6(host) && !isValidDomain(host)) {
+    if (!isIpv4Address(host) && !isIpv6Address(host) && !isValidDomain(host)) {
         addIssue(ProxyServerValidationError.InvalidServerAddress)
     }
 }
@@ -252,8 +254,8 @@ internal fun MutableList<ProxyServerValidationIssue>.validateWireguardAddresses(
             return@forEach
         }
         val validPrefix = when {
-            isValidIpv4(host) -> prefix in 0..32
-            isValidIpv6(host) -> prefix in 0..128
+            isIpv4Address(host) -> prefix in 0..32
+            isIpv6Address(host) -> prefix in 0..128
             else -> false
         }
         if (!validPrefix) {
@@ -325,6 +327,38 @@ internal fun MutableList<ProxyServerValidationIssue>.validateOptionalJsonObject(
     }.getOrNull() as? JsonObject
     if (jsonObject == null) {
         addIssue(ProxyServerValidationError.JsonObjectRequired, fieldName)
+    }
+}
+
+/** RFC 9110 token characters: what the core's httpguts.ValidHeaderFieldName accepts. */
+private val HeaderNameRegex = Regex("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
+
+/**
+ * Extra request headers: a JSON object of strings. [reservedNames] (lower case) are set by the core itself, and
+ * [credentialsHeader] is refused because the user and password already fill it.
+ */
+internal fun MutableList<ProxyServerValidationIssue>.validateHttpHeaderJsonObject(
+    headers: String,
+    fieldName: String,
+    reservedNames: Set<String>,
+    credentialsHeader: String?,
+) {
+    if (headers.isBlank()) return
+    val parsed = runCatching { Json.parseToJsonElement(headers.trim()) }.getOrNull() as? JsonObject
+    if (parsed == null) {
+        addIssue(ProxyServerValidationError.JsonObjectRequired, fieldName)
+        return
+    }
+    parsed.forEach { (name, element) ->
+        val value = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+        // httpguts.ValidHeaderFieldValue: no control characters except tab, and no DEL
+        val valueOk = value != null && value.all { it == '\t' || (it.code >= 0x20 && it.code != 0x7f) }
+        when {
+            !HeaderNameRegex.matches(name) || !valueOk -> addIssue(ProxyServerValidationError.UnsupportedValue, name)
+            name.lowercase() in reservedNames -> addIssue(ProxyServerValidationError.UnsupportedValue, name)
+            name.equals(credentialsHeader, ignoreCase = true) ->
+                addIssue(ProxyServerValidationError.UnsupportedValue, name)
+        }
     }
 }
 
@@ -559,32 +593,6 @@ private fun isValidDomain(value: String): Boolean {
     if (value.length > 253 || value.startsWith(".") || value.endsWith(".")) return false
     return value.split(".").all { label ->
         label.length in 1..63 && DomainLabelRegex.matches(label)
-    }
-}
-
-private fun isValidIpv4(value: String): Boolean {
-    val parts = value.split(".")
-    return parts.size == 4 && parts.all { part ->
-        part.isNotEmpty() &&
-            part.all { it.isDigit() } &&
-            part.toIntOrNull()?.let { it in NetworkLimits.IPV4_OCTET_MIN..NetworkLimits.IPV4_OCTET_MAX } == true
-    }
-}
-
-private fun isValidIpv6(value: String): Boolean {
-    if (!value.contains(":") || value.count { it == ':' } > 7 || value.contains(":::")) return false
-    val halves = value.split("::")
-    if (halves.size > 2) return false
-    val segments = halves.flatMap { half -> half.split(":").filter { it.isNotEmpty() } }
-    if (segments.isEmpty()) return value == "::"
-    if (halves.size == 1 && segments.size != 8) return false
-    if (halves.size == 2 && segments.size >= 8) return false
-    return segments.all { segment ->
-        if (segment.contains(".")) {
-            isValidIpv4(segment)
-        } else {
-            segment.length in 1..4 && HexRegex.matches(segment)
-        }
     }
 }
 

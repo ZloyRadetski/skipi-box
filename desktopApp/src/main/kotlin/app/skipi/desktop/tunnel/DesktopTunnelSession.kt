@@ -38,6 +38,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,8 +90,8 @@ internal class DesktopTunnelSession(
         pendingReconnectRevision += 1
     }
 
+    /** [coreState] already holds what Core said after the stop. */
     private fun stoppedDeliberately() {
-        coreState = coreController.state()
         desiredRunning = false
         intentVersion += 1
         cancelPendingReconnect()
@@ -130,6 +131,9 @@ internal class DesktopTunnelSession(
 
     /** Core's state is read through a native call and under the controller's locks: never on the UI thread. */
     private suspend fun readCoreState(): DesktopCoreState = withContext(Dispatchers.IO) { coreController.state() }
+
+    /** The same for cleanup after a failed or cancelled operation, which still has to read it. */
+    private suspend fun readCoreStateForCleanup(): DesktopCoreState = withContext(NonCancellable) { readCoreState() }
 
     /** Mirrors Core's own state, which can change without a user action (e.g. a crash). */
     suspend fun observeCore() {
@@ -181,20 +185,23 @@ internal class DesktopTunnelSession(
         try {
             val stopResult = withContext(Dispatchers.IO) { tunnel.disconnect() }
             stopResult.getOrThrow()
+            coreState = readCoreState()
             stoppedDeliberately()
             coreMessage = stoppedMessage(desktopText(Res.string.desktop_purpose_active_server))
         } catch (cancelled: CancellationException) {
-            coreState = coreController.state()
+            coreState = readCoreStateForCleanup()
             desiredRunning = coreState.isRunning
             throw cancelled
         } catch (error: Throwable) {
-            coreState = coreController.state()
+            coreState = readCoreStateForCleanup()
             desiredRunning = coreState.isRunning
             coreMessage = desktopText(Res.string.desktop_core_stop_failed, error.message.orEmpty())
             throw error
         } finally {
+            // Read before the flag is cleared, so no other operation starts in between.
+            val current = readCoreStateForCleanup()
             operationInProgress = false
-            reconnectIfIntentDiverged()
+            reconnectIfIntentDiverged(current)
         }
     }
 
@@ -222,14 +229,14 @@ internal class DesktopTunnelSession(
             )
             val stopFailure = withContext(Dispatchers.IO) { tunnel.disconnect() }.exceptionOrNull()
             if (stopFailure != null) {
-                coreState = coreController.state()
+                coreState = readCoreState()
                 if (operationIntentVersion == intentVersion) {
                     desiredRunning = coreState.isRunning
                 }
                 coreMessage = desktopText(Res.string.desktop_core_stop_failed, stopFailure.message.orEmpty())
                 return
             }
-            coreState = coreController.state()
+            coreState = readCoreState()
             if (
                 !shouldRun ||
                 closeRequested ||
@@ -245,23 +252,24 @@ internal class DesktopTunnelSession(
             withContext(Dispatchers.IO) {
                 tunnel.connect(TunnelConnectRequest(selectedProfileId))
             }.onSuccess {
-                coreState = coreController.state()
+                coreState = readCoreState()
                 coreMessage = "$reason " + desktopText(
                     if (systemProxyEnabled()) Res.string.desktop_core_reconnected_with_proxy else Res.string.desktop_core_reconnected,
                 )
             }.onFailure { error ->
-                coreState = coreController.state()
+                coreState = readCoreState()
                 if (operationIntentVersion == intentVersion) {
                     desiredRunning = coreState.isRunning
                 }
                 coreMessage = desktopText(Res.string.desktop_core_reconnect_failed, error.message.orEmpty())
             }
         } finally {
+            val current = readCoreStateForCleanup()
             operationInProgress = false
             if (
                 !closeRequested &&
                 operationIntentVersion != intentVersion &&
-                desiredRunning != coreController.state().isRunning
+                desiredRunning != current.isRunning
             ) {
                 requestReconnect(desktopText(Res.string.desktop_reason_last_tunnel_action))
             } else if (
@@ -283,11 +291,11 @@ internal class DesktopTunnelSession(
             coreMessage = desktopText(Res.string.desktop_core_safe_shutdown)
             withContext(Dispatchers.IO) { tunnel.disconnect() }
                 .onSuccess {
-                    coreState = coreController.state()
+                    coreState = readCoreState()
                     exitApplication()
                 }
                 .onFailure { error ->
-                    coreState = coreController.state()
+                    coreState = readCoreState()
                     coreMessage =
                         desktopText(Res.string.desktop_core_close_proxy_failed, error.message.orEmpty())
                     closeRequested = false
@@ -305,14 +313,16 @@ internal class DesktopTunnelSession(
         intentVersion += 1
         cancelPendingReconnect()
         waitUntilIdle()
-        if (!coreController.state().isRunning) {
-            coreState = coreController.state()
-            return Result.success(Unit)
-        }
+        // Claimed before the first suspension, so nothing starts between the wait and the stop.
         operationInProgress = true
         try {
+            val before = readCoreState()
+            if (!before.isRunning) {
+                coreState = before
+                return Result.success(Unit)
+            }
             val result = withContext(Dispatchers.IO) { tunnel.disconnect() }
-            coreState = coreController.state()
+            coreState = readCoreState()
             return result.map { }
         } finally {
             operationInProgress = false
@@ -352,7 +362,7 @@ internal class DesktopTunnelSession(
                         }
                         stopResult.fold(
                             onSuccess = {
-                                coreState = coreController.state()
+                                coreState = readCoreState()
                                 ProxyServerStopOutcome.Stopped
                             },
                             onFailure = ProxyServerStopOutcome::Failed,
@@ -364,7 +374,7 @@ internal class DesktopTunnelSession(
                     coreMessage = stoppedMessage(desktopText(Res.string.desktop_purpose_servers))
                 },
                 { error ->
-                    coreState = coreController.state()
+                    coreState = readCoreState()
                     desiredRunning = coreState.isRunning
                     coreMessage = desktopText(Res.string.desktop_core_stop_failed, error.message.orEmpty())
                     onStopFailed(error)
@@ -372,8 +382,9 @@ internal class DesktopTunnelSession(
             )
         } finally {
             if (ownsTunnelOperation) {
+                val current = readCoreStateForCleanup()
                 operationInProgress = false
-                reconnectIfIntentDiverged()
+                reconnectIfIntentDiverged(current)
             }
         }
     }
@@ -401,8 +412,9 @@ internal class DesktopTunnelSession(
                 // clear the proxy this connect is about to acquire. The intent is read again once it is done.
                 while (systemProxyRecoveryInProgress) delay(50)
                 if (desiredRunning) {
-                    if (coreController.state().isRunning) {
-                        coreState = coreController.state()
+                    val before = readCoreState()
+                    if (before.isRunning) {
+                        coreState = before
                         coreMessage = desktopText(Res.string.desktop_core_already_connected)
                     } else {
                         coreMessage = desktopText(Res.string.desktop_core_connecting)
@@ -410,13 +422,13 @@ internal class DesktopTunnelSession(
                         withContext(Dispatchers.IO) {
                             tunnel.connect(TunnelConnectRequest(profileId))
                         }.onSuccess {
-                            coreState = coreController.state()
+                            coreState = readCoreState()
                             coreMessage = desktopText(
                                 if (systemProxyEnabled()) Res.string.desktop_core_tunnel_proxy_started else Res.string.desktop_core_tunnel_started,
                             )
                             DesktopLogger.info("Tunnel", "Connected to in-process SKIPI Core")
                         }.onFailure { error ->
-                            coreState = coreController.state()
+                            coreState = readCoreState()
                             if (operationIntentVersion == intentVersion) {
                                 desiredRunning = coreState.isRunning
                             }
@@ -429,7 +441,7 @@ internal class DesktopTunnelSession(
                     DesktopLogger.info("Tunnel", "Disconnecting tunnel")
                     withContext(Dispatchers.IO) { tunnel.disconnect() }
                         .onSuccess {
-                            coreState = coreController.state()
+                            coreState = readCoreState()
                             if (operationIntentVersion == intentVersion) {
                                 desiredRunning = false
                             }
@@ -441,7 +453,7 @@ internal class DesktopTunnelSession(
                             DesktopLogger.info("Tunnel", "Disconnected successfully")
                         }
                         .onFailure { error ->
-                            coreState = coreController.state()
+                            coreState = readCoreState()
                             if (operationIntentVersion == intentVersion) {
                                 desiredRunning = coreState.isRunning
                             }
@@ -450,11 +462,12 @@ internal class DesktopTunnelSession(
                         }
                 }
             } finally {
+                val current = readCoreStateForCleanup()
                 operationInProgress = false
                 if (
                     !closeRequested &&
                     operationIntentVersion != intentVersion &&
-                    desiredRunning != coreController.state().isRunning
+                    desiredRunning != current.isRunning
                 ) {
                     requestReconnect(desktopText(Res.string.desktop_reason_last_tunnel_action))
                 }
@@ -462,8 +475,8 @@ internal class DesktopTunnelSession(
         }
     }
 
-    private fun reconnectIfIntentDiverged() {
-        if (!closeRequested && desiredRunning != coreController.state().isRunning) {
+    private fun reconnectIfIntentDiverged(current: DesktopCoreState) {
+        if (!closeRequested && desiredRunning != current.isRunning) {
             requestReconnect(desktopText(Res.string.desktop_reason_last_tunnel_action))
         }
     }

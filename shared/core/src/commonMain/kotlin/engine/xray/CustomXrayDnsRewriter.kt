@@ -99,15 +99,18 @@ fun rewriteCustomXrayDnsConfigWithReport(request: CustomXrayDnsRewriteRequest): 
         outboundsRewrite.proxyOutboundTag?.takeIf(String::isNotBlank)?.let(skipi.unappliedRules)
     }.orEmpty()
 
-    val config = request.config.updatedWithoutIgnoreCase(
-        setOf("fakedns", "inbounds", "dns", "outbounds", "routing") + UntrustedCustomTopLevelKeys,
-    ) {
+    // Xray-core reads keys case-insensitively, so SKIPI's observatory replaces every spelling of the JSON's one.
+    val replacedKeys = setOf("fakedns", "inbounds", "dns", "outbounds", "routing") + UntrustedCustomTopLevelKeys +
+        listOfNotNull("observatory".takeIf { extras?.observatory != null })
+    val ownObservatory = request.config.entries
+        .lastOrNull { (key, _) -> key.equals("observatory", ignoreCase = true) }?.value as? JsonObject
+    val config = request.config.updatedWithoutIgnoreCase(replacedKeys) {
         put("inbounds", request.inbounds.toJsonObjectArray())
         put("dns", buildXrayDnsConfig(request.dnsPlan))
         putIfNotNull("fakeDns", request.dnsPlan.fakeDns)
         put("outbounds", outbounds)
         put("routing", if (extras == null || extras.balancers.isEmpty()) routing else routing.withBalancers(extras.balancers))
-        extras?.observatory?.let { probe -> put("observatory", request.config.objectValue("observatory").mergedObservatory(probe)) }
+        extras?.observatory?.let { probe -> put("observatory", ownObservatory.mergedObservatory(probe)) }
     }
     return CustomXrayDnsRewriteResult(config, unapplied)
 }
@@ -116,7 +119,7 @@ fun rewriteCustomXrayDnsConfigWithReport(request: CustomXrayDnsRewriteRequest): 
  * Sections that bind sockets or open channels outside the inbounds SKIPI
  * controls. An imported profile is untrusted input, so they are dropped.
  */
-private val UntrustedCustomTopLevelKeys = setOf("api", "metrics", "reverse")
+internal val UntrustedCustomTopLevelKeys = setOf("api", "metrics", "reverse")
 
 /** [added] after the balancers the JSON already has, which keep their tags. */
 private fun JsonObject.withBalancers(added: List<JsonObject>): JsonObject {

@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -22,11 +24,13 @@ import sh.calvin.reorderable.ReorderableLazyListState
 import sh.calvin.reorderable.rememberReorderableLazyGridState
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+@Stable
 class SkipiReorderableLazyListState(
     val reorderableState: ReorderableLazyListState,
     val hapticFeedback: HapticFeedback,
 )
 
+@Stable
 class SkipiReorderableLazyGridState(
     val reorderableState: ReorderableLazyGridState,
     val hapticFeedback: HapticFeedback,
@@ -49,10 +53,12 @@ fun rememberReorderableListStateByKey(
         hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
 
-    return SkipiReorderableLazyListState(
-        reorderableState = reorderableState,
-        hapticFeedback = hapticFeedback,
-    )
+    return remember(reorderableState, hapticFeedback) {
+        SkipiReorderableLazyListState(
+            reorderableState = reorderableState,
+            hapticFeedback = hapticFeedback,
+        )
+    }
 }
 
 @Composable
@@ -72,10 +78,12 @@ fun rememberReorderableGridStateByKey(
         hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
 
-    return SkipiReorderableLazyGridState(
-        reorderableState = reorderableState,
-        hapticFeedback = hapticFeedback,
-    )
+    return remember(reorderableState, hapticFeedback) {
+        SkipiReorderableLazyGridState(
+            reorderableState = reorderableState,
+            hapticFeedback = hapticFeedback,
+        )
+    }
 }
 
 @Composable
@@ -102,10 +110,12 @@ fun rememberSkipiReorderableLazyListState(
         hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
 
-    return SkipiReorderableLazyListState(
-        reorderableState = reorderableState,
-        hapticFeedback = hapticFeedback,
-    )
+    return remember(reorderableState, hapticFeedback) {
+        SkipiReorderableLazyListState(
+            reorderableState = reorderableState,
+            hapticFeedback = hapticFeedback,
+        )
+    }
 }
 
 @Composable
@@ -131,10 +141,12 @@ fun rememberSkipiReorderableLazyGridState(
         hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
 
-    return SkipiReorderableLazyGridState(
-        reorderableState = reorderableState,
-        hapticFeedback = hapticFeedback,
-    )
+    return remember(reorderableState, hapticFeedback) {
+        SkipiReorderableLazyGridState(
+            reorderableState = reorderableState,
+            hapticFeedback = hapticFeedback,
+        )
+    }
 }
 
 @Composable
@@ -164,15 +176,28 @@ fun rememberReorderableScrollThresholdPadding(
     }
 }
 
+private const val DragHandleModifierName = "app.skipi.ui.components.longPressReorderDragHandle"
+
+/**
+ * Equal for equal arguments, so a row that takes the handle as a parameter can skip recomposition. The library's own
+ * handle is a new `composed` modifier on every call.
+ */
 fun Modifier.longPressReorderDragHandle(
     scope: ReorderableCollectionItemScope,
     enabled: Boolean,
     state: SkipiReorderableLazyListState,
     onDragStarted: (() -> Unit)? = null,
     onDragStopped: (() -> Unit)? = null,
-): Modifier {
-    return with(scope) {
-        this@longPressReorderDragHandle.longPressDraggableHandle(
+): Modifier = composed(
+    DragHandleModifierName,
+    scope,
+    enabled,
+    state,
+    onDragStarted,
+    onDragStopped,
+) {
+    with(scope) {
+        Modifier.longPressDraggableHandle(
             enabled = enabled,
             onDragStarted = {
                 state.hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -192,9 +217,16 @@ fun Modifier.longPressReorderDragHandle(
     state: SkipiReorderableLazyGridState,
     onDragStarted: (() -> Unit)? = null,
     onDragStopped: (() -> Unit)? = null,
-): Modifier {
-    return with(scope) {
-        this@longPressReorderDragHandle.longPressDraggableHandle(
+): Modifier = composed(
+    DragHandleModifierName,
+    scope,
+    enabled,
+    state,
+    onDragStarted,
+    onDragStopped,
+) {
+    with(scope) {
+        Modifier.longPressDraggableHandle(
             enabled = enabled,
             onDragStarted = {
                 state.hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)

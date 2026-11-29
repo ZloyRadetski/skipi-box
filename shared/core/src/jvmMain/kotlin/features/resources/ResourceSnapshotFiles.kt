@@ -212,12 +212,7 @@ class ResourceSnapshotFiles(
         }
     }
 
-    // Case-insensitive: GeoIP.dat is the same file as geoip.dat on Windows and macOS. Dotfiles are
-    // SKIPI's own markers (.resource-source, migration marker), never user resources.
-    private fun isReservedName(file: File): Boolean {
-        val name = file.name
-        return name.startsWith(".") || ResourceFileKind.entries.any { kind -> kind.fileName.equals(name, ignoreCase = true) }
-    }
+    private fun isReservedName(file: File): Boolean = isReservedResourceFileName(file.name)
 
     private fun storedResourceFileSource(): Int? {
         return sourceMarkerFile()

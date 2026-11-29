@@ -222,10 +222,11 @@ fun SkipiProxyHeroAnimatedHourglassIcon(
         ),
         label = "skipiProxyHeroHourglassSand",
     )
+    val paths = remember { HourglassPaths() }
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
             rotate(rotation.value) {
-                drawSkipiProxyHeroHourglass(sandProgress = sandFlow.value, tint = color)
+                drawSkipiProxyHeroHourglass(paths, sandProgress = sandFlow.value, tint = color)
             }
         }
     }
@@ -238,14 +239,23 @@ fun SkipiProxyHeroStaticHourglassIcon(
     color: Color,
     size: Dp = 20.dp,
 ) {
+    val paths = remember { HourglassPaths() }
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
-            drawSkipiProxyHeroHourglass(sandProgress = 0f, tint = color)
+            drawSkipiProxyHeroHourglass(paths, sandProgress = 0f, tint = color)
         }
     }
 }
 
+/** The paths of one hourglass, reused from frame to frame. */
+private class HourglassPaths {
+    val outline = Path()
+    val topSand = Path()
+    val bottomSand = Path()
+}
+
 private fun DrawScope.drawSkipiProxyHeroHourglass(
+    paths: HourglassPaths,
     sandProgress: Float,
     tint: Color,
 ) {
@@ -263,7 +273,8 @@ private fun DrawScope.drawSkipiProxyHeroHourglass(
     drawLine(tint, Offset(leftX, topY), Offset(rightX, topY), strokeWidth, StrokeCap.Round)
     drawLine(tint, Offset(leftX, bottomY), Offset(rightX, bottomY), strokeWidth, StrokeCap.Round)
 
-    val outline = Path().apply {
+    val outline = paths.outline.apply {
+        reset()
         moveTo(width * 0.26f, topY)
         cubicTo(width * 0.28f, height * 0.32f, neckLeft, height * 0.42f, neckLeft, middleY)
         cubicTo(neckLeft, height * 0.58f, width * 0.28f, height * 0.68f, width * 0.26f, bottomY)
@@ -282,7 +293,8 @@ private fun DrawScope.drawSkipiProxyHeroHourglass(
         val topSandY = topY + (middleY - topY) * (1f - topSand) * 0.88f
         val topSandLeft = leftX + (neckLeft - leftX) * (1f - topSand) * 0.75f
         val topSandRight = rightX - (rightX - neckRight) * (1f - topSand) * 0.75f
-        val path = Path().apply {
+        val path = paths.topSand.apply {
+            reset()
             moveTo(topSandLeft, topSandY)
             lineTo(topSandRight, topSandY)
             lineTo(width * 0.5f, middleY)
@@ -303,7 +315,8 @@ private fun DrawScope.drawSkipiProxyHeroHourglass(
         val topSpread = ((bottomSand - 0.25f) / 0.75f).coerceIn(0f, 1f)
         val topLeft = width * 0.5f - width * 0.16f * topSpread
         val topRight = width * 0.5f + width * 0.16f * topSpread
-        val path = Path().apply {
+        val path = paths.bottomSand.apply {
+            reset()
             moveTo(baseLeft, baseY)
             lineTo(baseRight, baseY)
             if (topSpread > 0.05f) {

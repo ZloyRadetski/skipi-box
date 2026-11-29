@@ -195,8 +195,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.connectionEndpointOrNull
 import features.proxy.server.model.stripLeadingCountryFlag
@@ -229,7 +227,10 @@ fun main(args: Array<String>) {
             launch.links.ifEmpty { listOf("skipi://open") },
         )
     }
-    if (claim.isSuccess && claim.getOrNull() == null) exitWithoutClassArchive()
+    if (claim.isSuccess && claim.getOrNull() == null) {
+        DesktopLogger.flush()
+        exitWithoutClassArchive()
+    }
     claim.exceptionOrNull()?.let { error ->
         DesktopLogger.error("Instance", "Single-instance channel unavailable; links from other starts are ignored", error)
     }
@@ -242,7 +243,10 @@ fun main(args: Array<String>) {
     // Read once: the three start-up steps below share the same file read and the same elevation query.
     val startupSettings = DesktopSettingsLibraries.loadDefault().getOrNull()
     val elevated = if (isWindowsHost()) isWindowsElevated() else false
-    if (relaunchElevatedForSavedTunMode(args.toList(), launch, startupSettings, elevated)) exitWithoutClassArchive()
+    if (relaunchElevatedForSavedTunMode(args.toList(), launch, startupSettings, elevated)) {
+        DesktopLogger.flush()
+        exitWithoutClassArchive()
+    }
     registerUrlSchemeAtStart()
     moveAutostartToElevatedTask(startupSettings, elevated)
     healAutostartAtStart(startupSettings)
@@ -345,6 +349,8 @@ private fun runDesktopApplication(
                 .also { loaded -> applyDesktopStartupLanguage(loaded) },
         )
     }
+    // Every write of settings.json goes through here: off the UI thread, one at a time, always with the live settings.
+    val settingsStore = remember { DesktopSettingsStore(desktopSettings, DesktopSettingsLibraries::saveDefault) }
     // Load the Core library while the window opens instead of during the first Connect, when that connect comes by itself.
     LaunchedEffect(coreController) {
         if (!shouldPreloadCoreAtStart(desktopSettings)) return@LaunchedEffect
@@ -370,13 +376,22 @@ private fun runDesktopApplication(
     val goBack: () -> Boolean = { backActions.invokeNewest() || escapeHandler.onEscape() }
     // The start of the connection lives here, above every screen: Home is rebuilt on each visit.
     val connectionClock = remember { ConnectionClock() }
-    val homeSortSaveMutex = remember { Mutex() }
     var backgroundConnected by remember { mutableStateOf(false) }
     // A StatusNotifier tray (most Linux panels) is opened before the window so a hidden start knows whether it has
     // somewhere to hide; AWT's tray covers desktops with only the old XEmbed one.
     val trayActions = remember { DesktopTrayActions() }
     val statusNotifier = remember { desktopStatusNotifierOrNull(trayActions) }
     DisposableEffect(statusNotifier) { onDispose { statusNotifier?.close() } }
+    // The D-Bus handshake blocks, so the tray connects off the UI thread. Until it has answered, a tray is assumed:
+    // a hidden start must not show the window only because the handshake is still running.
+    var statusNotifierStarting by remember { mutableStateOf(statusNotifier != null) }
+    LaunchedEffect(statusNotifier) {
+        val notifier = statusNotifier ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            notifier.start(DesktopStatusNotifierState(tooltip = "SKIPI", menu = emptyList(), icons = emptyList()))
+        }
+        statusNotifierStarting = false
+    }
     val statusNotifierShown by (statusNotifier?.registered ?: remember { MutableStateFlow(false) }).collectAsState()
     val trayAvailable = statusNotifierShown || androidx.compose.ui.window.isTraySupported
     // With the background choice the window, and the GPU and UI memory it holds, exists only while it is shown.
@@ -384,9 +399,17 @@ private fun runDesktopApplication(
     // Links that add a subscription, server or config, shown one at a time until each is approved or declined.
     val pendingImportLinks = remember { mutableStateListOf<SkipiDeepLink>() }
     val approvedImportLinks = remember { Channel<SkipiDeepLink>(Channel.UNLIMITED) }
-    var windowShown by remember { mutableStateOf(desktopWindowShownAtStart(hidden, desktopSettings.closeToBackground && trayAvailable)) }
+    var windowShown by remember {
+        mutableStateOf(
+            desktopWindowShownAtStart(hidden, desktopSettings.closeToBackground && (trayAvailable || statusNotifierStarting)),
+        )
+    }
     // A window hidden to the tray would be lost if the tray went away (the panel quit): bring it back.
-    LaunchedEffect(trayAvailable) { if (!trayAvailable) windowShown = true }
+    LaunchedEffect(trayAvailable, statusNotifierStarting) {
+        // The notifier's own value: the collected state may still lag right after the start.
+        val available = statusNotifier?.registered?.value == true || androidx.compose.ui.window.isTraySupported
+        if (!statusNotifierStarting && !available) windowShown = true
+    }
     // The working set (what Task Manager counts) is handed back once the start has settled and while the window sits
     // in the background; a focused window is left alone.
     var windowFocused by remember { mutableStateOf(false) }
@@ -398,6 +421,12 @@ private fun runDesktopApplication(
     // provides; strings do not depend on it, so a plain one lets them resolve while no window exists.
     CompositionLocalProvider(LocalDensity provides Density(1f)) {
                 val subscriptionScope = rememberCoroutineScope()
+                /** Writes the settings as they are when the write runs; the caller has already applied its change. */
+                fun saveSettings(onFailure: (Throwable) -> Unit = {}) {
+                    subscriptionScope.launch { settingsStore.update { desktopSettings }.onFailure(onFailure) }
+                }
+                // Library writes started by a click: off the UI thread, in the order of the clicks.
+                val libraryWrites = remember { Dispatchers.IO.limitedParallelism(1) }
                 val duplicatesDeletedTemplate = stringResource(Res.string.proxy_server_list_duplicates_deleted)
                 val noDuplicatesMessage = stringResource(Res.string.proxy_server_list_no_duplicates)
                 val invalidDeletedTemplate = stringResource(Res.string.proxy_server_list_invalid_deleted)
@@ -538,7 +567,7 @@ private fun runDesktopApplication(
                 }
                 val desktopDiagnostics = remember {
                     DesktopDiagnostics(
-                        activeOptions = { desktopLocalProxyRuntime.activeOptions(coreController.state().isRunning) },
+                        activeOptions = { desktopLocalProxyRuntime.activeOptions(tunnel.coreState.isRunning) },
                     )
                 }
                 DisposableEffect(desktopDiagnostics) { onDispose { desktopDiagnostics.close() } }
@@ -624,7 +653,7 @@ private fun runDesktopApplication(
                 fun runAppUpdateAction() {
                     val update = appUpdateState.availableUpdate ?: return
                     when {
-                        !update.canDownload -> browse(update.downloadUrl) { tunnel.coreMessage = it }
+                        !update.canDownload -> browseReleasePage(update.downloadUrl, onMessage = { tunnel.coreMessage = it })
                         appUpdateState.status == AppUpdateDownloadStatus.READY_TO_INSTALL -> appUpdateScope.launch {
                             when (val result = appUpdater.install(prepareExit = { tunnel.stopForBackup() })) {
                                 // The tunnel is stopped before the helper starts (a failed stop aborts the update); the helper waits for this process to end.
@@ -643,7 +672,7 @@ private fun runDesktopApplication(
                 val desktopSharedApplication = remember {
                     val settingsRepository = DesktopSettingsRepository(
                         readSettings = { desktopSettings },
-                        saveSettings = DesktopSettingsLibraries::saveDefault,
+                        saveSettings = settingsStore::write,
                         publishSettings = { desktopSettings = it },
                         readServers = { serverLibrary },
                         saveServers = DesktopServerLibraries::saveDefault,
@@ -655,7 +684,7 @@ private fun runDesktopApplication(
                     val subscriptionServerRemovalAdapter = DesktopSubscriptionServerRemovalAdapter(
                         readLibrary = { serverLibrary },
                         proxyServerRepository = proxyServerRepository,
-                        isTunnelRunning = { coreController.state().isRunning },
+                        isTunnelRunning = { tunnel.coreState.isRunning },
                         stopSelectedServer = { stopSelectedSubscriptionServer.run() },
                     )
                     val subscriptionRepository = DesktopSubscriptionRepository(
@@ -684,7 +713,7 @@ private fun runDesktopApplication(
                     val routingRepository = DesktopRoutingRepository(
                         initialSettings = desktopSettings,
                         readSettings = { desktopSettings },
-                        saveSettings = DesktopSettingsLibraries::saveDefault,
+                        saveSettings = settingsStore::write,
                         publishSettings = { desktopSettings = it },
                     )
                     createDesktopSharedApplication(
@@ -742,15 +771,19 @@ private fun runDesktopApplication(
                         captureRequests = {
                             val settings = desktopSettings
                             val proxyRunning = tunnel.coreState.isRunning
-                            desktopSharedApplication.subscriptions.catalog.value.subscriptions.map { subscription ->
-                                SubscriptionRefreshLoadRequest(
-                                    subscription = subscription,
-                                    fetchOptions = desktopLocalProxyRuntime.subscriptionFetchOptions(
-                                        settings = settings,
+                            val subscriptions = desktopSharedApplication.subscriptions.catalog.value.subscriptions
+                            // The options carry the device identity, which starts a system program the first time.
+                            withContext(Dispatchers.IO) {
+                                subscriptions.map { subscription ->
+                                    SubscriptionRefreshLoadRequest(
                                         subscription = subscription,
-                                        coreRunning = proxyRunning,
-                                    ),
-                                )
+                                        fetchOptions = desktopLocalProxyRuntime.subscriptionFetchOptions(
+                                            settings = settings,
+                                            subscription = subscription,
+                                            coreRunning = proxyRunning,
+                                        ),
+                                    )
+                                }
                             }
                         },
                         loader = SubscriptionRefreshLoader { request ->
@@ -765,7 +798,7 @@ private fun runDesktopApplication(
                         readLatencyByServerId = { latencyByServerId },
                         publishLatencyByServerId = { latencyByServerId = it },
                         onCommittedLibrariesChanged = {
-                            val coreIsRunning = coreController.state().isRunning
+                            val coreIsRunning = tunnel.coreState.isRunning
                             val selectionChanged = shouldReconnectAfterSubscriptionRefresh(
                                 coreIsRunning = coreIsRunning,
                                 previousSelectedServerId = runner.previousSelectedServerId,
@@ -934,19 +967,24 @@ private fun runDesktopApplication(
                             try {
                                 subscriptionUi.message = desktopText(Res.string.desktop_subscription_refreshing)
                                 subscriptionUi.update = null
+                                val settings = latestDesktopSettings
+                                val proxyRunning = tunnel.coreState.isRunning
+                                val fetchOptions = withContext(Dispatchers.IO) {
+                                    desktopLocalProxyRuntime.subscriptionFetchOptions(
+                                        settings = settings,
+                                        subscription = subscription,
+                                        coreRunning = proxyRunning,
+                                    )
+                                }
                                 val result = desktopSubscriptionRefreshOperation.run(
                                     request = SubscriptionRefreshLoadRequest(
                                         subscription = subscription,
-                                        fetchOptions = desktopLocalProxyRuntime.subscriptionFetchOptions(
-                                            settings = latestDesktopSettings,
-                                            subscription = subscription,
-                                            coreRunning = coreController.state().isRunning,
-                                        ),
+                                        fetchOptions = fetchOptions,
                                     ),
                                 )
                                 subscriptionUi.message = desktopSubscriptionRefreshResultMessage(result.refresh)
                                 if (shouldReconnectAfterSubscriptionRefresh(
-                                        coreIsRunning = coreController.state().isRunning,
+                                        coreIsRunning = tunnel.coreState.isRunning,
                                         previousSelectedServerId = result.previousSelectedServerId,
                                         currentSelectedServerId = result.currentSelectedServerId,
                                     )
@@ -1004,7 +1042,7 @@ private fun runDesktopApplication(
                         },
                         activeProxy = {
                             desktopLocalProxyRuntime.activeOptions(
-                                coreRunning = coreController.state().isRunning,
+                                coreRunning = tunnel.coreState.isRunning,
                             )
                         },
                         prepareFeedback = {
@@ -1050,7 +1088,7 @@ private fun runDesktopApplication(
                         readSettings = { latestDesktopSettings },
                         activeProxy = {
                             desktopLocalProxyRuntime.activeOptions(
-                                coreRunning = coreController.state().isRunning,
+                                coreRunning = tunnel.coreState.isRunning,
                             )
                         },
                     )
@@ -1449,17 +1487,14 @@ private fun runDesktopApplication(
                     subscriptionScope.launch {
                         val enable = !desktopSettings.enableTunMode
                         val updated = desktopSettings.copy(enableTunMode = enable)
-                        suspend fun save(settings: DesktopAppSettings) = homeSortSaveMutex.withLock {
-                            withContext(Dispatchers.IO) { DesktopSettingsLibraries.saveDefault(settings) }
-                        }
                         if (enable && desktopTunHost.needsElevation()) {
                             // Windows creates the adapter only for an administrator: the elevated copy starts with TUN on,
                             // and a declined prompt puts the setting back. This instance keeps running its own mode.
-                            save(updated)
+                            settingsStore.update { updated }
                             withContext(Dispatchers.IO) { relaunchCurrentProcessElevated() }
                                 .onSuccess { tunnel.closeRequested = true }
                                 .onFailure { error ->
-                                    save(desktopSettings)
+                                    settingsStore.update { desktopSettings }
                                     tunnel.coreMessage = desktopText(Res.string.desktop_settings_admin_rights_failed, error.message.orEmpty())
                                 }
                             return@launch
@@ -1476,7 +1511,7 @@ private fun runDesktopApplication(
                         if (reconnect && tunnel.coreState.isRunning) {
                             tunnel.requestReconnect(desktopText(Res.string.desktop_reason_connection_settings_changed))
                         }
-                        save(updated)
+                        saveSettings()
                     }
                 }
                 val tunToggleLabel = if (desktopTunHost.hostSupported) {
@@ -1491,9 +1526,8 @@ private fun runDesktopApplication(
                 // Link merging from the tray: the switch, and while it runs one entry per link. Core follows the saved setting.
                 val updateMultilink: ((MultilinkSettings) -> MultilinkSettings) -> Unit = { change ->
                     subscriptionScope.launch {
-                        val updated = desktopSettings.copy(multilink = change(desktopSettings.multilink))
-                        desktopSettings = updated
-                        homeSortSaveMutex.withLock { withContext(Dispatchers.IO) { DesktopSettingsLibraries.saveDefault(updated) } }
+                        desktopSettings = desktopSettings.copy(multilink = change(desktopSettings.multilink))
+                        saveSettings()
                     }
                 }
                 val multilinkToggleText = stringResource(
@@ -1534,7 +1568,7 @@ private fun runDesktopApplication(
                     tunLabel = tunToggleLabel,
                     onToggleTunMode = desktopToggleTunMode,
                     statusNotifier = statusNotifier,
-                    statusNotifierShown = statusNotifierShown,
+                    statusNotifierShown = statusNotifierShown || statusNotifierStarting,
                     actions = trayActions,
                     onToggleWindow = {
                         when (desktopTrayWindowStep(windowShown, windowState.isMinimized, desktopSettings)) {
@@ -1726,7 +1760,8 @@ private fun runDesktopApplication(
                             val imported = features.config.importCustomTheme(desktopSettings.customThemes, incoming)
                             // Adding a theme switches to it.
                             val next = desktopSettings.copy(customThemes = imported.storage).withCustomTheme(incoming)
-                            DesktopSettingsLibraries.saveDefault(next).onSuccess { desktopSettings = next }
+                            desktopSettings = next
+                            saveSettings()
                             pendingThemeLink = null
                         },
                         onDismiss = { pendingThemeLink = null },
@@ -1768,9 +1803,8 @@ private fun runDesktopApplication(
                     actions = skipiToolActions(SkipiTool.defaultPinned, openTool) + listOfNotNull(tunToggleAction),
                     expanded = !desktopSettings.sidebarCollapsed,
                     onExpandedChange = { expanded ->
-                        val next = desktopSettings.copy(sidebarCollapsed = !expanded)
-                        desktopSettings = next
-                        subscriptionScope.launch(Dispatchers.IO) { DesktopSettingsLibraries.saveDefault(next) }
+                        desktopSettings = desktopSettings.copy(sidebarCollapsed = !expanded)
+                        saveSettings()
                     },
                 )
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -1812,7 +1846,7 @@ private fun runDesktopApplication(
                                         DesktopServerLibraries.saveDefault(userData.servers).getOrThrow()
                                         DesktopSubscriptionLibraries.saveDefault(userData.subscriptions).getOrThrow()
                                         DesktopConfigLibraries.saveDefault(userData.configs).getOrThrow()
-                                        DesktopSettingsLibraries.saveDefault(userData.settings).getOrThrow()
+                                        settingsStore.write(userData.settings).getOrThrow()
                                     }
                                 }
                                 saved.onSuccess {
@@ -1820,7 +1854,11 @@ private fun runDesktopApplication(
                                     subscriptionLibrary = userData.subscriptions
                                     configLibrary = userData.configs
                                     desktopSettings = userData.settings
-                                    desktopCoreLogs.pruneOlderThanDays(userData.settings.logRetentionDays)
+                                    // A write queued before the restore may have run in between.
+                                    settingsStore.update { desktopSettings }
+                                    withContext(Dispatchers.IO) {
+                                        desktopCoreLogs.pruneOlderThanDays(userData.settings.logRetentionDays)
+                                    }
                                 }
                                 return saved
                             }
@@ -1835,7 +1873,7 @@ private fun runDesktopApplication(
                             onSettingsChange = { next ->
                                 if (next.languageTag != desktopSettings.languageTag) onboardingLocale.apply(next.languageTag)
                                 desktopSettings = next
-                                subscriptionScope.launch(Dispatchers.IO) { DesktopSettingsLibraries.saveDefault(next) }
+                                saveSettings()
                             },
                             onImportText = { text, _ ->
                                 val trimmed = text.trim()
@@ -1849,9 +1887,8 @@ private fun runDesktopApplication(
                                 }
                             },
                             onFinish = {
-                                val next = desktopSettings.withOnboardingCompleted()
-                                desktopSettings = next
-                                subscriptionScope.launch(Dispatchers.IO) { DesktopSettingsLibraries.saveDefault(next) }
+                                desktopSettings = desktopSettings.withOnboardingCompleted()
+                                saveSettings()
                             },
                         )
                         return@Scaffold
@@ -1915,18 +1952,20 @@ private fun runDesktopApplication(
                             },
                             onToggleTunnel = desktopToggleTunnel,
                             onSelectServer = { serverId ->
-                                runCatching {
-                                    proxyServerRepository.selectAndCommit(serverId)
-                                }
-                                    .onSuccess {
-                                        serverLibraryMessage = desktopText(Res.string.desktop_server_selected)
-                                        if (tunnel.coreState.isRunning) {
-                                            tunnel.requestReconnect(desktopText(Res.string.desktop_server_changed))
+                                subscriptionScope.launch {
+                                    withContext(libraryWrites) {
+                                        runCatching { proxyServerRepository.selectAndCommit(serverId) }
+                                    }
+                                        .onSuccess {
+                                            serverLibraryMessage = desktopText(Res.string.desktop_server_selected)
+                                            if (tunnel.coreState.isRunning) {
+                                                tunnel.requestReconnect(desktopText(Res.string.desktop_server_changed))
+                                            }
                                         }
-                                    }
-                                    .onFailure { error ->
-                                        serverLibraryMessage = desktopText(Res.string.desktop_server_selection_save_failed, error.message.orEmpty())
-                                    }
+                                        .onFailure { error ->
+                                            serverLibraryMessage = desktopText(Res.string.desktop_server_selection_save_failed, error.message.orEmpty())
+                                        }
+                                }
                             },
                             onDeleteServer = { serverId ->
                                 val selectedServerId = serverLibrary.selectedServerId
@@ -2008,31 +2047,36 @@ private fun runDesktopApplication(
                                 if (strategy == null) {
                                     serverLibraryMessage = desktopText(Res.string.desktop_strategy_group_not_found)
                                 } else {
-                                    runCatching {
-                                        DesktopServerLibraries.update(
-                                            serverLibrary,
-                                            serverId,
-                                            strategy.copy(selectedMemberId = memberId),
+                                    subscriptionScope.launch {
+                                        // Whether the change itself worked, so that a failure after it was the save.
+                                        var changed = false
+                                        withContext(libraryWrites) {
+                                            runCatching {
+                                                proxyServerRepository.updateLibrary { latest ->
+                                                    DesktopServerLibraries.update(
+                                                        latest,
+                                                        serverId,
+                                                        strategy.copy(selectedMemberId = memberId),
+                                                    ).also { changed = true }
+                                                }
+                                            }
+                                        }.fold(
+                                            onSuccess = {
+                                                serverLibraryMessage = desktopText(Res.string.desktop_active_group_server_changed)
+                                                if (tunnel.coreState.isRunning) {
+                                                    tunnel.requestReconnect(desktopText(Res.string.desktop_reason_active_group_member_changed))
+                                                }
+                                            },
+                                            onFailure = { error ->
+                                                val message = if (changed) {
+                                                    Res.string.desktop_group_member_save_failed
+                                                } else {
+                                                    Res.string.desktop_group_member_change_failed
+                                                }
+                                                serverLibraryMessage = desktopText(message, error.message.orEmpty())
+                                            },
                                         )
-                                    }.fold(
-                                        onSuccess = { updated ->
-                                            DesktopServerLibraries.saveDefault(updated).fold(
-                                                onSuccess = {
-                                                    serverLibrary = updated
-                                                    serverLibraryMessage = desktopText(Res.string.desktop_active_group_server_changed)
-                                                    if (tunnel.coreState.isRunning) {
-                                                        tunnel.requestReconnect(desktopText(Res.string.desktop_reason_active_group_member_changed))
-                                                    }
-                                                },
-                                                onFailure = { error ->
-                                                    serverLibraryMessage = desktopText(Res.string.desktop_group_member_save_failed, error.message.orEmpty())
-                                                },
-                                            )
-                                        },
-                                        onFailure = { error ->
-                                            serverLibraryMessage = desktopText(Res.string.desktop_group_member_change_failed, error.message.orEmpty())
-                                        },
-                                    )
+                                    }
                                 }
                             },
                             onMeasureServers = { targets -> startDesktopHomeLatencyTest(targets) },
@@ -2276,33 +2320,17 @@ private fun runDesktopApplication(
                             onOpenPinnedTool = openTool,
                             extraPinnedActions = if (desktopSettings.navigationStyle == 1) emptyList() else listOfNotNull(tunToggleAction),
                             onHomeLeftColumnExtraChange = { extraDp ->
-                                subscriptionScope.launch {
-                                    homeSortSaveMutex.withLock {
-                                        val updated = desktopSettings.copy(homeLeftColumnExtraDp = extraDp)
-                                        withContext(Dispatchers.IO) { DesktopSettingsLibraries.saveDefault(updated) }
-                                            .onSuccess { desktopSettings = updated }
-                                    }
-                                }
+                                desktopSettings = desktopSettings.copy(homeLeftColumnExtraDp = extraDp)
+                                saveSettings()
                             },
                             onHomeFloatingButtonMoved = { position ->
-                                subscriptionScope.launch {
-                                    homeSortSaveMutex.withLock {
-                                        val updated = desktopSettings.copy(floatingButtonX = position.x, floatingButtonY = position.y)
-                                        withContext(Dispatchers.IO) { DesktopSettingsLibraries.saveDefault(updated) }
-                                            .onSuccess { desktopSettings = updated }
-                                    }
-                                }
+                                desktopSettings = desktopSettings.copy(floatingButtonX = position.x, floatingButtonY = position.y)
+                                saveSettings()
                             },
                             onHomeSortModeChange = { mode ->
-                                subscriptionScope.launch {
-                                    homeSortSaveMutex.withLock {
-                                        val updated = desktopSettings.copy(proxyServerListSort = mode.toAndroidValue())
-                                        withContext(Dispatchers.IO) { DesktopSettingsLibraries.saveDefault(updated) }
-                                            .onSuccess { desktopSettings = updated }
-                                            .onFailure { error ->
-                                                tunnel.coreMessage = desktopText(Res.string.desktop_settings_save_failed, error.message.orEmpty())
-                                            }
-                                    }
+                                desktopSettings = desktopSettings.copy(proxyServerListSort = mode.toAndroidValue())
+                                saveSettings { error ->
+                                    tunnel.coreMessage = desktopText(Res.string.desktop_settings_save_failed, error.message.orEmpty())
                                 }
                             },
                         )
@@ -2341,6 +2369,8 @@ private fun runDesktopApplication(
                         ) }
 
                         SkipiMainDestination.Settings -> key(settingsOpenCount) { DesktopSettingsScreen(
+                            settingsStore = settingsStore,
+                            latestSettings = { desktopSettings },
                             initialDestination = settingsStart,
                             appUpdateState = appUpdateState,
                             onCheckForAppUpdate = ::checkForAppUpdate,

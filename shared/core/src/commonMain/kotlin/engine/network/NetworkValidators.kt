@@ -79,14 +79,25 @@ fun isIpv4Address(address: String): Boolean {
 
 fun isIpv6Address(address: String): Boolean {
     if (address.isBlank()) return false
+    val hextetsOnly = address.withTrailingIpv4AsHextets() ?: return false
 
-    val compressedParts = address.split("::")
+    val compressedParts = hextetsOnly.split("::")
     if (compressedParts.size > 2) return false
-    if (compressedParts.size == 1) return parseIpv6Hextets(address)?.size == 8
+    if (compressedParts.size == 1) return parseIpv6Hextets(hextetsOnly)?.size == 8
 
     val left = parseIpv6Hextets(compressedParts[0]) ?: return false
     val right = parseIpv6Hextets(compressedParts[1]) ?: return false
     return left.size + right.size < 8
+}
+
+/**
+ * A dotted IPv4 address may end an IPv6 one (`::ffff:192.0.2.1`), where it stands for the last two hextets.
+ * Returns null when the dotted ending is not an IPv4 address.
+ */
+private fun String.withTrailingIpv4AsHextets(): String? {
+    val tailStart = lastIndexOf(':') + 1
+    if (tailStart == 0 || '.' !in substring(tailStart)) return this
+    return if (isIpv4Address(substring(tailStart))) substring(0, tailStart) + "0:0" else null
 }
 
 private fun parsePrefixLength(prefix: String): Int? {

@@ -270,6 +270,8 @@ private class SingleRefreshFixture {
     fun operation(
         fetchResponse: suspend (String, String, DesktopSubscriptionRefreshFetchOptions) -> SubscriptionFetchResponse,
         parsers: List<ProxyServerPayloadParser> = listOf(DesktopMihomoPayloadImporter.subscriptionPayloadParser()),
+        fetchAutomaticResource: suspend (String, String, DesktopSubscriptionRefreshFetchOptions) -> SubscriptionFetchResponse =
+            fetchResponse,
     ) = DesktopSubscriptionRefreshOperation(
         subscriptionRepository = subscriptionRepository,
         proxyServerRepository = proxyServerRepository,
@@ -286,6 +288,7 @@ private class SingleRefreshFixture {
         readLatencyByServerId = { latencyByServerId },
         publishLatencyByServerId = { updated -> latencyByServerId = updated },
         fetchResponse = fetchResponse,
+        fetchAutomaticResource = fetchAutomaticResource,
         parsers = parsers,
         refreshedAtMillis = { 900L },
     )

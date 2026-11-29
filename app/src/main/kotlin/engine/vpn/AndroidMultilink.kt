@@ -59,13 +59,20 @@ internal class AndroidMultilink(
     fun start() = controller.start()
 
     fun stop() {
-        synchronized(this) {
-            stopped = true
-            stopMonitor()
-        }
+        releaseNetworks()
         // Core stops with the tunnel and its merging goes with it; this also makes the next start apply afresh. It stays
         // synchronous so Core is certain to be told before the tunnel goes; a failure makes the next sync apply again.
         controller.stop().onFailure { error -> AppLog.warn(LogTag, "Link merging was not stopped: ${error.message}") }
+    }
+
+    /**
+     * Stops watching and keeping the networks without a word to Core. For an instance that must leave Core alone:
+     * Core and its merging settings are process-wide, and may already serve a newer tunnel or be stuck.
+     */
+    @Synchronized
+    fun releaseNetworks() {
+        stopped = true
+        stopMonitor()
     }
 
     private fun onApplied(current: MultilinkSettings, running: Boolean, result: Result<Unit>) {

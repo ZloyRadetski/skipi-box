@@ -102,18 +102,24 @@ internal object DesktopBackgroundPhoto {
     private val versionState = androidx.compose.runtime.mutableLongStateOf(0L)
     val version: Long get() = versionState.longValue
 
-    fun exists(): Boolean = store.exists()
+    @Volatile private var knownExistence: Pair<Long, Boolean>? = null
+
+    /** Asked on every recomposition of the appearance page, so the file system is read once per [version]. */
+    fun exists(): Boolean {
+        val current = version
+        knownExistence?.let { (checked, exists) -> if (checked == current) return exists }
+        return store.exists().also { knownExistence = current to it }
+    }
 
     fun save(source: Path): Boolean = store.save(source).also { if (it) versionState.longValue = System.nanoTime() }
 
     fun clear(): Boolean = store.clear().also { versionState.longValue = System.nanoTime() }
 
-    fun choose(): Path? {
+    suspend fun choose(): Path? = runDesktopSwingDialog {
         val chooser = javax.swing.JFileChooser().apply {
             fileFilter = javax.swing.filechooser.FileNameExtensionFilter("Images", "jpg", "jpeg", "png", "bmp", "gif")
             isAcceptAllFileFilterUsed = false
         }
-        if (chooser.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) return null
-        return chooser.selectedFile?.toPath()
+        if (chooser.showOpenDialog(null) != javax.swing.JFileChooser.APPROVE_OPTION) null else chooser.selectedFile?.toPath()
     }
 }

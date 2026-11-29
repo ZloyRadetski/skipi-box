@@ -61,8 +61,11 @@ fun String.toV2RayNgRoutingConfOrNull(fallbackName: String): String? {
         }
         val remarks = rule.text("remarks")?.replace(Regex("""\s+"""), " ")?.trim().orEmpty()
             .let { if (it.isEmpty()) "" else "$RuleRemarksSeparator$it" }
-        val fields = rule.conditionFields()
+        val conditions = rule.conditionFields()
+        val fields = conditions.fields
         when {
+            // Every value of the rule was refused: it must not turn into a rule that matches everything.
+            fields.isEmpty() && conditions.refusedValues -> Unit
             fields.isEmpty() -> {
                 lines += "FINAL,$policy$remarks"
                 break
@@ -79,7 +82,7 @@ fun String.toV2RayNgRoutingConfOrNull(fallbackName: String): String? {
     }
     if (lines.none { it.startsWith("FINAL,") }) lines += "FINAL,PROXY"
 
-    val name = fallbackName.trim().takeIf { it.isNotEmpty() && it != "Config" }
+    val name = fallbackName.asSingleProfileLine().trim().takeIf { it.isNotEmpty() && it != "Config" }
     return buildString {
         if (name != null) appendLine("# profile-name: $name")
         appendLine("[Rule]")
@@ -92,7 +95,9 @@ fun String.toV2RayNgRoutingConfOrNull(fallbackName: String): String? {
 }
 
 /** The non-empty condition fields of one rule, each a list of alternatives; empty means the rule matches everything. */
-private fun JsonObject.conditionFields(): List<List<Leaf>> {
+private class V2RayNgConditions(val fields: List<List<Leaf>>, val refusedValues: Boolean)
+
+private fun JsonObject.conditionFields(): V2RayNgConditions {
     val domains = mutableListOf<Leaf>()
     val ips = mutableListOf<Leaf>()
     stringList("ip").forEach { value -> value.ipLeaf()?.let(ips::add) }
@@ -109,13 +114,13 @@ private fun JsonObject.conditionFields(): List<List<Leaf>> {
         networks.filter { it == "tcp" || it == "udp" }.map { Leaf("NETWORK", it) }
     }
     val protocols = stringList("protocol").flatMap { it.split(',') }.map { it.trim().lowercase() }.filter(String::isNotEmpty).distinct()
-    return listOf(domains, ips, portLeaves, networkLeaves, protocols.map { Leaf("PROTOCOL", it) })
-        .map { leaves -> leaves.filter { it.value.isSafeRuleValue() }.distinct() }
-        .filter(List<Leaf>::isNotEmpty)
+    val all = listOf(domains, ips, portLeaves, networkLeaves, protocols.map { Leaf("PROTOCOL", it) })
+    val safe = all.map { leaves -> leaves.filter { it.value.isSafeShadowrocketRuleValue() }.distinct() }
+    return V2RayNgConditions(
+        fields = safe.filter(List<Leaf>::isNotEmpty),
+        refusedValues = all.any { leaves -> leaves.any { !it.value.isSafeShadowrocketRuleValue() } },
+    )
 }
-
-// Commas and parentheses would split or close a rule line, so such values cannot be written.
-private fun String.isSafeRuleValue(): Boolean = none { it == ',' || it == '(' || it == ')' }
 
 private fun String.domainLeaf(): Leaf? {
     val value = trim()

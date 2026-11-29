@@ -75,7 +75,11 @@ class ResourceFileDownloadTransfer(
         val opener = attempts.beginAttempt()
         var currentUrl = url
         repeat(MaxRedirects) {
-            val connection = opener.open(URI.create(currentUrl))
+            val uri = URI.create(currentUrl)
+            if (!uri.scheme.equals("http", ignoreCase = true) && !uri.scheme.equals("https", ignoreCase = true)) {
+                error("Only HTTP and HTTPS links can be downloaded") // not an IOException: retrying cannot change it
+            }
+            val connection = opener.open(uri)
             try {
                 val responseCode = connection.responseCode
                 throwIfCancelled()
@@ -98,6 +102,7 @@ class ResourceFileDownloadTransfer(
                 }
 
                 val totalBytes = connection.contentLength
+                if (totalBytes > MaxResourceFileBytes) error(TooLargeMessage)
                 connection.inputStream.use { input ->
                     publishAtomically { output ->
                         input.copyToWithProgress(output, totalBytes, throwIfCancelled, onProgress)
@@ -122,15 +127,24 @@ private fun InputStream.copyToWithProgress(
 ) {
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     var downloadedBytes = 0L
+    var reportedBytes = 0L
     onProgress(downloadedBytes, totalBytes)
     while (true) {
         throwIfCancelled()
         val bytesRead = read(buffer)
         if (bytesRead < 0) break
         throwIfCancelled()
+        if (downloadedBytes + bytesRead > MaxResourceFileBytes) error(TooLargeMessage)
         output.write(buffer, 0, bytesRead)
         downloadedBytes += bytesRead
+        if (isProgressStep(downloadedBytes - reportedBytes, totalBytes)) {
+            reportedBytes = downloadedBytes
+            onProgress(downloadedBytes, totalBytes)
+        }
+    }
+    if (downloadedBytes != reportedBytes) {
         onProgress(downloadedBytes, totalBytes)
+        throwIfCancelled()
     }
     // A connection that ended early reads as a normal end of the stream: a short file must not replace a good one.
     // An IOException, so the attempt is retried like any other broken transfer.
@@ -139,6 +153,13 @@ private fun InputStream.copyToWithProgress(
     }
 }
 
+/** A 1 % step when the length is known, else every 128 KiB; the last bytes are always reported. */
+private fun isProgressStep(unreportedBytes: Long, totalBytes: Long): Boolean =
+    if (totalBytes > 0L) unreportedBytes * 100 >= totalBytes else unreportedBytes >= ProgressStepBytes
+
+private const val MaxResourceFileBytes = 128L * 1024L * 1024L
+private const val TooLargeMessage = "The file is larger than 128 MiB"
+private const val ProgressStepBytes = 128L * 1024L
 private const val MaxRedirects = 5
 private const val MaxAttempts = 3
 private const val RetryBackoffMillis = 1_000L

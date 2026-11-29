@@ -4,6 +4,9 @@
 package features.logs
 
 import java.io.File
+import java.io.InputStream
+import java.io.RandomAccessFile
+import java.nio.channels.Channels
 
 class BoundedLogFileStore(
     private val file: () -> File?,
@@ -137,7 +140,7 @@ class BoundedLogFileStore(
 
         return runCatching {
             val lines = ArrayDeque<String>(maxLines)
-            logFile.forEachLine(Charsets.UTF_8) { line ->
+            forEachTailLine(logFile) { line ->
                 if (lines.size == maxLines) {
                     lines.removeFirst()
                 }
@@ -149,7 +152,31 @@ class BoundedLogFileStore(
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * The whole lines within the last [TailWindowBytes] of the file: Xray's log has no size bound, so it is not
+     * read from the start. A line that begins before the window is left out.
+     */
+    private fun forEachTailLine(logFile: File, action: (String) -> Unit) {
+        RandomAccessFile(logFile, "r").use { file ->
+            val windowStart = file.length() - TailWindowBytes
+            // One byte earlier, to tell whether the window starts on a line boundary.
+            if (windowStart > 0) file.seek(windowStart - 1)
+            val input = Channels.newInputStream(file.channel).buffered()
+            if (windowStart > 0) input.skipPastLineBreak()
+            input.reader(Charsets.UTF_8).forEachLine(action)
+        }
+    }
+
+    private fun InputStream.skipPastLineBreak() {
+        while (true) {
+            val byte = read()
+            if (byte < 0 || byte == '\n'.code) return
+        }
+    }
+
     private fun reportFailure(action: String, logFile: File, error: Throwable) {
         onFailure("Failed to $action $logTag file: ${logFile.absolutePath}", error)
     }
 }
+
+private const val TailWindowBytes = 8L * 1024L * 1024L

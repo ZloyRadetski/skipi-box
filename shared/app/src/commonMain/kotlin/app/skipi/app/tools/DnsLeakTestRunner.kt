@@ -3,6 +3,7 @@
 
 package app.skipi.app.tools
 
+import engine.network.isIpAddress
 import features.tools.dnsleak.DnsLeakAnalysis
 import features.tools.dnsleak.DnsLeakExitInfo
 import features.tools.dnsleak.DnsLeakSilentServer
@@ -92,7 +93,8 @@ class DnsLeakTestRunner(
     }
 
     private suspend fun fetchExitIp(): String? =
-        retrying(config.httpAttempts) { httpText(config.exitIpUrl)?.trim()?.takeIf(String::isNotBlank) }
+        // Anything but an address (a captive portal page, say) must not reach the geo URL.
+        retrying(config.httpAttempts) { httpText(config.exitIpUrl)?.trim()?.takeIf(::isIpAddress) }
 
     private fun exitInfo(ip: String, geo: IpWhoIsResponse?) = DnsLeakExitInfo(
         ip = ip,

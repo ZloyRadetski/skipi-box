@@ -1044,16 +1044,18 @@ private fun readDesktopClipboardText(): Result<String> = runCatching {
     text
 }
 
-private fun chooseDesktopImportFile(): Result<DesktopImportFile?> = runCatching {
-    val dialog = FileDialog(null as Frame?, desktopText(Res.string.desktop_home_import_dialog_title), FileDialog.LOAD)
-    dialog.isVisible = true
-    val fileName = dialog.file ?: return@runCatching null
-    val file = Path.of(dialog.directory.orEmpty(), fileName).normalize()
-    require(Files.isRegularFile(file)) { desktopText(Res.string.desktop_home_path_not_file) }
-    require(Files.size(file) <= MaxDesktopImportBytes) {
-        desktopText(Res.string.desktop_home_import_file_too_large, MaxDesktopImportBytes / 1024 / 1024)
+/** Asks for a file and reads it, both off the UI thread; null means the user cancelled. */
+private suspend fun chooseDesktopImportFile(): Result<DesktopImportFile?> = runDesktopFileDialog {
+    runCatching {
+        val dialog = FileDialog(null as Frame?, desktopText(Res.string.desktop_home_import_dialog_title), FileDialog.LOAD)
+        dialog.isVisible = true
+        val fileName = dialog.file ?: return@runCatching null
+        val file = Path.of(dialog.directory.orEmpty(), fileName).normalize()
+        DesktopImportFile(
+            name = file.fileName.toString(),
+            content = readDesktopTextAtMost(file, MaxDesktopImportBytes.toLong()),
+        )
     }
-    DesktopImportFile(name = file.fileName.toString(), content = Files.readString(file, StandardCharsets.UTF_8))
 }
 
 private const val MaxDesktopImportBytes = 8 * 1024 * 1024

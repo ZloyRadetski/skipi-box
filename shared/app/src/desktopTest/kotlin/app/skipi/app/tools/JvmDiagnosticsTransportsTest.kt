@@ -5,6 +5,7 @@ package app.skipi.app.tools
 
 import com.sun.net.httpserver.HttpServer
 import features.tools.dnsleak.RawDnsWire
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -14,11 +15,13 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.URI
+import java.net.URL
 import java.net.HttpURLConnection
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -242,5 +245,69 @@ class JvmDiagnosticsTransportsTest {
 
         assertNull(resolver.queryTxt("127.0.0.1", "o-o.myaddr.l.google.com"))
         assertEquals(53, RawDnsWire.DnsPort)
+    }
+
+    @Test
+    fun httpClientDoesNotReturnABodyLargerThanSixtyFourKibibytes() = runBlocking {
+        // Once with an announced length, once chunked (length 0 for the JDK server).
+        listOf(true, false).forEach { announced ->
+            val server = httpServer { exchange ->
+                val body = ByteArray(1024 * 1024) { 'a'.code.toByte() }
+                exchange.sendResponseHeaders(200, if (announced) body.size.toLong() else 0L)
+                // The client may stop reading early, which breaks the pipe on this side.
+                runCatching { exchange.responseBody.write(body) }
+            }
+
+            val body = JvmDiagnosticsHttpClient(DiagnosticsRoute.Direct).getText(server.url("/big"), "*/*")
+
+            assertTrue(body == null || body.length <= 64 * 1024, "announced=$announced: ${body?.length} characters")
+        }
+    }
+
+    @Test
+    fun httpClientReturnsABodyOfFortyKibibytesWhole() = runBlocking {
+        val expected = "a".repeat(40 * 1024)
+        val server = httpServer { exchange ->
+            exchange.sendResponseHeaders(200, 0L)
+            exchange.responseBody.write(expected.toByteArray())
+        }
+
+        assertEquals(expected, JvmDiagnosticsHttpClient(DiagnosticsRoute.Direct).getText(server.url("/ok"), "*/*"))
+    }
+
+    @Test
+    fun httpClientDoesNotFollowRedirects() = runBlocking {
+        var followed = 0
+        val server = httpServer { exchange ->
+            if (exchange.requestURI.path == "/target") {
+                followed++
+                exchange.sendResponseHeaders(200, 2)
+                exchange.responseBody.write("ok".toByteArray())
+            } else {
+                exchange.responseHeaders.add("Location", "/target")
+                exchange.sendResponseHeaders(302, -1)
+            }
+        }
+
+        val body = JvmDiagnosticsHttpClient(DiagnosticsRoute.Direct).getText(server.url("/start"), "*/*")
+
+        assertNull(body)
+        assertEquals(0, followed)
+    }
+
+    @Test
+    fun cancellationIsNotReportedAsAFailedRequest() = runBlocking<Unit> {
+        val failures = mutableListOf<Throwable>()
+        val client = JvmDiagnosticsHttpClient(
+            route = DiagnosticsRoute.Direct,
+            binding = object : DiagnosticsNetworkBinding {
+                override fun openConnection(url: URL): HttpURLConnection? = throw CancellationException("cancelled")
+            },
+            onFailure = { _, error -> failures += error },
+        )
+
+        assertFailsWith<CancellationException> { client.getText("http://127.0.0.1:1/", "*/*") }
+        assertFailsWith<CancellationException> { client.measureMillis("http://127.0.0.1:1/", 500L) }
+        assertEquals(emptyList<Throwable>(), failures)
     }
 }

@@ -180,4 +180,38 @@ class ResourceFileUpdateDownloadPlanTest {
 
     private fun customFile(id: Int, name: String, url: String) =
         TrafficConfigCustomResourceFile(id = id, name = name, url = url)
+
+    @Test
+    fun reservedNamesInAnyCaseAndDotfilesAreNeverDownloadedAsCustomFiles() {
+        val scope = ResourceFileScope(trafficConfigId = 80, resourceFileSource = 3)
+        val names = ResourceFileKind.entries.map { it.fileName.uppercase() } + listOf(
+            "GeoIP.dat",
+            "nested/GeoSite.DAT",
+            ".resource-source",
+            "nested\\.resource-source",
+            "  .hidden.dat  ",
+        )
+        val files = names.mapIndexed { index, name ->
+            customFile(id = index + 1, name = name, url = "https://example.com/reserved-$index")
+        }
+
+        files.forEach { file ->
+            assertTrue(
+                planCustomResourceFileDownload(scope, file).downloads.isEmpty(),
+                "'${file.name}' must not be downloaded",
+            )
+        }
+        val source = ResourceFileUpdateSource(
+            id = 0,
+            geoIpUrl = "https://example.com/geoip",
+            geoSiteUrl = "https://example.com/geosite",
+            geoIpOnlyCnPrivateUrl = "https://example.com/geoip-cn",
+            directCidrIpv4Url = "https://example.com/v4",
+            directCidrIpv6Url = "https://example.com/v6",
+        )
+        assertTrue(
+            planAllResourceFileDownloads(scope, source, files).downloads
+                .none { it is ResourceFileUpdateDownload.Custom },
+        )
+    }
 }

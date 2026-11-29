@@ -110,8 +110,12 @@ class DesktopLocalProxyReadiness(
                 0 -> if (auth) throw SocksRejected("The SOCKS proxy at $host:$port does not ask for the login the tunnel uses")
                 2 -> {
                     if (!auth) throw SocksRejected("The SOCKS proxy at $host:$port asks for a login and the tunnel has none")
-                    val user = username.toByteArray()
-                    val pass = password.toByteArray()
+                    val user = username.toByteArray(Charsets.UTF_8)
+                    val pass = password.toByteArray(Charsets.UTF_8)
+                    // RFC 1929 carries each length in one byte.
+                    if (user.size > MaxCredentialBytes || pass.size > MaxCredentialBytes) {
+                        throw SocksRejected("The SOCKS login for $host:$port is longer than $MaxCredentialBytes bytes")
+                    }
                     output.write(byteArrayOf(1, user.size.toByte()) + user + byteArrayOf(pass.size.toByte()) + pass)
                     output.flush()
                     val status = input.readNBytes(2)
@@ -126,6 +130,7 @@ class DesktopLocalProxyReadiness(
 
     private companion object {
         const val HandshakeTimeoutMillis = 1_500
+        const val MaxCredentialBytes = 255
         const val LoopbackHost = "127.0.0.1"
         const val ConnectTimeoutMillis = 250
         const val PollIntervalMillis = 50L

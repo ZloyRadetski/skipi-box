@@ -47,6 +47,7 @@ enum class MihomoProviderSkipReason {
     RecursiveUrl,
     FetcherUnavailable,
     FetchFailed,
+    FetchLimitReached,
 }
 
 /**
@@ -154,6 +155,18 @@ private suspend fun MihomoProxyProvider.importHttpProvider(
         diagnosticSink(providerSkipped(context, MihomoProviderSkipReason.FetcherUnavailable))
         return importInlinePayload(context.source, diagnosticSink)
     }
+
+    val budget = context.providerFetchBudget
+    // A URL that another branch already fetched has contributed its servers there.
+    if (providerUrl in budget.visitedProviderUrls) {
+        diagnosticSink(providerSkipped(context, MihomoProviderSkipReason.RecursiveUrl))
+        return importInlinePayload(context.source, diagnosticSink)
+    }
+    if (budget.isExhausted) {
+        diagnosticSink(providerSkipped(context, MihomoProviderSkipReason.FetchLimitReached))
+        return importInlinePayload(context.source, diagnosticSink)
+    }
+    budget.visitedProviderUrls += providerUrl
 
     val remoteResult = try {
         parseProviderPayload(

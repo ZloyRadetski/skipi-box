@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.skipi.ui.components.BackScope
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_cancel
 import app.skipi.ui.resources.custom_themes_active
@@ -190,7 +192,7 @@ internal fun CustomThemesSection(
         is ThemeDialog.Options -> {
             val theme = themes.getOrNull(shown.index)
             if (theme == null) {
-                dialog = null
+                LaunchedEffect(shown) { dialog = null }
             } else {
                 var name by remember(shown.index) { mutableStateOf(theme.name) }
                 val linkCopied = stringResource(Res.string.custom_themes_link_copied)
@@ -536,6 +538,7 @@ internal fun readableOn(background: Color): Color {
 
 @Composable
 private fun ThemeDialogFrame(onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    BackScope(onBack = onDismiss)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),

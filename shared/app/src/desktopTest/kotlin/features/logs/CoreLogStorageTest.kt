@@ -178,4 +178,75 @@ class CoreLogStorageTest {
 
         assertEquals(total, repository.entries.value.size)
     }
+
+    @Test
+    fun readingAHugeLogLooksOnlyAtABoundedTailAndStartsOnAWholeLine() {
+        listOf(true, false).forEach { ownsFile ->
+            val file = File(directory, "huge-$ownsFile.log")
+            val total = 20_000
+            fun line(index: Int) = "line " + index.toString().padStart(6, '0') + " " + "x".repeat(1_000)
+            file.bufferedWriter().use { out -> repeat(total) { out.write(line(it) + "\n") } }
+            val store = BoundedLogFileStore(
+                file = { file },
+                logTag = "test",
+                maxLines = 100_000,
+                ownsFile = ownsFile,
+                onFailure = { message, _ -> failures += message },
+            )
+
+            val lines = store.readLastLines()
+
+            // About 20 MB on disk: the window is at most 8 MB.
+            assertTrue(lines.size < total, "read all ${lines.size} lines")
+            assertTrue(lines.sumOf { it.length } <= 8 * 1024 * 1024)
+            assertTrue(lines.size > 3_000, "the window must still hold a few megabytes, got ${lines.size} lines")
+            assertTrue(lines == (total - lines.size until total).map(::line), "the tail must be whole, newest lines")
+        }
+        assertTrue(failures.isEmpty())
+    }
+
+    @Test
+    fun aGiantLineBeforeTheTailDoesNotHideOrInflateTheNewestLines() {
+        val file = File(directory, "giant.log")
+        file.writeText("x".repeat(12 * 1024 * 1024) + "\nnewer\nnewest\n")
+
+        val lines = store(file, maxLines = 100).readLastLines()
+
+        assertEquals(listOf("newer", "newest"), lines.takeLast(2))
+        assertTrue(lines.all { it.length <= 8 * 1024 * 1024 }, "longest ${lines.maxOf { it.length }}")
+    }
+
+    @Test
+    fun theTailKeepsMultibyteTextCrlfBlankLinesAndAnUnterminatedLastLine() {
+        val file = File(directory, "unicode.log")
+        val body = buildString {
+            repeat(20_000) { index ->
+                append("строка ").append(index).append(" ✓ 日志 🇩🇪")
+                append(if (index % 2 == 0) "\r\n" else "\n")
+                if (index % 100 == 0) append('\n')
+            }
+            append("без перевода строки")
+        }
+        file.writeText(body)
+        val expected = file.readLines()
+
+        assertEquals(expected.takeLast(50), store(file, maxLines = 50).readLastLines())
+        assertTrue(expected == store(file, maxLines = 100_000).readLastLines())
+    }
+
+    @Test
+    fun theXrayRepositoryRestoresTheNewestLinesOfAHugeLog() {
+        val file = File(directory, "xray-huge.log")
+        file.bufferedWriter().use { out ->
+            repeat(12_000) { out.write("2026/01/01 10:00:00 [Info] event $it " + "x".repeat(1_000) + "\n") }
+        }
+        val repository = XrayFileLogRepository("repo") { message, _ -> failures += message }
+
+        repository.initialize(CoreLogFile(file.absolutePath, "error"))
+
+        val entries = repository.entries.value
+        assertTrue(entries.isNotEmpty())
+        assertTrue(entries.last().message.contains("event 11999 "))
+        assertTrue(failures.isEmpty())
+    }
 }

@@ -21,6 +21,7 @@ import app.ProjectInfo
 import app.skipi.ui.networkautomation.NetworkAutomationServerOption
 import app.skipi.ui.networkautomation.SkipiNetworkAutomationScreen
 import app.skipi.ui.resources.common_refresh
+import app.skipi.ui.resources.desktop_link_unsupported_scheme
 import app.skipi.ui.resources.desktop_open_link_unsupported
 import app.skipi.ui.resources.desktop_settings_admin_rights_failed
 import app.skipi.ui.resources.desktop_settings_app_log_header
@@ -159,6 +160,7 @@ import app.skipi.ui.settings.AboutSettingsLabels
 import app.skipi.ui.updater.SkipiAppUpdatesSettingsCard
 import features.updater.AppUpdateChannel
 import features.updater.AppUpdateState
+import features.updater.isTrustedReleaseHost
 import app.skipi.ui.settings.AppearanceSettingsCapabilities
 import app.skipi.ui.settings.GeneralSettingsCapabilities
 import app.skipi.ui.settings.GeneralSettingsState
@@ -196,12 +198,11 @@ import app.skipi.ui.theme.SkipiTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.net.URI
 import java.nio.file.Files
 import java.util.Locale
 import app.skipi.app.settings.generateRandomProxyCredential
@@ -328,6 +329,10 @@ internal fun DesktopSettingsScreen(
     multilinkSupported: Boolean = true,
     onExitApplication: () -> Unit = {},
     modifier: Modifier = Modifier,
+    /** The one writer of the settings file. */
+    settingsStore: DesktopSettingsStore,
+    /** The application's live settings: what a save writes, so a save never puts an older snapshot back. */
+    latestSettings: () -> DesktopAppSettings,
     /** The page the screen opens on; a pinned tool opens Settings straight on its page. */
     initialDestination: DesktopSettingsDestination = DesktopSettingsDestination.Overview,
 ) {
@@ -335,19 +340,17 @@ internal fun DesktopSettingsScreen(
     var message by remember { mutableStateOf("") }
     val copiedMessage = org.jetbrains.compose.resources.stringResource(app.skipi.ui.resources.Res.string.common_copied)
     val scope = rememberCoroutineScope()
-    val saveMutex = remember { Mutex() }
     var currentSettings by remember(settings) { mutableStateOf(settings) }
     LaunchedEffect(settings) { currentSettings = settings }
 
-    fun persist(next: DesktopAppSettings, successMessage: String) {
+    // Android applies settings silently: [routineMessage] is not shown, only a failed save is. A page that has
+    // something to say passes it to onMessage after this call, and the save does not erase it.
+    fun persist(next: DesktopAppSettings, @Suppress("UNUSED_PARAMETER") routineMessage: String) {
         currentSettings = next
+        message = ""
         onSettingsChange(next)
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                saveMutex.withLock { DesktopSettingsLibraries.saveDefault(next) }
-            }
-            // Android applies settings silently; only failures are reported.
-            result.onSuccess { message = "" }
+            settingsStore.update { latestSettings() }
                 .onFailure { error -> message = desktopText(Res.string.desktop_settings_save_failed, error.message.orEmpty()) }
         }
     }
@@ -414,9 +417,9 @@ internal fun DesktopSettingsScreen(
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             relaunchElevatedWithSavedSetting(
-                                save = { saveMutex.withLock { DesktopSettingsLibraries.saveDefault(enabled) } },
+                                save = { settingsStore.update { enabled }.map { } },
                                 relaunch = { relaunchCurrentProcessElevated() },
-                                revert = { saveMutex.withLock { DesktopSettingsLibraries.saveDefault(before) } },
+                                revert = { settingsStore.update { before } },
                             )
                         }
                         result.onSuccess { onExitApplication() }
@@ -428,6 +431,7 @@ internal fun DesktopSettingsScreen(
                 },
                 onBack = goBack,
                 onPersist = ::persist,
+                onMessage = { message = it },
                 onApplyLaunchOnLogin = { enabled ->
                     resolveAutostartLauncher(ProcessHandle.current().info().command().orElse(null))
                         .mapCatching { launcher -> desktopAutostartFor().apply(enabled, launcher).getOrThrow() }
@@ -441,6 +445,7 @@ internal fun DesktopSettingsScreen(
             message = message,
             onBack = goBack,
             onPersist = ::persist,
+            onMessage = { message = it },
             contentPadding = contentPadding,
         )
         DesktopSettingsDestination.General -> DesktopGeneralSettings(
@@ -450,6 +455,7 @@ internal fun DesktopSettingsScreen(
             onOpenUrlSchemes = { destination = DesktopSettingsDestination.UrlSchemes },
             onOpenBackupReset = { destination = DesktopSettingsDestination.BackupReset },
             onPersist = ::persist,
+            onMessage = { message = it },
             contentPadding = contentPadding,
         )
         DesktopSettingsDestination.LocalProxy -> DesktopLocalProxySettings(
@@ -588,7 +594,7 @@ internal fun DesktopSettingsScreen(
             onBack = goBack,
             onPersist = ::persist,
             onMessage = { message = it },
-            onPruneLogs = coreLogs::pruneOlderThanDays,
+            onPruneLogs = { days -> scope.launch(Dispatchers.IO) { coreLogs.pruneOlderThanDays(days) } },
             onOpenCoreLogs = { destination = DesktopSettingsDestination.CoreLogs },
             onOpenAccessLogs = { destination = DesktopSettingsDestination.AccessLogs },
             contentPadding = contentPadding,
@@ -717,6 +723,7 @@ private fun DesktopGeneralSettings(
     onOpenUrlSchemes: () -> Unit,
     onOpenBackupReset: () -> Unit,
     onPersist: (DesktopAppSettings, String) -> Unit,
+    onMessage: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
     val locale = remember { DesktopApplicationLocale(Locale.getDefault(), Locale::setDefault) }
@@ -753,15 +760,16 @@ private fun DesktopGeneralSettings(
                 closeToBackground = updated.closeToBackground,
                 allowExternalControl = updated.enableExternalControl,
             )
-            var saved = desktopText(Res.string.desktop_settings_general_saved)
+            var restartNotice: String? = null
             if (updated.graphicsAcceleration != graphicsAcceleration) {
                 val directory = graphicsPreference.second
                 if (directory != null && writeGraphicsAcceleration(directory, updated.graphicsAcceleration).isSuccess) {
                     graphicsAcceleration = updated.graphicsAcceleration
-                    saved = desktopText(Res.string.desktop_settings_graphics_saved)
+                    restartNotice = desktopText(Res.string.desktop_settings_graphics_saved)
                 }
             }
-            onPersist(next, saved)
+            onPersist(next, desktopText(Res.string.desktop_settings_general_saved))
+            restartNotice?.let(onMessage)
             next.toGeneralSettingsState(graphicsAcceleration)
         },
         onBack = onBack,
@@ -791,6 +799,7 @@ private fun DesktopAppearanceSettings(
     message: String,
     onBack: () -> Unit,
     onPersist: (DesktopAppSettings, String) -> Unit,
+    onMessage: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
     var draft by remember(settings) { mutableStateOf(settings) }
@@ -810,24 +819,24 @@ private fun DesktopAppearanceSettings(
         },
         onBack = onBack,
         onChooseBackgroundPhoto = {
-            DesktopBackgroundPhoto.choose()?.let { source ->
+            photoScope.launch {
+                val source = DesktopBackgroundPhoto.choose() ?: return@launch
                 // Decoding and re-encoding a photo takes a while: not on the UI thread.
-                photoScope.launch {
-                    if (withContext(Dispatchers.IO) { DesktopBackgroundPhoto.save(source) }) {
-                        val next = draft.copy(backgroundStyle = AppearanceSettingValues.BackgroundStylePhoto)
-                        draft = next
-                        onPersist(next, desktopText(Res.string.desktop_settings_appearance_saved))
-                    }
+                if (withContext(Dispatchers.IO) { DesktopBackgroundPhoto.save(source) }) {
+                    val next = draft.copy(backgroundStyle = AppearanceSettingValues.BackgroundStylePhoto)
+                    draft = next
+                    onPersist(next, desktopText(Res.string.desktop_settings_appearance_saved))
                 }
             }
         },
         onRemoveBackgroundPhoto = { DesktopBackgroundPhoto.clear() },
         onRequestAppIconSelection = {},
-        onColorsReset = { message -> onPersist(draft, message) },
+        // The reset itself arrived through onSettingsChange and is saved there.
+        onColorsReset = onMessage,
         onCopyText = { text, confirmation ->
             runCatching {
                 java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
-            }.onSuccess { onPersist(draft, confirmation) }
+            }.onSuccess { onMessage(confirmation) }
         },
         capabilities = desktopAppearanceSettingsCapabilities(),
         platformContent = { SkipiSettingsStatusMessage(message) },
@@ -1136,10 +1145,14 @@ private fun DesktopDiagnosticsContent(
     onMessage: (String) -> Unit,
     message: String,
 ) {
-    var runtimeCheck by remember { mutableStateOf(DesktopCoreRuntimes.discover()) }
+    // Looking for the runtime reads the file system: not on the UI thread.
+    var runtimeCheck by remember { mutableStateOf<Result<DesktopCoreRuntime>?>(null) }
+    var runtimeCheckVersion by remember { mutableStateOf(0) }
+    LaunchedEffect(runtimeCheckVersion) { runtimeCheck = withContext(Dispatchers.IO) { DesktopCoreRuntimes.discover() } }
+    val scope = rememberCoroutineScope()
     val settingsPath = remember { DesktopSettingsLibraries.defaultPath() }
     val dataDirectory = remember { settingsPath.parent }
-    val runtime = runtimeCheck.getOrNull()
+    val runtime = runtimeCheck?.getOrNull()
     var showRecentLogs by remember { mutableStateOf(false) }
     var recentLogs by remember { mutableStateOf<List<String>>(emptyList()) }
     var recentLogsVersion by remember { mutableStateOf(0) }
@@ -1160,17 +1173,19 @@ private fun DesktopDiagnosticsContent(
                 stringResource(Res.string.desktop_settings_tunnel_stopped_summary)
             },
         )
-        SkipiSettingsInfoRow(
-            title = if (runtime != null) stringResource(Res.string.desktop_settings_core_found) else stringResource(Res.string.desktop_settings_core_not_found),
-            summary = runtime?.directory?.toString()
-                ?: runtimeCheck.exceptionOrNull()?.message.orEmpty().ifBlank { stringResource(Res.string.desktop_settings_check_app_resources) },
-        )
+        runtimeCheck?.let { check ->
+            SkipiSettingsInfoRow(
+                title = if (runtime != null) stringResource(Res.string.desktop_settings_core_found) else stringResource(Res.string.desktop_settings_core_not_found),
+                summary = runtime?.directory?.toString()
+                    ?: check.exceptionOrNull()?.message.orEmpty().ifBlank { stringResource(Res.string.desktop_settings_check_app_resources) },
+            )
+        }
         SettingsSearchAnchor("desktop_settings_recheck_runtime") {
             SkipiSettingsActionRow(
                 title = stringResource(Res.string.desktop_settings_recheck_runtime),
                 icon = Icons.Rounded.Refresh,
                 summary = stringResource(Res.string.desktop_settings_recheck_runtime_summary),
-                onClick = { runtimeCheck = DesktopCoreRuntimes.discover() },
+                onClick = { runtimeCheckVersion += 1 },
             )
         }
     }
@@ -1181,8 +1196,10 @@ private fun DesktopDiagnosticsContent(
                 icon = Icons.Rounded.FolderOpen,
                 summary = logDir.toString(),
                 onClick = {
-                    val result = openDirectory(logDir)
-                    onMessage(result.fold({ desktopText(Res.string.desktop_settings_logs_folder_opened) }, { desktopText(Res.string.desktop_settings_folder_open_failed, it.message.orEmpty()) }))
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { openDirectory(logDir) }
+                        onMessage(result.fold({ desktopText(Res.string.desktop_settings_logs_folder_opened) }, { desktopText(Res.string.desktop_settings_folder_open_failed, it.message.orEmpty()) }))
+                    }
                 },
             )
         }
@@ -1218,9 +1235,11 @@ private fun DesktopDiagnosticsContent(
                 icon = Icons.Rounded.Folder,
                 summary = dataDirectory?.toString().orEmpty(),
                 onClick = {
-                    val result = dataDirectory?.let(::openDirectory)
-                        ?: Result.failure(IllegalStateException(desktopText(Res.string.desktop_settings_data_dir_not_found)))
-                    onMessage(result.fold({ desktopText(Res.string.desktop_settings_data_dir_opened) }, { desktopText(Res.string.desktop_settings_folder_open_failed, it.message.orEmpty()) }))
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) { dataDirectory?.let(::openDirectory) }
+                            ?: Result.failure(IllegalStateException(desktopText(Res.string.desktop_settings_data_dir_not_found)))
+                        onMessage(result.fold({ desktopText(Res.string.desktop_settings_data_dir_opened) }, { desktopText(Res.string.desktop_settings_folder_open_failed, it.message.orEmpty()) }))
+                    }
                 },
             )
         }
@@ -1336,13 +1355,24 @@ private fun DesktopAboutSettings(
     )
 }
 
-internal fun browse(uri: String, onMessage: (String) -> Unit) {
-    runCatching {
-        check(Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-            desktopText(Res.string.desktop_open_link_unsupported)
-        }
-        Desktop.getDesktop().browse(java.net.URI(uri))
-    }.onFailure { onMessage(desktopText(Res.string.desktop_settings_link_open_failed, it.message.orEmpty())) }
+internal fun browse(uri: String, onMessage: (String) -> Unit, open: (URI) -> Unit = ::openInSystemBrowser) {
+    runCatching { open(requireSafeDesktopExternalUri(uri)) }
+        .onFailure { onMessage(desktopText(Res.string.desktop_settings_link_open_failed, it.message.orEmpty())) }
+}
+
+/** [browse] for an address taken from a release manifest: it must also be on GitHub. */
+internal fun browseReleasePage(url: String, onMessage: (String) -> Unit, open: (URI) -> Unit = ::openInSystemBrowser) {
+    browse(url, onMessage) { uri ->
+        require(isTrustedReleaseHost(uri)) { desktopText(Res.string.desktop_link_unsupported_scheme) }
+        open(uri)
+    }
+}
+
+private fun openInSystemBrowser(uri: URI) {
+    check(Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+        desktopText(Res.string.desktop_open_link_unsupported)
+    }
+    Desktop.getDesktop().browse(uri)
 }
 
 private fun openDirectory(path: java.nio.file.Path): Result<Unit> = runCatching {

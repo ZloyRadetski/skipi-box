@@ -349,4 +349,68 @@ class NaiveProxyTest {
             assertTrue(full().copy(concurrency = value).validateFull().isEmpty(), "'$value' must be accepted")
         }
     }
+
+    // --- untrusted headers and concurrency ---
+
+    @Test
+    fun aBareCarriageReturnInExtraHeadersSeparatesHeadersInsteadOfJoiningThem() {
+        val server = assertIs<NaiveProxy>(
+            ProxyServer.parse("naive+https://a:b@naive.example.com?extra-headers=X-One%3A%201%0DX-Two%3A%202#N"),
+        )
+        val headers = Json.parseToJsonElement(server.headers).jsonObject
+
+        assertEquals(setOf("X-One", "X-Two"), headers.keys)
+        assertEquals("1", headers["X-One"]?.jsonPrimitive?.content)
+        assertEquals("2", headers["X-Two"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun headerValuesMustBeStringsWithoutControlCharacters() {
+        listOf(
+            """{"X-Token":1}""",
+            """{"X-Token":true}""",
+            """{"X-Token":null}""",
+            """{"X-Token":{"a":"b"}}""",
+            """{"X-Token":["a"]}""",
+            """{"X-Token":"a\rProxy-Authorization: x"}""",
+            """{"X-Token":"a\nb"}""",
+            """{"X-Token":"a\u0000b"}""",
+            """{"X-Token":"a\u007fb"}""",
+        ).forEach { headers ->
+            assertTrue(full().copy(headers = headers).validateFull().isNotEmpty(), "headers '$headers' must be rejected")
+        }
+        assertTrue(full().copy(headers = """{"X-Token":"a\tb"}""").validateFull().isEmpty(), "a tab is allowed")
+    }
+
+    @Test
+    fun headerNamesMustBeTokensAndHostIsReserved() {
+        listOf(
+            """{"Bad Name":"v"}""",
+            """{"X-Bad\r\nInjected":"v"}""",
+            """{"X:Bad":"v"}""",
+            """{"":"v"}""",
+            """{"Host":"other.example.com"}""",
+            """{"hOsT":"other.example.com"}""",
+        ).forEach { headers ->
+            assertTrue(full().copy(headers = headers).validateFull().isNotEmpty(), "headers '$headers' must be rejected")
+        }
+    }
+
+    @Test
+    fun proxyAuthorizationConflictsWithUserAndPassword() {
+        val headers = """{"proxy-Authorization":"Basic dGVzdDp0ZXN0"}"""
+
+        assertTrue(full().copy(headers = headers).validateFull().isNotEmpty())
+        assertTrue(minimal().copy(headers = headers).validateFull().isEmpty(), "allowed without user and password")
+    }
+
+    @Test
+    fun anOutOfRangeConcurrencyNeverReachesTheOutbound() {
+        listOf("0", "-1", "65", "999999").forEach { value ->
+            val written = full().copy(concurrency = value).toXrayOutbound("p").settings["insecureConcurrency"]
+                ?.jsonPrimitive?.content?.toInt()
+
+            assertTrue(written == null || written in 1..64, "'$value' was written as $written")
+        }
+    }
 }

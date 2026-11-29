@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DnsLeakTestRunnerTest {
@@ -196,5 +197,44 @@ class DnsLeakTestRunnerTest {
         runCatching { DnsLeakTestRunner(emptyList(), dns, http, true, fastRetry).run() }
 
         assertEquals(2, http.requested.count { it == "https://api.ipify.org" })
+    }
+
+    @Test
+    fun anExitAnswerThatIsNotAnAddressIsNeitherLocatedNorReported() = runTest {
+        val junkAnswers = listOf(
+            "<html><body>Sign in to the network</body></html>",
+            "203.0.113.9/../me?fields=ip",
+            "203.0.113.9?output=xml",
+            "999.999.999.999",
+        )
+        for (junk in junkAnswers) {
+            val dns = FakeDns(mapOf("8.8.8.8" to listOf("198.51.100.7")))
+            val http = FakeHttp(
+                mapOf(
+                    "https://api.ipify.org" to junk,
+                    "https://ipwho.is/198.51.100.7" to geo("198.51.100.7", "DE", "Germany", "Hetzner"),
+                ),
+            )
+
+            val outcome = DnsLeakTestRunner(emptyList(), dns, http, true, fastRetry).run()
+
+            assertNull(outcome.exit, junk)
+            assertEquals(
+                setOf("https://api.ipify.org", "https://ipwho.is/198.51.100.7"),
+                http.requested.toSet(),
+                junk,
+            )
+        }
+    }
+
+    @Test
+    fun onlyAJunkExitAnswerAndNoResolversIsAFailedTest() = runTest {
+        val http = FakeHttp(mapOf("https://api.ipify.org" to "<html>captive portal</html>"))
+
+        assertFailsWith<DnsLeakTestFailure> {
+            DnsLeakTestRunner(emptyList(), FakeDns(emptyMap()), http, true, fastRetry).run()
+        }
+
+        assertTrue(http.requested.all { it == "https://api.ipify.org" }, "${http.requested}")
     }
 }

@@ -150,5 +150,7 @@ internal suspend fun chooseDesktopResourceFile(
         }
     }
 
-    if (SwingUtilities.isEventDispatchThread()) showOnEdt() else SwingUtilities.invokeLater { showOnEdt() }
+    // Always posted, also from the event thread: shown inline, inside the calling coroutine, the dialog's own event
+    // loop would re-enter the UI dispatcher.
+    SwingUtilities.invokeLater { showOnEdt() }
 }

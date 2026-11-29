@@ -54,7 +54,6 @@ object DesktopCoreRuntimes {
             ?.let(Path::of)
             ?.let(::add)
         applicationDirectoryOrNull()?.resolve("resources")?.let(::add)
-        Path.of(System.getProperty("user.dir"), "resources").let(::add)
         if (isLinux()) {
             Path.of("/usr/local/lib/skipi-core").let(::add)
             Path.of("/usr/local/share/skipi-core").let(::add)

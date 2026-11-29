@@ -3,6 +3,9 @@
 
 package features.config
 
+import features.proxy.server.model.ProxyServer
+import features.proxy.server.model.serverHost
+
 /** What must hold before an externally supplied link may change anything. */
 enum class DeepLinkGate {
     Allowed,
@@ -33,13 +36,18 @@ fun SkipiDeepLink.gate(): DeepLinkGate = when (this) {
 /** The host a confirmation dialog shows, or an empty string for inline content. */
 fun SkipiDeepLink.confirmationTarget(): String = when (this) {
     is SkipiDeepLink.Subscription -> url.hostOrEmpty()
-    is SkipiDeepLink.ManualServer -> url.hostOrEmpty()
-    is SkipiDeepLink.TrafficConfig -> content.takeIf { it.contains("://") && !it.contains('\n') }.orEmpty().hostOrEmpty()
+    is SkipiDeepLink.ManualServer -> url.proxyServerHostOrNull() ?: url.hostOrEmpty()
+    is SkipiDeepLink.TrafficConfig -> content.takeIf(String::isSingleHttpUrl).orEmpty().hostOrEmpty()
     is SkipiDeepLink.Theme -> theme.name
     else -> ""
 }
 
-private fun String.hostOrEmpty(): String {
+/** The host of a server link as the importer reads it; legacy Base64 links name it only inside the encoding. */
+private fun String.proxyServerHostOrNull(): String? =
+    runCatching { ProxyServer.parse(this).serverHost() }.getOrNull()?.takeIf(String::isNotBlank)
+
+/** The host an address of the form `scheme://authority` will contact, without user info and port, or empty. */
+fun String.hostOrEmpty(): String {
     val afterScheme = substringAfter("://", missingDelimiterValue = "")
     if (afterScheme.isEmpty()) return ""
     val authority = afterScheme

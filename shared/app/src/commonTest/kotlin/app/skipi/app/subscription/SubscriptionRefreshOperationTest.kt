@@ -239,9 +239,9 @@ class SubscriptionRefreshOperationTest {
             }
         }
 
-        val loaded = loadSubscriptionRefresh(
+        val loaded = loadWithOneFetcher(
             request = request,
-            fetchResponse = { url, userAgent, options ->
+            fetch = { url, userAgent, options ->
                 calls += FetchCall(url, userAgent, options)
                 when (url) {
                     request.subscription.url -> SubscriptionFetchResponse(
@@ -348,9 +348,9 @@ class SubscriptionRefreshOperationTest {
             fetchOptions = RefreshOptions(),
         )
         val calls = mutableListOf<String>()
-        val loaded = loadSubscriptionRefresh(
+        val loaded = loadWithOneFetcher(
             request = request,
-            fetchResponse = { url, _, _ ->
+            fetch = { url, _, _ ->
                 calls += url
                 SubscriptionFetchResponse(
                     body = "one proxy",
@@ -387,9 +387,9 @@ class SubscriptionRefreshOperationTest {
             headers = mapOf("routing" to "https://config.example/profile"),
         )
 
-        val bestEffort = loadSubscriptionRefresh(
+        val bestEffort = loadWithOneFetcher(
             request = request,
-            fetchResponse = { url, _, _ ->
+            fetch = { url, _, _ ->
                 if (url == request.subscription.url) root else error("profile unavailable")
             },
             parsers = listOf(parser),
@@ -398,9 +398,9 @@ class SubscriptionRefreshOperationTest {
         assertNull(bestEffort.resolvedEmbeddedConfig)
 
         assertFailsWith<CancellationException> {
-            loadSubscriptionRefresh(
+            loadWithOneFetcher(
                 request = request,
-                fetchResponse = { url, _, _ ->
+                fetch = { url, _, _ ->
                     if (url == request.subscription.url) root else throw CancellationException("cancelled")
                 },
                 parsers = listOf(parser),
@@ -427,9 +427,9 @@ class SubscriptionRefreshOperationTest {
             }
         }
 
-        val loaded = loadSubscriptionRefresh(
+        val loaded = loadWithOneFetcher(
             request = request,
-            fetchResponse = { url, _, _ ->
+            fetch = { url, _, _ ->
                 if (url == request.subscription.url) SubscriptionFetchResponse(body = "root")
                 else throw CancellationException("provider callback cancelled")
             },
@@ -460,9 +460,9 @@ class SubscriptionRefreshOperationTest {
             }
         }
         val job = launch {
-            loadSubscriptionRefresh(
+            loadWithOneFetcher(
                 request = request,
-                fetchResponse = { url, _, _ ->
+                fetch = { url, _, _ ->
                     if (url == request.subscription.url) {
                         SubscriptionFetchResponse(body = "root")
                     } else {
@@ -490,9 +490,9 @@ class SubscriptionRefreshOperationTest {
         val calls = mutableListOf<String>()
 
         assertFailsWith<IllegalArgumentException> {
-            loadSubscriptionRefresh(
+            loadWithOneFetcher(
                 request = request,
-                fetchResponse = { url, _, _ ->
+                fetch = { url, _, _ ->
                     calls += url
                     if (url == request.subscription.url) {
                         SubscriptionFetchResponse(
@@ -509,6 +509,18 @@ class SubscriptionRefreshOperationTest {
 
         assertEquals(listOf(request.subscription.url, "https://config.example/profile"), calls)
     }
+
+    /** For tests that do not tell the typed URL from the named ones: one fetcher serves both. */
+    private suspend fun loadWithOneFetcher(
+        request: SubscriptionRefreshLoadRequest<RefreshOptions>,
+        fetch: suspend (url: String, userAgent: String, options: RefreshOptions) -> SubscriptionFetchResponse,
+        parsers: List<ProxyServerPayloadParser>,
+    ) = loadSubscriptionRefresh(
+        request = request,
+        fetchResponse = fetch,
+        parsers = parsers,
+        fetchAutomaticResource = fetch,
+    )
 
     private fun subscription(
         id: Int = 4,

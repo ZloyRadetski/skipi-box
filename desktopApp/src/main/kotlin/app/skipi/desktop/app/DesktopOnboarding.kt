@@ -11,7 +11,6 @@ import app.skipi.ui.onboarding.SkipiOnboardingActions
 import app.skipi.ui.onboarding.SkipiOnboardingScreen
 import app.skipi.ui.onboarding.SkipiOnboardingState
 import app.skipi.ui.resources.Res
-import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
@@ -92,7 +91,8 @@ internal fun DesktopOnboardingScreen(
             onAppearanceSelected = { onSettingsChange(settings.withOnboardingAppearance(it)) },
             onAccentSelected = {},
             onBottomBarSizeSelected = { onSettingsChange(settings.withOnboardingBottomBarSize(it)) },
-            onOpenTelegram = { url -> runCatching { Desktop.getDesktop().browse(java.net.URI(url)) } },
+            // The onboarding page has no status line, so a refused link is only logged.
+            onOpenTelegram = { url -> browse(url, onMessage = { DesktopLogger.warn("Onboarding", it) }) },
             onCopyTelegram = { url, _ ->
                 runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(url), null) }
             },

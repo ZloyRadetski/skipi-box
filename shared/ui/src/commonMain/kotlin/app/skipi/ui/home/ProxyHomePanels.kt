@@ -204,7 +204,11 @@ internal fun HomeConnectionPanel(
 
 @Composable
 internal fun HomeGroupSelector(
-    state: ProxyHomeUiState,
+    groups: List<ProxyGroupSummary>,
+    selectedGroupId: String?,
+    availableActions: Set<ProxyHomeActionId>,
+    busyActions: Set<ProxyHomeActionId>,
+    isTestingLatency: Boolean,
     onAction: (ProxyHomeAction) -> Unit,
     onSelectGroup: (String) -> Unit = { groupId -> onAction(ProxyHomeAction.SelectGroup(groupId)) },
     modifier: Modifier = Modifier,
@@ -212,7 +216,7 @@ internal fun HomeGroupSelector(
     displayedGroupId: String? = null,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
-    val groupItems = state.groups.map { group ->
+    val groupItems = groups.map { group ->
         val serverCountText = stringResource(Res.string.home_server_count, group.serverCount)
         val groupTitle = if (group.enabled) {
             group.title
@@ -226,19 +230,19 @@ internal fun HomeGroupSelector(
             pickerText = "$groupTitle · $serverCountText",
         )
     }
-    val groupActions = state.groups.mapIndexed { groupIndex, group ->
+    val groupActions = groups.mapIndexed { groupIndex, group ->
         group.id to buildList {
             if (canTestHomeGroup(
                     groupEnabled = group.enabled,
                     serverCount = group.serverCount,
-                    availableActions = state.availableActions,
-                    busyActions = state.busyActions,
-                    isTestingLatency = state.isTestingLatency,
+                    availableActions = availableActions,
+                    busyActions = busyActions,
+                    isTestingLatency = isTestingLatency,
                 )
             ) {
                 add(SkipiProxyGroupPickerAction("test", stringResource(Res.string.proxy_server_list_latency_test)))
             }
-            if (group.canEdit && canUseHomeAction(state, ProxyHomeActionId.EditGroup)) {
+            if (group.canEdit && canDispatchHomeAction(ProxyHomeActionId.EditGroup, availableActions, busyActions)) {
                 val editLabel = if (group.kind == ProxyHomeGroupKind.Subscription) {
                     stringResource(Res.string.subscription_edit_group)
                 } else {
@@ -246,7 +250,7 @@ internal fun HomeGroupSelector(
                 }
                 add(SkipiProxyGroupPickerAction("edit", editLabel))
             }
-            if (group.canDelete && canUseHomeAction(state, ProxyHomeActionId.DeleteGroup)) {
+            if (group.canDelete && canDispatchHomeAction(ProxyHomeActionId.DeleteGroup, availableActions, busyActions)) {
                 val deleteLabel = if (group.kind == ProxyHomeGroupKind.Subscription) {
                     stringResource(Res.string.subscription_delete_group)
                 } else {
@@ -254,13 +258,13 @@ internal fun HomeGroupSelector(
                 }
                 add(SkipiProxyGroupPickerAction("delete", deleteLabel))
             }
-            if (group.canMove && canUseHomeAction(state, ProxyHomeActionId.MoveGroup)) {
+            if (group.canMove && canDispatchHomeAction(ProxyHomeActionId.MoveGroup, availableActions, busyActions)) {
                 // Proxy groups and subscriptions are listed apart, so a group only trades places with its own kind.
                 val movesWith = { other: ProxyGroupSummary? -> other?.canMove == true && other.kind == group.kind }
-                if (movesWith(state.groups.getOrNull(groupIndex - 1))) {
+                if (movesWith(groups.getOrNull(groupIndex - 1))) {
                     add(SkipiProxyGroupPickerAction("move-up", stringResource(Res.string.home_move_up)))
                 }
-                if (movesWith(state.groups.getOrNull(groupIndex + 1))) {
+                if (movesWith(groups.getOrNull(groupIndex + 1))) {
                     add(SkipiProxyGroupPickerAction("move-down", stringResource(Res.string.home_move_down)))
                 }
             }
@@ -268,7 +272,7 @@ internal fun HomeGroupSelector(
     }.toMap()
     SkipiProxyGroupPicker(
         groups = groupItems,
-        selectedGroupId = displayedGroupId ?: state.selectedGroupId,
+        selectedGroupId = displayedGroupId ?: selectedGroupId,
         colors = SkipiProxyGroupPickerColors(
             surface = SkipiTheme.colors.surfaceVariant,
             raisedSurface = SkipiTheme.colors.surfaceVariant,

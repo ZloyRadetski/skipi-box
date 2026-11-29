@@ -68,7 +68,8 @@ fun JsonObject.toRoscomRoutingShadowrocketConf(
     resourceSources: List<RoscomRoutingResourceSource>,
     customResourceSourceId: Int,
 ): String {
-    val name = string(RoutingKeyName)?.trim().takeUnless { it.isNullOrBlank() } ?: fallbackName
+    val name = (string(RoutingKeyName)?.trim().takeUnless { it.isNullOrBlank() } ?: fallbackName)
+        .asSingleProfileLine()
     val globalProxy = bool(RoutingKeyGlobalProxy, default = true)
     val order = string(RoutingKeyRouteOrder)?.trim()?.lowercase()
         ?.split('-')
@@ -90,8 +91,8 @@ fun JsonObject.toRoscomRoutingShadowrocketConf(
 
     val proxyDns = dnsServer(typeKey = "RemoteDNSType", domainKey = "RemoteDNSDomain", ipKey = "RemoteDNSIP", legacyKey = "RemoteDns")
     val directDns = dnsServer(typeKey = "DomesticDNSType", domainKey = "DomesticDNSDomain", ipKey = "DomesticDNSIP", legacyKey = "DomesticDns")
-    val geoIpUrl = string(RoutingKeyGeoIpUrl)?.trim().orEmpty()
-    val geositeUrl = string(RoutingKeyGeoSiteUrl)?.trim().orEmpty()
+    val geoIpUrl = string(RoutingKeyGeoIpUrl)?.trim()?.takeIf(String::isSingleHttpUrl).orEmpty()
+    val geositeUrl = string(RoutingKeyGeoSiteUrl)?.trim()?.takeIf(String::isSingleHttpUrl).orEmpty()
 
     val skipiLines = buildList {
         add("profile-name = $name")
@@ -139,6 +140,9 @@ private fun routingValueToShadowrocketRule(value: String, policy: String, fromIp
     val trimmed = value.trim()
     return when {
         trimmed.isEmpty() -> null
+        // A comma would change the policy, a line break would add lines, " //" would start the name of the rule.
+        // Parentheses stay: regexp values use them and a plain rule line reads them as part of the value.
+        trimmed.any { it == ',' || it == '\r' || it == '\n' } || " //" in trimmed -> null
         trimmed.startsWith("geoip:", ignoreCase = true) -> "GEOIP,${trimmed.substringAfter(':')},$policy"
         trimmed.startsWith("ext:", ignoreCase = true) ->
             if (fromIpList) "GEOIP,$trimmed,$policy" else "DOMAIN-SET,$trimmed,$policy"
@@ -185,7 +189,7 @@ private fun JsonObject.dnsServer(typeKey: String, domainKey: String, ipKey: Stri
 private fun String.supportedXrayDnsServersOrNull(): String? {
     return split(',')
         .map(String::trim)
-        .filter { server -> isSupportedXrayDnsServer(server) }
+        .filter { server -> server.none { it == '\r' || it == '\n' } && isSupportedXrayDnsServer(server) }
         .distinct()
         .joinToString(",")
         .takeIf(String::isNotEmpty)
@@ -195,7 +199,9 @@ private fun JsonObject.dnsHosts(): List<String> {
     val hostsObject = this[RoutingKeyDnsHosts] as? JsonObject ?: return emptyList()
     return hostsObject.mapNotNull { (host, value) ->
         val address = (value as? JsonPrimitive)?.takeIf { it != JsonNull }?.content?.trim().orEmpty()
-        "$host:$address".takeIf { host.isNotBlank() && address.isNotEmpty() }
+        "$host:$address".takeIf { entry ->
+            host.isNotBlank() && address.isNotEmpty() && entry.none { it == '\r' || it == '\n' }
+        }
     }
 }
 

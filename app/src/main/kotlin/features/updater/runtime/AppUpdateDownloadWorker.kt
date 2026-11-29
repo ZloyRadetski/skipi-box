@@ -11,6 +11,7 @@ import features.logs.AppLog
 import features.updater.AppUpdateDownloadProgress
 import features.updater.AppUpdateDownloader
 import features.updater.AppUpdateNotifier
+import features.updater.SelfUpdateEnabled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import utils.runCatchingCancellable
@@ -20,9 +21,16 @@ private const val LogTag = "AppUpdateDownloadWorker"
 internal class AppUpdateDownloadWorker(
     appContext: Context,
     workerParameters: WorkerParameters,
+    private val selfUpdateEnabled: Boolean,
 ) : CoroutineWorker(appContext, workerParameters) {
 
+    /** The constructor WorkManager uses. */
+    constructor(appContext: Context, workerParameters: WorkerParameters) :
+        this(appContext, workerParameters, SelfUpdateEnabled)
+
     override suspend fun doWork(): Result {
+        // Work an earlier build queued can start before the application has cancelled it.
+        if (!selfUpdateEnabled) return Result.success()
         val application = applicationContext as? SkipiApplication ?: return Result.failure()
         val update = application.stateStore.currentState.availableAppUpdate ?: return Result.success()
         val expectedVersionCode = inputData.getInt(AppUpdateDownloadVersionCodeInputKey, Int.MIN_VALUE)

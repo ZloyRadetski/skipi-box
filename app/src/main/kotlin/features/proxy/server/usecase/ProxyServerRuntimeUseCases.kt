@@ -161,6 +161,7 @@ internal fun runProxyServerLatencyTest(
             val sessionCache = ConcurrentHashMap<Int, Long>()
             val dnsCache = ConcurrentHashMap<String, java.net.InetAddress>()
             val failedDnsCache = ConcurrentHashMap<String, Boolean>()
+            val environment = proxyLatencyTester.ProbeEnvironment(stateSnapshot)
 
             ProxyHomeLatencyRunner<ProxyServerState, ProxyServerLatencyTestResult>(
                 concurrency = concurrency,
@@ -173,6 +174,7 @@ internal fun runProxyServerLatencyTest(
                         semaphore = semaphore,
                         dnsCache = dnsCache,
                         failedDnsCache = failedDnsCache,
+                        environment = environment,
                     )
                 },
                 onProbeFailure = { ProxyServerLatencyTestResult.Failed },

@@ -72,6 +72,11 @@ class AndroidSubscriptionRefreshParityTest {
                 SubscriptionFetchResponse(body = responseBodies.getValue(url))
             },
             parsers = listOf(androidParser),
+            fetchAutomaticResource = { url, userAgent, options ->
+                commonRequests += FetchCall(url, userAgent, options)
+                assertEquals(fetchOptions, options)
+                SubscriptionFetchResponse(body = responseBodies.getValue(url))
+            },
         )
 
         assertEquals(androidRequests, commonRequests)

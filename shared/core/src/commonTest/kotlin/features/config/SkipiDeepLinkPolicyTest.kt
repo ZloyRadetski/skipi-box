@@ -81,4 +81,27 @@ class SkipiDeepLinkPolicyTest {
         assertEquals(DeepLinkGate.NeedsConfirmation, link.gate())
         assertEquals("Night harbour", link.confirmationTarget())
     }
+
+    @Test
+    fun inlineConfigWithACarriageReturnIsNotShownAsAHost() {
+        listOf(
+            "https://trusted.example.com/\r[Rule]\rFINAL,DIRECT",
+            "https://trusted.example.com/\r\n[Rule]\r\nFINAL,DIRECT",
+        ).forEach { content ->
+            assertEquals("", SkipiDeepLink.TrafficConfig(content = content, activate = true).confirmationTarget())
+        }
+    }
+
+    @Test
+    fun legacyBase64ServerLinksNameTheirRealHost() {
+        // aes-256-gcm:secret-password@192.0.2.10:8388
+        val shadowsocks = "ss://YWVzLTI1Ni1nY206c2VjcmV0LXBhc3N3b3JkQDE5Mi4wLjIuMTA6ODM4OA==#Legacy"
+        // A legacy vmess JSON whose "add" is vmess.example.com
+        val vmess = "vmess://eyJ2IjoiMiIsInBzIjoiTGVnYWN5IiwiYWRkIjoidm1lc3MuZXhhbXBsZS5jb20iLCJwb3J0IjoiNDQzIiwi" +
+            "aWQiOiIxMTExMTExMS0yMjIyLTMzMzMtNDQ0NC01NTU1NTU1NTU1NTUiLCJhaWQiOiIwIiwibmV0IjoidGNwIiwidHlwZSI6" +
+            "Im5vbmUifQ=="
+
+        assertEquals("192.0.2.10", SkipiDeepLink.ManualServer(shadowsocks).confirmationTarget())
+        assertEquals("vmess.example.com", SkipiDeepLink.ManualServer(vmess).confirmationTarget())
+    }
 }

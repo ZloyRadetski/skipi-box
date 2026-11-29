@@ -85,4 +85,17 @@ class SkipiDeepLinkTest {
         assertNull(parseSkipiDeepLinkOrNull("skipi://theme/"))
         assertNull(parseSkipiDeepLinkOrNull("skipi://theme/not-a-theme"))
     }
+
+    @Test
+    fun a_config_url_payload_is_percent_decoded_only_once() {
+        // The address itself carries escaped characters: token=a%2Fb%25c
+        val url = "https://example.com/rules.conf?token=a%2Fb%25c"
+
+        assertEquals(
+            SkipiDeepLink.TrafficConfig(content = url, activate = false, sourceUrl = url),
+            parseSkipiDeepLinkOrNull(
+                "skipi://conf/add/https%3A%2F%2Fexample.com%2Frules.conf%3Ftoken%3Da%252Fb%2525c",
+            ),
+        )
+    }
 }

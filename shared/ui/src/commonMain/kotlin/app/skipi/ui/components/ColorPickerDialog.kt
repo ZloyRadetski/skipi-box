@@ -184,6 +184,7 @@ fun ColorPickerDialog(
         )
     }
 
+    BackScope(onBack = onDismissRequest)
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),

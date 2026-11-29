@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.skipi.ui.components.SkipiIcon
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.tools_dns_exit_label
 import app.skipi.ui.resources.tools_dns_failed
@@ -82,7 +82,6 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -149,12 +148,17 @@ fun SkipiDnsLeakHero(
 @Composable
 private fun DnsStatusRing(headline: DnsLeakHeadline, accent: Color, running: Boolean) {
     val track = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-    val turn by rememberInfiniteTransition(label = "dnsRing").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
-        label = "dnsRing",
-    )
+    // The transition exists only while a test runs, so a resting card asks for no frames.
+    val turn = if (running) {
+        rememberInfiniteTransition(label = "dnsRing").animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+            label = "dnsRing",
+        )
+    } else {
+        null
+    }
     Box(modifier = Modifier.size(76.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(76.dp)) {
             val stroke = 4.dp.toPx()
@@ -162,14 +166,16 @@ private fun DnsStatusRing(headline: DnsLeakHeadline, accent: Color, running: Boo
             val arc = Size(size.width - stroke, size.height - stroke)
             drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
             when {
-                running -> drawArc(accent, turn - 90f, 100f, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                turn != null -> drawArc(accent, turn.value - 90f, 100f, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
                 headline != DnsLeakHeadline.Idle -> drawArc(accent, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
             }
         }
-        Icon(
+        SkipiIcon(
             imageVector = headline.icon(),
             contentDescription = null,
-            tint = if (headline == DnsLeakHeadline.Idle) MiuixTheme.colorScheme.onSurfaceVariantSummary else accent,
+            // A verdict keeps its color; the resting icon follows the user's icon color.
+            tint = if (headline == DnsLeakHeadline.Idle) Color.Unspecified else accent,
+            fallbackTint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.size(32.dp),
         )
     }

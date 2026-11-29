@@ -58,7 +58,7 @@ import app.withTunnelStopped
 import app.isTestingLatency
 import app.activeTrafficConfig
 import app.activeTunnelTargetDisplayName
-import app.collectAppState
+import app.collectProxyHomeAppState
 import app.modes.ProxyServerListSortDefault
 import app.modes.ProxyServerListSortLatency
 import app.modes.ProxyServerListSortName
@@ -155,7 +155,7 @@ fun ProxyServerListPage(
     val isWideScreen = LocalIsWideScreen.current
     val scrollToTopRequest = LocalProxyPageScrollToTopRequest.current
     val stateStore = LocalAppStateStore.current
-    val appState by stateStore.collectAppState()
+    val appState by stateStore.collectProxyHomeAppState()
     val proxyListState by stateStore.collectProxyServerListState()
     val updateAppState = LocalUpdateAppState.current
     val latestUpdateAppState = rememberUpdatedState(updateAppState)
@@ -1226,7 +1226,8 @@ fun ProxyServerListPage(
                     is ProxyHomeEffect.RunServerTool -> {
                         if (effect.tool == ProxyHomeServerTool.ResetTunnel) {
                             // The same full reset as Settings > Backup and reset: it never waits for a stuck stop.
-                            scope.launch {
+                            // In the app scope: leaving Home must not cancel a reset half way.
+                            services.appScope.launch {
                                 when (val result = proxyServiceUseCase.forceShutdown()) {
                                     is ProxyServiceResult.Success, ProxyServiceResult.MissingServer -> {
                                         updateAppState { state -> state.withTunnelStopped() }

@@ -67,9 +67,11 @@ import androidx.compose.ui.unit.dp
 import app.skipi.app.home.ProxyHomeAction
 import app.skipi.app.home.ProxyHomeActionId
 import app.skipi.app.home.ProxyHomeConnectionMode
+import app.skipi.app.home.ProxyHomeGroupHeader
 import app.skipi.app.home.ProxyHomeGroupKind
 import app.skipi.app.home.ProxyHomeImportSource
 import app.skipi.app.home.ProxyHomePageUiState
+import app.skipi.app.home.ProxyHomeServerKind
 import app.skipi.app.home.ProxyHomeSortMode
 import app.skipi.app.home.ProxyHomeStore
 import app.skipi.app.home.ProxyHomeUiState
@@ -369,7 +371,7 @@ val easterEgg = rememberHeaderEasterEggState()
     LaunchedEffect(state.selectedGroupId) { swipeGroupId = null }
 
     val onSelectGroupTab: (String) -> Unit = { groupId ->
-        val targetIndex = state.pages.indexOfFirst { it.group.id == groupId }
+        val targetIndex = latestState.pages.indexOfFirst { it.group.id == groupId }
         if (targetIndex >= 0 && targetIndex != pagerState.currentPage) {
             scope.launch {
                 programmaticScroll[0] = true
@@ -386,14 +388,30 @@ val easterEgg = rememberHeaderEasterEggState()
                 }
             }
         }
-        if (groupId != state.selectedGroupId) {
+        if (groupId != latestState.selectedGroupId) {
             send(ProxyHomeAction.SelectGroup(groupId))
         }
+    }
+    // The server grid takes only what it shows, so the rest of the state (traffic, tunnel) is not its input.
+    val rowContext = remember(
+        state.sortMode,
+        state.searchQuery,
+        state.availableActions,
+        state.busyActions,
+        state.availableCopyFormats,
+        state.displayOptions,
+    ) { state.toServerRowContext() }
+    val hasAnyServers = remember(state.pages, state.servers) {
+        state.pages.any { it.servers.isNotEmpty() } || state.servers.isNotEmpty()
     }
     val groupSelectorContent: (@Composable () -> Unit)? = if (state.groups.size > 1) {
         {
             HomeGroupSelector(
-                state = state,
+                groups = state.groups,
+                selectedGroupId = state.selectedGroupId,
+                availableActions = state.availableActions,
+                busyActions = state.busyActions,
+                isTestingLatency = state.isTestingLatency,
                 onAction = send,
                 displayedGroupId = swipeGroupId,
                 onSelectGroup = onSelectGroupTab,
@@ -492,7 +510,11 @@ val easterEgg = rememberHeaderEasterEggState()
                     ) {
                         PageServerGrid(
                             page = wideSelectedPage,
-                            state = state,
+                            rowContext = rowContext,
+                            groupHeader = state.groupHeader(wideSelectedPage),
+                            hasAnyServers = hasAnyServers,
+                            availableImportSources = state.availableImportSources,
+                            availableServerKinds = state.availableServerKinds,
                             contentPadding = PaddingValues(top = wideListFade, bottom = listBottomPadding + listBottomBleed),
                             pullRefreshController = pullRefreshController,
                             pullRefreshPresentation = pullRefreshPresentation,
@@ -655,7 +677,11 @@ val easterEgg = rememberHeaderEasterEggState()
                         )
                         PageServerGrid(
                             page = fallbackPage,
-                            state = state,
+                            rowContext = rowContext,
+                            groupHeader = state.groupHeader(fallbackPage),
+                            hasAnyServers = hasAnyServers,
+                            availableImportSources = state.availableImportSources,
+                            availableServerKinds = state.availableServerKinds,
                             modifier = phoneListModifier,
                             contentPadding = phoneListPadding,
                             pullRefreshController = pullRefreshController,
@@ -707,7 +733,11 @@ val easterEgg = rememberHeaderEasterEggState()
                             val page = state.pages.getOrNull(pageIndex) ?: state.pages[0]
                             PageServerGrid(
                                 page = page,
-                                state = state,
+                                rowContext = rowContext,
+                                groupHeader = state.groupHeader(page),
+                                hasAnyServers = hasAnyServers,
+                                availableImportSources = state.availableImportSources,
+                                availableServerKinds = state.availableServerKinds,
                                 contentPadding = phoneListPadding,
                                 pullRefreshController = pullRefreshController,
                                 pullRefreshPresentation = pullRefreshPresentation,
@@ -808,7 +838,11 @@ private fun LazyGridScope.proxyHomeGroupSection(
 @Composable
 private fun PageServerGrid(
     page: ProxyHomePageUiState,
-    state: ProxyHomeUiState,
+    rowContext: ServerRowContext,
+    groupHeader: ProxyHomeGroupHeader?,
+    hasAnyServers: Boolean,
+    availableImportSources: Set<ProxyHomeImportSource>,
+    availableServerKinds: Set<ProxyHomeServerKind>,
     contentPadding: PaddingValues,
     pullRefreshController: SkipiPullToRefreshController?,
     pullRefreshPresentation: SkipiPullRefreshPresentation,
@@ -821,7 +855,6 @@ private fun PageServerGrid(
     val subscription = page.subscription
     val subscriptionGroup = page.group.kind == ProxyHomeGroupKind.Subscription
     // Manual servers, the user's proxy groups and balancers get a subscription's panel with a ping-only header.
-    val groupHeader = state.groupHeader(page)
     val panelGroup = (subscriptionGroup && subscription != null) || groupHeader != null
     val panelExpanded = page.subscriptionExpanded
     val providerSurface = SkipiTheme.colors.surface
@@ -829,19 +862,11 @@ private fun PageServerGrid(
     val providerDivider = SkipiTheme.colors.onSurface.copy(alpha = 0.08f)
     val gridState = rememberLazyGridState()
     OnNavigationReselect { gridState.animateScrollToItem(0) }
-    val rowContext = remember(
-        state.sortMode,
-        state.searchQuery,
-        state.availableActions,
-        state.busyActions,
-        state.availableCopyFormats,
-        state.displayOptions,
-    ) { state.toServerRowContext() }
     val reorderEnabled = proxyHomeCanReorderServers(
-        sortMode = state.sortMode,
-        searchQuery = state.searchQuery,
+        sortMode = rowContext.sortMode,
+        searchQuery = rowContext.searchQuery,
         visibleServerCount = pageServers.size,
-    ) && canUseHomeAction(state, ProxyHomeActionId.ReorderServer)
+    ) && rowContext.canUse(ProxyHomeActionId.ReorderServer)
     val reorderableState = rememberReorderableGridStateByKey(
         lazyGridState = gridState,
         hapticFeedback = LocalHapticFeedback.current,
@@ -924,7 +949,7 @@ private fun PageServerGrid(
                             dividerColor = providerDivider,
                         ) {
                             Text(
-                                text = stringResource(if (state.searchQuery.isNotBlank()) Res.string.home_empty_search else Res.string.home_empty_servers),
+                                text = stringResource(if (rowContext.searchQuery.isNotBlank()) Res.string.home_empty_search else Res.string.home_empty_servers),
                                 color = SkipiTheme.colors.onSurfaceVariant,
                                 style = SkipiTheme.typography.bodyMedium,
                                 modifier = Modifier
@@ -988,21 +1013,21 @@ private fun PageServerGrid(
             if (pageServers.isEmpty()) {
                 item(key = "empty-server-list", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
                     Box(Modifier.padding(bottom = SkipiTheme.spacing.small)) {
-                        val hasSearch = state.searchQuery.isNotBlank()
+                        val hasSearch = rowContext.searchQuery.isNotBlank()
                         EmptyServerListCard(
                             hasSearch = hasSearch,
                             actions = proxyHomeEmptyStateActions(
-                                hasAnyServers = state.pages.any { it.servers.isNotEmpty() } || state.servers.isNotEmpty(),
+                                hasAnyServers = hasAnyServers,
                                 hasSearch = hasSearch,
-                                canAddSubscription = canUseHomeAction(state, ProxyHomeActionId.AddSubscription),
-                                canImport = canUseHomeAction(state, ProxyHomeActionId.ImportServers),
-                                importSources = state.availableImportSources,
-                                canAddServer = canUseHomeAction(state, ProxyHomeActionId.AddServer) &&
-                                    state.availableServerKinds.isNotEmpty(),
+                                canAddSubscription = rowContext.canUse(ProxyHomeActionId.AddSubscription),
+                                canImport = rowContext.canUse(ProxyHomeActionId.ImportServers),
+                                importSources = availableImportSources,
+                                canAddServer = rowContext.canUse(ProxyHomeActionId.AddServer) &&
+                                    availableServerKinds.isNotEmpty(),
                             ),
-                            canAddSubscription = canUseHomeAction(state, ProxyHomeActionId.AddSubscription),
-                            serverKinds = state.availableServerKinds.takeIf {
-                                canUseHomeAction(state, ProxyHomeActionId.AddServer)
+                            canAddSubscription = rowContext.canUse(ProxyHomeActionId.AddSubscription),
+                            serverKinds = availableServerKinds.takeIf {
+                                rowContext.canUse(ProxyHomeActionId.AddServer)
                             }.orEmpty(),
                             onAction = onAction,
                         )

@@ -87,6 +87,11 @@ class ProxyTrafficStatsService : Service() {
     private val notificationProxyServiceUseCase by lazy {
         ProxyServiceUseCase(notificationProxyEngine)
     }
+    /**
+     * Guards the runtime, its sample and the notification: the polling job publishes from an IO thread while the
+     * notification actions and the screen receiver change the same state on the main thread.
+     */
+    private val stateLock = Any()
     private var pollingJob: Job? = null
     private var activeRuntime: ProxyTrafficStatsRuntime? = null
     private var accumulator = XrayTrafficSessionAccumulator()
@@ -95,6 +100,7 @@ class ProxyTrafficStatsService : Service() {
     private var activeTargetName = ""
     private var lastSampleAtElapsedRealtime = 0L
     private var lastNotificationPublishedAtElapsedRealtime = 0L
+    @Volatile
     private var resumeInProgress = false
     @Volatile
     private var pauseStopJob: Job? = null
@@ -105,15 +111,17 @@ class ProxyTrafficStatsService : Service() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> {
-                    isScreenInteractive = true
-                    val runtime = activeRuntime
-                    if (runtime != null && !runtime.paused) {
-                        publishNotification(runtime, latestSample)
-                        lastNotificationPublishedAtElapsedRealtime = SystemClock.elapsedRealtime()
+                    synchronized(stateLock) {
+                        isScreenInteractive = true
+                        val runtime = activeRuntime
+                        if (runtime != null && !runtime.paused) {
+                            publishNotification(runtime, latestSample)
+                            lastNotificationPublishedAtElapsedRealtime = SystemClock.elapsedRealtime()
+                        }
                     }
                 }
                 Intent.ACTION_SCREEN_OFF -> {
-                    isScreenInteractive = false
+                    synchronized(stateLock) { isScreenInteractive = false }
                 }
             }
         }
@@ -159,6 +167,10 @@ class ProxyTrafficStatsService : Service() {
             return START_NOT_STICKY
         }
 
+        return synchronized(stateLock) { showStoredRuntime() }
+    }
+
+    private fun showStoredRuntime(): Int {
         val runtime = ProxyTrafficStatsRuntimeStore.read(this)
         if (runtime == null) {
             // The paused-state start came through startForegroundService(), which must be answered with
@@ -186,14 +198,16 @@ class ProxyTrafficStatsService : Service() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenStateReceiver) }
-        pollingJob?.cancel()
-        pollingJob = null
-        if (ownsForegroundNotification) {
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-            ownsForegroundNotification = false
+        synchronized(stateLock) {
+            pollingJob?.cancel()
+            pollingJob = null
+            if (ownsForegroundNotification) {
+                runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+                ownsForegroundNotification = false
+            }
+            activeRuntime = null
+            latestSample = EmptyTrafficSample
         }
-        activeRuntime = null
-        latestSample = EmptyTrafficSample
         resumeInProgress = false
         pauseStopJob = null
         serviceJob.cancel()
@@ -229,53 +243,55 @@ class ProxyTrafficStatsService : Service() {
                         }
                 }
                 CoreTrafficStatsSampler.samples.collect { sharedSample ->
-                    if (sharedSample == null || sharedSample.runtime != activeRuntime) return@collect
+                    synchronized(stateLock) {
+                        if (sharedSample == null || sharedSample.runtime != activeRuntime) return@synchronized
 
-                    val now = sharedSample.sampledAtElapsedRealtime
-                    val previousSampleAt = lastSampleAtElapsedRealtime
-                        .takeIf { value -> value > 0L }
-                        ?: runtime.startedAtElapsedRealtime
-                    val elapsedMillis = (now - previousSampleAt).coerceAtLeast(1_000L)
-                    lastSampleAtElapsedRealtime = now
+                        val now = sharedSample.sampledAtElapsedRealtime
+                        val previousSampleAt = lastSampleAtElapsedRealtime
+                            .takeIf { value -> value > 0L }
+                            ?: runtime.startedAtElapsedRealtime
+                        val elapsedMillis = (now - previousSampleAt).coerceAtLeast(1_000L)
+                        lastSampleAtElapsedRealtime = now
 
-                    val previousActiveTag = activeOutboundTag
-                    sharedSample.activeOutboundTag?.let { tag ->
-                        activeOutboundTag = tag
-                    }
-                    val activeTargetChanged = activeOutboundTag != previousActiveTag
-                    if (activeTargetChanged && activeOutboundTag != null) {
-                        stateStore.state.value
-                            .strategyGroupMemberIdForOutbound(
-                                strategyGroupId = runtime.selectedServerId,
-                                outboundTag = activeOutboundTag.orEmpty(),
-                            )
-                            ?.let { memberId ->
-                                // The shared sample is based on Xray's actual
-                                // per-outbound byte counters, so it is safe to
-                                // reuse this member on the next startup.
-                                StrategyGroupActiveMemberStore.record(
-                                    context = applicationContext,
+                        val previousActiveTag = activeOutboundTag
+                        sharedSample.activeOutboundTag?.let { tag ->
+                            activeOutboundTag = tag
+                        }
+                        val activeTargetChanged = activeOutboundTag != previousActiveTag
+                        if (activeTargetChanged && activeOutboundTag != null) {
+                            stateStore.state.value
+                                .strategyGroupMemberIdForOutbound(
                                     strategyGroupId = runtime.selectedServerId,
-                                    memberId = memberId,
+                                    outboundTag = activeOutboundTag.orEmpty(),
                                 )
-                            }
-                    }
-                    if (activeTargetChanged) {
-                        activeTargetName = resolveActiveTargetName(runtime)
-                    }
+                                ?.let { memberId ->
+                                    // The shared sample is based on Xray's actual
+                                    // per-outbound byte counters, so it is safe to
+                                    // reuse this member on the next startup.
+                                    StrategyGroupActiveMemberStore.record(
+                                        context = applicationContext,
+                                        strategyGroupId = runtime.selectedServerId,
+                                        memberId = memberId,
+                                    )
+                                }
+                        }
+                        if (activeTargetChanged) {
+                            activeTargetName = resolveActiveTargetName(runtime)
+                        }
 
-                    latestSample = sessionAccumulator.record(sharedSample.inboundDelta, elapsedMillis)
-                    if (
-                        shouldPublishTrafficNotification(
-                            lastPublishedAtElapsedRealtime = lastNotificationPublishedAtElapsedRealtime,
-                            nowElapsedRealtime = now,
-                            activeTargetChanged = activeTargetChanged,
-                            refreshIntervalMillis = notificationRefreshIntervalMillis(),
-                            screenInteractive = isScreenInteractive,
-                        )
-                    ) {
-                        publishNotification(runtime, latestSample)
-                        lastNotificationPublishedAtElapsedRealtime = now
+                        latestSample = sessionAccumulator.record(sharedSample.inboundDelta, elapsedMillis)
+                        if (
+                            shouldPublishTrafficNotification(
+                                lastPublishedAtElapsedRealtime = lastNotificationPublishedAtElapsedRealtime,
+                                nowElapsedRealtime = now,
+                                activeTargetChanged = activeTargetChanged,
+                                refreshIntervalMillis = notificationRefreshIntervalMillis(),
+                                screenInteractive = isScreenInteractive,
+                            )
+                        ) {
+                            publishNotification(runtime, latestSample)
+                            lastNotificationPublishedAtElapsedRealtime = now
+                        }
                     }
                 }
             }
@@ -301,7 +317,7 @@ class ProxyTrafficStatsService : Service() {
         }
     }
 
-    private fun stopStats() {
+    private fun stopStats(): Unit = synchronized(stateLock) {
         pollingJob?.cancel()
         pollingJob = null
         activeRuntime = null
@@ -331,10 +347,16 @@ class ProxyTrafficStatsService : Service() {
             paused = true,
             pausedAtElapsedRealtime = SystemClock.elapsedRealtime(),
         )
-        if (!publishNotification(pausedRuntime, latestSample, forceForeground = true)) return
-        pollingJob?.cancel()
-        pollingJob = null
-        activeRuntime = pausedRuntime
+        val paused = synchronized(stateLock) {
+            val published = publishNotification(pausedRuntime, latestSample, forceForeground = true)
+            if (published) {
+                pollingJob?.cancel()
+                pollingJob = null
+                activeRuntime = pausedRuntime
+            }
+            published
+        }
+        if (!paused) return
         ProxyTrafficStatsRuntimeStore.write(applicationContext, pausedRuntime)
         val stopJob = serviceScope.launch {
             SkipiVpnService.stop(applicationContext, keepForegroundNotification = true)
@@ -497,10 +519,12 @@ class ProxyTrafficStatsService : Service() {
         runtime: ProxyTrafficStatsRuntime,
         sample: XrayTrafficSessionSample,
         forceForeground: Boolean = runtime.paused,
-    ): Boolean {
+    ): Boolean = synchronized(stateLock) {
+        // A sample taken before Pause or Stop must not replace what is shown now.
+        if (!forceForeground && runtime !== activeRuntime) return@synchronized false
         val notification = buildNotification(runtime, sample)
         if (forceForeground) {
-            return runCatching {
+            return@synchronized runCatching {
                 startForegroundCompat(notification)
                 ownsForegroundNotification = true
             }.onFailure { error ->
@@ -512,7 +536,7 @@ class ProxyTrafficStatsService : Service() {
             ownsForegroundNotification = false
         }
         notificationManager.notify(VpnForegroundNotification.NotificationId, notification)
-        return true
+        true
     }
 
     private fun startForegroundCompat(notification: Notification) {

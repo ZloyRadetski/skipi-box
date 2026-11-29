@@ -79,7 +79,8 @@ private fun String.toSkipiTrafficConfigDeepLinkOrNull(): SkipiDeepLink.TrafficCo
         else -> return null
     }
     val payload = rawPayloadAfterSkipiPrefix(route.prefix) ?: return null
-    val decoded = payload.resolveSkipiConfigPayload()
+    // The payload is already percent-decoded; decoding it again would change escapes inside the address.
+    val decoded = payload.decodeSkipiConfigPayloadOrNull() ?: payload.trim()
     val sourceUrl = decoded.takeIf(String::isSingleHttpUrl).orEmpty()
     return SkipiDeepLink.TrafficConfig(
         content = decoded,

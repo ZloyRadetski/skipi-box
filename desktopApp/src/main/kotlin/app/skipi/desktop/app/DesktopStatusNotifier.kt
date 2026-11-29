@@ -62,8 +62,9 @@ internal class DesktopStatusNotifier(
 
     /** Connects and registers; a missing bus or watcher is not an error, it just means no icon. */
     fun start(initial: DesktopStatusNotifierState): Unit = synchronized(lock) {
-        if (connection != null) return
-        state = initial
+        if (connection != null || worker.isShutdown) return
+        // The start runs off the UI thread, so a real state may already have arrived through [update]: it wins.
+        val current = state ?: initial.also { state = it }
         try {
             // dbus-java retries a missing bus for over nine seconds; a socket that is not there is not worth it.
             val address = (if (busAddress != null) desktopBusAddressIfReachable(busAddress) else desktopSessionBusAddress())
@@ -72,7 +73,7 @@ internal class DesktopStatusNotifier(
                     return
                 }
             val bus = DBusConnectionBuilder.forAddress(address).withShared(false).build()
-            val trayMenu = DesktopStatusNotifierMenu(initial.menu)
+            val trayMenu = DesktopStatusNotifierMenu(current.menu)
             menu = trayMenu
             serviceName = "org.kde.StatusNotifierItem-${ProcessHandle.current().pid()}-1"
             bus.exportObject(ItemPath, StatusNotifierItemObject({ state ?: initial }, onActivate))

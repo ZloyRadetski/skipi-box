@@ -3,13 +3,19 @@
 
 package app.skipi.app.tools
 
+import engine.network.readUtf8Limited
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import utils.runCatchingCancellable
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
-/** HTTP GET over the host-chosen [route]; any failure or non-200 answer is reported as null. */
+/**
+ * HTTP GET over the host-chosen [route]; any failure, any non-200 answer (redirects are not followed) and any body
+ * over 64 KiB is reported as null. Cancellation is not a failure and propagates.
+ */
 class JvmDiagnosticsHttpClient(
     private val route: DiagnosticsRoute,
     private val binding: DiagnosticsNetworkBinding = DiagnosticsNetworkBinding.None,
@@ -17,20 +23,22 @@ class JvmDiagnosticsHttpClient(
     private val onFailure: (url: String, error: Throwable) -> Unit = { _, _ -> },
 ) : DiagnosticsHttpClient, DiagnosticsLatencyProbe {
     override suspend fun getText(url: String, accept: String): String? = withContext(ioDispatcher) {
-        runCatching {
+        runCatchingCancellable {
             route.withSocksAuthenticator {
                 val connection = open(url)
                 try {
                     connection.connectTimeout = ConnectTimeoutMillis
                     connection.readTimeout = ReadTimeoutMillis
-                    connection.instanceFollowRedirects = true
+                    connection.instanceFollowRedirects = false
                     connection.setRequestProperty("User-Agent", RequestUserAgent)
                     connection.setRequestProperty("Accept", accept)
                     connection.connect()
                     if (connection.responseCode != HttpURLConnection.HTTP_OK) {
                         null
                     } else {
-                        connection.inputStream.bufferedReader().use { it.readText() }
+                        connection.inputStream.use { input ->
+                            input.readUtf8Limited(MaxBodyBytes) { IOException("The answer is over $MaxBodyBytes bytes") }
+                        }
                     }
                 } finally {
                     connection.disconnect()
@@ -43,7 +51,7 @@ class JvmDiagnosticsHttpClient(
     }
 
     override suspend fun measureMillis(url: String, timeoutMillis: Long): Long? = withContext(ioDispatcher) {
-        runCatching {
+        runCatchingCancellable {
             route.withSocksAuthenticator {
                 val connection = open(url)
                 try {
@@ -78,6 +86,7 @@ class JvmDiagnosticsHttpClient(
     private companion object {
         const val ConnectTimeoutMillis = 10_000
         const val ReadTimeoutMillis = 15_000
+        const val MaxBodyBytes = 64 * 1024
         const val RequestUserAgent =
             "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
     }

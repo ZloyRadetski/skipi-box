@@ -133,15 +133,16 @@ internal class DesktopTrayActions {
     @Volatile var onToggleWindow: () -> Unit = {}
 }
 
-/** A StatusNotifier tray exists on Linux only; Windows and macOS use the AWT tray. */
+/**
+ * A StatusNotifier tray exists on Linux only; Windows and macOS use the AWT tray. The caller starts it off the UI
+ * thread: the D-Bus handshake blocks.
+ */
 internal fun desktopStatusNotifierOrNull(actions: DesktopTrayActions): DesktopStatusNotifier? {
     if (!System.getProperty("os.name").orEmpty().contains("linux", ignoreCase = true)) return null
     return DesktopStatusNotifier(
         busAddress = null,
         onActivate = { actions.onToggleWindow() },
-    ).also { notifier ->
-        notifier.start(DesktopStatusNotifierState(tooltip = "SKIPI", menu = emptyList(), icons = emptyList()))
-    }
+    )
 }
 
 private val TrayPixmapSizes = listOf(22, 32, 48, 64)

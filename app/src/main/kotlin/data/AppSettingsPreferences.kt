@@ -486,9 +486,14 @@ internal class AppSettingsPreferences(
      * blobs that did not change are not encoded or written again.
      */
     fun save(state: AppState, previous: AppState? = null) {
+        if (state == previous) return
         // commit(), not apply(): every caller is on the store's IO save path, and an apply() leaves a pending write that
         // QueuedWork flushes on the main thread when the app is backgrounded.
-        preferences.edit(commit = true) { putAppState(state, previous) }
+        preferences.edit(commit = true) {
+            // Without a previous state everything is written; otherwise only what differs from the stored values.
+            val editor = if (previous == null) this else ChangedValuesEditor(preferences.all, this)
+            editor.putAppState(state, previous)
+        }
     }
 
     /** Clears every persisted application preference, including the local HWID seed. */
@@ -851,6 +856,27 @@ internal class AppSettingsPreferences(
         values: List<NetworkAutomationRule>,
     ): SharedPreferences.Editor {
         return putString(key, NetworkAutomationRuleListJson.encode(values))
+    }
+}
+
+/** Passes on to [editor] only the changes to [stored], so unchanged keys are not written again. */
+private class ChangedValuesEditor(
+    private val stored: Map<String, *>,
+    private val editor: SharedPreferences.Editor,
+) : SharedPreferences.Editor by editor {
+    override fun putString(key: String?, value: String?) = onChange(key, value) { editor.putString(key, value) }
+    override fun putStringSet(key: String?, values: MutableSet<String>?) =
+        onChange(key, values) { editor.putStringSet(key, values) }
+    override fun putInt(key: String?, value: Int) = onChange(key, value) { editor.putInt(key, value) }
+    override fun putLong(key: String?, value: Long) = onChange(key, value) { editor.putLong(key, value) }
+    override fun putFloat(key: String?, value: Float) = onChange(key, value) { editor.putFloat(key, value) }
+    override fun putBoolean(key: String?, value: Boolean) = onChange(key, value) { editor.putBoolean(key, value) }
+    override fun remove(key: String?) = onChange(key, null) { editor.remove(key) }
+
+    /** Returns this editor, not the wrapped one, so chained calls stay filtered. */
+    private inline fun onChange(key: String?, value: Any?, write: () -> Unit): SharedPreferences.Editor {
+        if (stored[key] != value) write()
+        return this
     }
 }
 

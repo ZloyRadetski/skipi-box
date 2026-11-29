@@ -20,6 +20,10 @@ private val SensitiveKeys = setOf(
     "secrets", "template", "endpoint", "bucket",
     // MASQUE request headers (Authorization, API keys)
     "headers",
+    // AmneziaWG 3 and mKCP keys, and names that identify the server.
+    "headerprotectionkey", "seed", "authority", "verifypeercertbyname",
+    // Proxy and storage account credentials.
+    "socksuser", "sockspass", "accesskey", "accesskeyid", "clientsecret", "refreshtoken", "apikey",
 )
 
 private val prettyJson = Json { prettyPrint = true }
@@ -32,8 +36,29 @@ private val prettyJson = Json { prettyPrint = true }
 fun redactXrayConfigForLog(configJson: String): String {
     val parsed = runCatching { Json.parseToJsonElement(configJson) }.getOrNull()
         ?: return "<config not shown: unparseable>"
-    return prettyJson.encodeToString(JsonElement.serializer(), parsed.redacted(parentSensitive = false))
+    val redacted = parsed.redacted(parentSensitive = false).withDnsServerUrlsMasked()
+    return prettyJson.encodeToString(JsonElement.serializer(), redacted)
 }
+
+/** A resolver given as a URL in `dns.servers` can carry a private profile token in its host or path. */
+private fun JsonElement.withDnsServerUrlsMasked(): JsonElement = mapMember("dns") { dns ->
+    dns.mapMember("servers") { servers ->
+        if (servers !is JsonArray) return@mapMember servers
+        JsonArray(
+            servers.map { server ->
+                if (server is JsonPrimitive && server.isString && "://" in server.content) JsonPrimitive(Masked) else server
+            },
+        )
+    }
+}
+
+/** Applies [transform] to every member called [name], in any spelling, as Xray-core reads keys. */
+private fun JsonElement.mapMember(name: String, transform: (JsonElement) -> JsonElement): JsonElement =
+    if (this !is JsonObject) {
+        this
+    } else {
+        JsonObject(mapValues { (key, value) -> if (key.equals(name, ignoreCase = true)) transform(value) else value })
+    }
 
 private fun JsonElement.redacted(parentSensitive: Boolean): JsonElement = when (this) {
     is JsonObject -> JsonObject(

@@ -73,13 +73,12 @@ import java.nio.channels.SelectionKey
 import java.nio.channels.Selector
 import java.nio.channels.SocketChannel
 import java.util.concurrent.ConcurrentMap
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
-import kotlin.coroutines.resume
 import utils.runCatchingCancellable
 
 private val dnsDispatcher = Dispatchers.IO.limitedParallelism(32)
@@ -123,6 +122,12 @@ internal class AndroidProxyLatencyTester(
     }
     private val tempAmneziaWgMutex = Mutex()
 
+    /** The directories one run needs for its real-connection probes: prepared once, by the first probe using them. */
+    internal inner class ProbeEnvironment(appState: AppState) {
+        val coreLogPaths by lazy { appContext.prepareXrayCoreLogPaths() }
+        val dataDir by lazy { xrayDataDir(appState) }
+    }
+
     /** Writes the debounced ping cache now; call when a latency run ends. */
     fun flushPingCache() {
         ProxyPingResultCache.flush(appContext)
@@ -136,20 +141,23 @@ internal class AndroidProxyLatencyTester(
         semaphore: Semaphore? = null,
         dnsCache: ConcurrentMap<String, java.net.InetAddress>? = null,
         failedDnsCache: ConcurrentMap<String, Boolean>? = null,
+        environment: ProbeEnvironment = ProbeEnvironment(appState),
     ): ProxyServerLatencyTestResult = withContext(Dispatchers.IO) {
         sessionCache?.get(server.id)?.let { cachedMillis ->
             return@withContext ProxyServerLatencyTestResult(cachedMillis)
         }
 
         val result = if (server.server is StrategyGroup) {
-            testStrategyGroupLatency(appState, server, mode, sessionCache, semaphore, dnsCache, failedDnsCache)
+            testStrategyGroupLatency(
+                appState, server, mode, sessionCache, semaphore, dnsCache, failedDnsCache, environment,
+            )
         } else {
             val elapsedMillis = if (semaphore != null) {
                 semaphore.withPermit {
-                    measureServerLatency(appState, server, mode, dnsCache, failedDnsCache)
+                    measureServerLatency(appState, server, mode, dnsCache, failedDnsCache, environment)
                 }
             } else {
-                measureServerLatency(appState, server, mode, dnsCache, failedDnsCache)
+                measureServerLatency(appState, server, mode, dnsCache, failedDnsCache, environment)
             }
             ProxyServerLatencyTestResult(elapsedMillis)
         }
@@ -200,6 +208,7 @@ internal class AndroidProxyLatencyTester(
         semaphore: Semaphore?,
         dnsCache: ConcurrentMap<String, java.net.InetAddress>?,
         failedDnsCache: ConcurrentMap<String, Boolean>?,
+        environment: ProbeEnvironment,
     ): ProxyServerLatencyTestResult = coroutineScope {
         val strategyGroup = server.server as? StrategyGroup ?: return@coroutineScope ProxyServerLatencyTestResult.Failed
         val members = appState.strategyGroupMembers(strategyGroup)
@@ -219,6 +228,7 @@ internal class AndroidProxyLatencyTester(
                 semaphore = semaphore,
                 dnsCache = dnsCache,
                 failedDnsCache = failedDnsCache,
+                environment = environment,
             ).elapsedMillis.takeIf { it >= 0 }
         } ?: return@coroutineScope ProxyServerLatencyTestResult.Failed
 
@@ -231,10 +241,11 @@ internal class AndroidProxyLatencyTester(
         mode: ProxyServerLatencyTestMode,
         dnsCache: ConcurrentMap<String, java.net.InetAddress>?,
         failedDnsCache: ConcurrentMap<String, Boolean>?,
+        environment: ProbeEnvironment,
     ): Long {
         return when (mode) {
             ProxyServerLatencyTestMode.TcpConnect -> tcpConnectLatency(appState, server, dnsCache, failedDnsCache)
-            ProxyServerLatencyTestMode.RealConnection -> realConnectionLatency(appState, server, dnsCache, failedDnsCache)
+            ProxyServerLatencyTestMode.RealConnection -> realConnectionLatency(appState, server, dnsCache, failedDnsCache, environment)
         }
     }
 
@@ -488,6 +499,7 @@ internal class AndroidProxyLatencyTester(
         server: ProxyServerState,
         dnsCache: ConcurrentMap<String, java.net.InetAddress>?,
         failedDnsCache: ConcurrentMap<String, Boolean>?,
+        environment: ProbeEnvironment,
     ): Long {
         val endpoint = server.server.connectionEndpointOrNull()
         if (endpoint != null && failedDnsCache?.containsKey(endpoint.host) == true) {
@@ -508,15 +520,17 @@ internal class AndroidProxyLatencyTester(
             if (SkipiCoreRuntime.isRunning()) {
                 return FailedDelayMillis
             }
-            return measureStandaloneAmneziaWgLatency(appState, server, amneziaWgServer, pingUrl, timeoutMs)
+            return measureStandaloneAmneziaWgLatency(
+                appState, server, amneziaWgServer, pingUrl, timeoutMs, environment,
+            )
         }
 
         val request = XrayConfigRequest(
             appState = appState,
             selectedServer = server,
             inbounds = emptyList<JsonObject>(),
-            coreLogPaths = appContext.prepareXrayCoreLogPaths(),
-            dataDir = xrayDataDir(appState),
+            coreLogPaths = environment.coreLogPaths,
+            dataDir = environment.dataDir,
         )
         return executeXrayHttpPing(request, server.id, pingUrl, timeoutMs)
     }
@@ -527,6 +541,7 @@ internal class AndroidProxyLatencyTester(
         amneziaWgServer: AmneziaWg,
         pingUrl: String,
         timeoutMs: Long,
+        environment: ProbeEnvironment,
     ): Long = tempAmneziaWgMutex.withLock {
         if (SkipiCoreRuntime.isRunning() || SkipiVpnService.isRunning()) {
             return FailedDelayMillis
@@ -580,8 +595,8 @@ internal class AndroidProxyLatencyTester(
                 appState = appState,
                 selectedServer = server,
                 inbounds = emptyList<JsonObject>(),
-                coreLogPaths = appContext.prepareXrayCoreLogPaths(),
-                dataDir = xrayDataDir(appState),
+                coreLogPaths = environment.coreLogPaths,
+                dataDir = environment.dataDir,
                 outboundPlan = updatedPlan,
             )
             executeXrayHttpPing(request, server.id, pingUrl, timeoutMs)
@@ -603,53 +618,68 @@ internal class AndroidProxyLatencyTester(
         pingUrl: String,
         timeoutMs: Long,
     ): Long {
-        val result = withTimeoutOrNull(timeoutMs) {
-            nativeProbeSlots.acquire()
-            val slotReleased = AtomicBoolean(false)
-            val releaseSlot = {
-                if (slotReleased.compareAndSet(false, true)) nativeProbeSlots.release()
-            }
-            try {
-                suspendCancellableCoroutine { continuation ->
-                    val started = AtomicBoolean(false)
-                    val future = httpPingExecutor.submit {
-                        started.set(true)
-                        try {
-                            val millis = runCatching {
-                                val configJson = XraySpeedTestConfigFactory.buildXraySpeedTestConfig(request)
-                                Skipicore.measureOutboundDelay(configJson, pingUrl)
-                            }.onSuccess { delay ->
-                                AppLog.debug(LogTag, "Real connection latency test serverId=$serverId result=${delay}ms")
-                            }.onFailure { error ->
-                                AppLog.warn(
-                                    LogTag,
-                                    "Real connection latency test failed serverId=$serverId: ${error.logSummary()}",
-                                )
-                            }.getOrDefault(FailedDelayMillis)
-
-                            if (continuation.isActive) {
-                                continuation.resume(if (millis < 0) FailedDelayMillis else millis)
-                            }
-                        } finally {
-                            releaseSlot()
-                        }
-                    }
-                    continuation.invokeOnCancellation {
-                        future.cancel(true)
-                        // A task that never started cannot release its own slot.
-                        if (!started.get()) releaseSlot()
-                    }
-                }
-            } catch (error: Throwable) {
-                // Submit failed before any task could take over the slot.
-                if (error is java.util.concurrent.RejectedExecutionException) releaseSlot()
-                throw error
+        return withTimeoutOrNull(timeoutMs) {
+            runBoundedNativeProbe(httpPingExecutor, nativeProbeSlots) {
+                val millis = runCatching {
+                    val configJson = XraySpeedTestConfigFactory.buildXraySpeedTestConfig(request)
+                    Skipicore.measureOutboundDelay(configJson, pingUrl)
+                }.onSuccess { delay ->
+                    AppLog.debug(LogTag, "Real connection latency test serverId=$serverId result=${delay}ms")
+                }.onFailure { error ->
+                    AppLog.warn(
+                        LogTag,
+                        "Real connection latency test failed serverId=$serverId: ${error.logSummary()}",
+                    )
+                }.getOrDefault(FailedDelayMillis)
+                if (millis < 0) FailedDelayMillis else millis
             }
         } ?: FailedDelayMillis
-
-        return result
     }
 }
+
+/**
+ * Runs the blocking [probe] on [executor] while holding one of [slots]. The slot is returned once the probe can no
+ * longer be running: when it returns, or at once if it was cancelled or refused before it started. A probe cancelled
+ * while running keeps its slot until the native call comes back.
+ */
+internal suspend fun <T> runBoundedNativeProbe(
+    executor: ExecutorService,
+    slots: Semaphore,
+    probe: () -> T,
+): T {
+    slots.acquire()
+    // Whoever moves the probe out of Pending decides who returns the slot.
+    val state = AtomicInteger(ProbePending)
+    val dropIfNotStarted = {
+        if (state.compareAndSet(ProbePending, ProbeDropped)) slots.release()
+    }
+    return suspendCancellableCoroutine { continuation ->
+        val future = try {
+            executor.submit(
+                Runnable {
+                    if (state.compareAndSet(ProbePending, ProbeRunning)) {
+                        try {
+                            continuation.resumeWith(runCatching(probe))
+                        } finally {
+                            slots.release()
+                        }
+                    }
+                },
+            )
+        } catch (error: Throwable) {
+            dropIfNotStarted()
+            throw error
+        }
+        continuation.invokeOnCancellation {
+            dropIfNotStarted()
+            future.cancel(true)
+        }
+    }
+}
+
+private const val ProbePending = 0
+private const val ProbeRunning = 1
+private const val ProbeDropped = 2
 
 private fun Throwable.logSummary(): String {
     val type = this::class.simpleName.orEmpty().ifBlank { "Throwable" }

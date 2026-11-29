@@ -283,9 +283,8 @@ fun App(
                 },
             ) {
                 app.skipi.ui.settings.ProvideIconColor(app.skipi.ui.theme.customColorIfEnabled(chromeState.customCategoryIconGlyphColor, chromeState.enableCustomColors)) {
-                    ui.background.AppBackground {
-                        AppContent(padding = padding)
-                    }
+                    // Every page draws its own background.
+                    AppContent(padding = padding)
                 }
             }
         }

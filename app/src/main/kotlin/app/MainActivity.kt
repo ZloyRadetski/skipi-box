@@ -44,6 +44,7 @@ import features.proxy.server.usecase.ProxyServiceUseCase
 import features.resources.runtime.AndroidResourceFilePicker
 import features.settings.locale.localizedAppContext
 import features.subscription.SubscriptionInstallConfigUseCase
+import features.subscription.externalSubscriptionConfirmationTarget
 import features.subscription.isSubscriptionInstallConfigUri
 import features.subscription.runtime.AndroidSubscriptionFetcher
 import features.subscription.subscriptionInstallMessage
@@ -326,7 +327,7 @@ class MainActivity : ComponentActivity() {
             return true
         }
         (application as SkipiApplication).appScope.launch {
-            if (!confirmExternalImport(config.url.substringAfter("://").substringBefore('/').substringBefore('?').substringAfterLast('@').substringBefore(':'))) {
+            if (!confirmExternalImport(externalSubscriptionConfirmationTarget(config.url))) {
                 return@launch
             }
             runCatchingCancellable {

@@ -40,7 +40,7 @@ object RawDnsWire {
         length: Int,
         expectedId: Int,
     ): List<String>? {
-        if (length < HeaderSize) return null
+        if (length < HeaderSize || length > response.size) return null
         fun byteAt(offset: Int): Int = response[offset].toInt() and 0xFF
         fun shortAt(offset: Int): Int = (byteAt(offset) shl 8) or byteAt(offset + 1)
 
@@ -55,14 +55,15 @@ object RawDnsWire {
         var offset = HeaderSize
         // Skip all question entries.
         repeat(shortAt(4)) {
-            offset = skipName(response, offset)
+            offset = skipName(response, offset, length)
+            if (offset < 0) return null
             offset += QuestionTrailerSize
         }
         // Read answers until the first TXT one.
         repeat(answerCount) {
-            if (offset >= length) return@repeat
-            offset = skipName(response, offset)
-            if (offset + AnswerFixedPartSize > length) return@repeat
+            if (offset >= length) return null
+            offset = skipName(response, offset, length)
+            if (offset < 0 || offset + AnswerFixedPartSize > length) return null
             val type = shortAt(offset)
             val rdLength = shortAt(offset + 8)
             val rdataStart = offset + AnswerFixedPartSize
@@ -88,16 +89,16 @@ object RawDnsWire {
         return strings
     }
 
-    /** Skips a possibly compressed domain name, returning the next offset. */
-    private fun skipName(response: ByteArray, offset: Int): Int {
+    /** Skips a possibly compressed domain name, returning the next offset, or -1 when it runs past [limit]. */
+    private fun skipName(response: ByteArray, offset: Int, limit: Int): Int {
         var index = offset
-        while (index < response.size) {
+        while (index < limit) {
             val labelSize = response[index].toInt() and 0xFF
             if (labelSize == 0) return index + 1
-            if ((labelSize and 0xC0) == 0xC0) return index + 2 // compression pointer
+            if ((labelSize and 0xC0) == 0xC0) return if (index + 2 <= limit) index + 2 else -1 // compression pointer
             index += 1 + labelSize
         }
-        return index
+        return -1
     }
 
     private const val DnsTypeTxt = 16

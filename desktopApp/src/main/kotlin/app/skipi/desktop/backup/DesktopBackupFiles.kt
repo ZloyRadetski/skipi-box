@@ -11,8 +11,6 @@ import kotlinx.coroutines.withContext
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
-import java.nio.charset.StandardCharsets
-import java.nio.file.Files
 import java.nio.file.Path
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -21,13 +19,16 @@ import java.util.Locale
 internal fun defaultDesktopBackupFileName(now: Date = Date()): String =
     "skipi-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(now)}.json"
 
+/** Android allows more, but the whole document is held in memory and the desktop heap is 512 MB. */
+internal const val MaxDesktopBackupFileBytes = 64L * 1024 * 1024
+
+/** A backup holds passwords and keys in plain text: the atomic writer creates it readable by its owner only. */
 internal fun writeDesktopBackup(path: Path, backup: AppBackupFile) {
-    path.parent?.let(Files::createDirectories)
-    Files.writeString(path, encodeAppBackup(backup), StandardCharsets.UTF_8)
+    writeTextAtomically(path, encodeAppBackup(backup))
 }
 
-internal fun readDesktopBackup(path: Path): AppBackupFile =
-    decodeAppBackup(Files.readString(path, StandardCharsets.UTF_8))
+internal fun readDesktopBackup(path: Path, maxBytes: Long = MaxDesktopBackupFileBytes): AppBackupFile =
+    decodeAppBackup(readDesktopTextAtMost(path, maxBytes))
 
 /**
  * Asks where to save the backup; null means the user cancelled. The modal dialog runs its own event loop, so it is

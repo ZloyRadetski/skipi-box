@@ -26,13 +26,13 @@ internal class DesktopTrafficConfigProfileFetcher(
                 password = options.password,
             )
         }
-        val deviceHeaders = if (settings.sendDeviceHeaders) {
-            DesktopDeviceIdentity.deviceHeaders(settings.installationUuid)
-        } else {
-            emptyMap()
-        }
-
         return withContext(Dispatchers.IO) {
+            // The device identity starts a system program the first time: never on the UI thread.
+            val deviceHeaders = if (settings.sendDeviceHeaders) {
+                DesktopDeviceIdentity.deviceHeaders(settings.installationUuid)
+            } else {
+                emptyMap()
+            }
             fetcher.fetchResponse(
                 url = trimmedUrl,
                 userAgent = profile.resourceSettings.userAgent,

@@ -11,35 +11,40 @@ import java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
+/** The size Android allows for an imported file. */
+internal const val MaxDesktopProfileFileBytes = 32L * 1024 * 1024
+
 /** Explicit user-driven file access for portable SKIPI/Shadowrocket profiles. */
 object DesktopProfileFiles {
     private val profileFilter = FileNameExtensionFilter("SKIPI / Shadowrocket profile (*.conf)", "conf")
 
-    fun chooseProfileToOpen(): Path? {
+    suspend fun chooseProfileToOpen(): Path? = runDesktopSwingDialog {
         val chooser = JFileChooser().apply {
             dialogTitle = "Open SKIPI profile"
             fileFilter = profileFilter
             isAcceptAllFileFilterUsed = false
         }
-        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return null
-        return chooser.selectedFile?.toPath()
+        if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) null else chooser.selectedFile?.toPath()
     }
 
-    fun chooseProfileToSave(): Path? {
+    suspend fun chooseProfileToSave(): Path? = runDesktopSwingDialog {
         val chooser = JFileChooser().apply {
             dialogTitle = "Save SKIPI profile"
             fileFilter = profileFilter
             isAcceptAllFileFilterUsed = false
             selectedFile = java.io.File("skipi-profile.conf")
         }
-        if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return null
-        val selected = chooser.selectedFile.toPath()
-        return selected.takeIf { it.fileName.toString().endsWith(".conf", ignoreCase = true) }
-            ?: selected.resolveSibling("${selected.fileName}.conf")
+        if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) {
+            null
+        } else {
+            val selected = chooser.selectedFile.toPath()
+            selected.takeIf { it.fileName.toString().endsWith(".conf", ignoreCase = true) }
+                ?: selected.resolveSibling("${selected.fileName}.conf")
+        }
     }
 
-    fun read(path: Path): Result<String> = runCatching {
-        Files.readString(path, StandardCharsets.UTF_8)
+    fun read(path: Path, maxBytes: Long = MaxDesktopProfileFileBytes): Result<String> = runCatching {
+        readDesktopTextAtMost(path, maxBytes)
     }
 
     fun write(path: Path, content: String): Result<Unit> = try {

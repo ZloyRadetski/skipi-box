@@ -11,6 +11,7 @@ import app.SkipiApplication
 import app.effects.resolveActiveNetworkConfig
 import data.AndroidAppStateStore
 import engine.proxy.AndroidProxyEngine
+import engine.vpn.SkipiVpnService
 import data.repository.reconcileTrafficConfigProxyGroups
 import features.config.withActiveTrafficConfigProfile
 import features.logs.AppLog
@@ -27,13 +28,7 @@ class BootReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         AppLog.debug(LogTag, "Received broadcast: $action")
 
-        val validActions = setOf(
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED,
-            "android.intent.action.QUICKBOOT_POWERON",
-            "com.htc.intent.action.QUICKBOOT_POWERON",
-        )
-        if (action !in validActions) return
+        if (!shouldHandleBootBroadcast(action, vpnRunning = SkipiVpnService.isRunning())) return
 
         val application = context.applicationContext as? SkipiApplication ?: return
         // Without goAsync() the system treats the broadcast as finished when onReceive returns and may freeze the
@@ -100,3 +95,9 @@ class BootReceiver : BroadcastReceiver() {
 }
 
 private const val BroadcastBudgetMillis = 8_000L
+
+/**
+ * Only broadcasts the system alone can send may start the tunnel, and a tunnel that is already up is not restarted.
+ */
+internal fun shouldHandleBootBroadcast(action: String?, vpnRunning: Boolean): Boolean =
+    !vpnRunning && (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED)

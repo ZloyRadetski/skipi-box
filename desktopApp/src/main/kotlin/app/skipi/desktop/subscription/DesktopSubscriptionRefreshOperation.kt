@@ -33,9 +33,8 @@ internal class DesktopSubscriptionRefreshOperation(
     private val fetchResponse: suspend (String, String, DesktopSubscriptionRefreshFetchOptions) -> SubscriptionFetchResponse,
     private val parsers: List<ProxyServerPayloadParser>,
     private val refreshedAtMillis: () -> Long,
-    /** Provider and linked-config URLs the downloaded document named; defaults to the root fetch. */
-    private val fetchAutomaticResource: suspend (String, String, DesktopSubscriptionRefreshFetchOptions) -> SubscriptionFetchResponse =
-        fetchResponse,
+    /** Provider and linked-config URLs the downloaded document named: they never get the root fetch's trust. */
+    private val fetchAutomaticResource: suspend (String, String, DesktopSubscriptionRefreshFetchOptions) -> SubscriptionFetchResponse,
 ) {
     suspend fun run(
         request: SubscriptionRefreshLoadRequest<DesktopSubscriptionRefreshFetchOptions>,

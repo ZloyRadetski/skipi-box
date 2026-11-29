@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.staticCompositionLocalOf
 import app.skipi.app.store.AppStateStore
 import data.AndroidAppStateStore
@@ -175,6 +176,21 @@ fun AppStateStore.collectProxyServerListState(): State<ProxyServerListState> {
         derivedStateOf { appState.value.toProxyServerListState() }
     }
 }
+
+/**
+ * The state Home draws from: everything but the progress of an update download, which changes every few percent, is
+ * not shown there and must not recompose the page.
+ */
+@Composable
+fun AppStateStore.collectProxyHomeAppState(): State<AppState> {
+    val appState = state.collectAsState()
+    return remember {
+        derivedStateOf(structuralEqualityPolicy()) { appState.value.toProxyHomeAppState() }
+    }
+}
+
+internal fun AppState.toProxyHomeAppState(): AppState =
+    copy(appUpdateDownloadedBytes = 0L, appUpdateTotalBytes = 0L)
 
 private fun AppState.toAppChromeState(): AppChromeState {
     return AppChromeState(

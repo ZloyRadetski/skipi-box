@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -43,12 +44,12 @@ fun LazyListScope.v2rayServerTransport(params: V2RayParameters, allowXdrive: Boo
         val typeOptions = remember(allowXdrive) {
             v2RayTransportOptionsFor(allowXdrive)
         }
-        val typeLabels = remember {
+        val typeLabels = remember(typeOptions) {
             typeOptions.map { option -> option.label }
         }
         val securityOptions = remember { listOf("none", "tls", "reality") }
 
-        val type = remember {
+        val type = remember(typeOptions) {
             mutableIntStateOf(
                 v2RayTransportOptionIndex(params.type, typeOptions)
             )
@@ -327,9 +328,11 @@ fun LazyListScope.v2rayServerTransport(params: V2RayParameters, allowXdrive: Boo
             Column {
                 val serviceOptions = remember { listOf("google-drive", "s3", "template", "local") }
                 val service = remember {
-                    // The service is required by the core, so the value the dropdown shows must be stored.
-                    if (params.xdService.isNullOrBlank()) params.xdService = serviceOptions.first()
                     mutableIntStateOf(serviceOptions.indexOf(params.xdService).coerceAtLeast(0))
+                }
+                // The service is required by the core, so the value the dropdown shows must be stored.
+                LaunchedEffect(params) {
+                    if (params.xdService.isNullOrBlank()) params.xdService = serviceOptions.first()
                 }
                 SmallTitle(text = stringResource(Res.string.proxy_editor_transport_xdrive))
                 SkipiDropdownPreference(

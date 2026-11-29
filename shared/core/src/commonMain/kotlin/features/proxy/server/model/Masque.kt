@@ -10,7 +10,6 @@ import io.ktor.http.Url
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -177,7 +176,12 @@ data class Masque(
             }
         }
         validateMasquePath(path)
-        validateMasqueHeaders(headers, hasUserPassword = user.isNotBlank() || pass.isNotBlank())
+        validateHttpHeaderJsonObject(
+            headers = headers,
+            fieldName = "MASQUE headers",
+            reservedNames = MasqueReservedHeaders,
+            credentialsHeader = "authorization".takeIf { user.isNotBlank() || pass.isNotBlank() },
+        )
         validateOptionalJsonObject(xmux, "MASQUE xmux")
         validateXmuxRanges(runCatching { Json.parseToJsonElement(xmux.ifBlank { "{}" }) }.getOrNull() as? JsonObject)
         if (host.any { it.isWhitespace() || it == '/' }) {
@@ -200,31 +204,8 @@ private val MasquePathVariables = listOf(
     "{?target,ipproto}", "{?ipproto,target}", "{&target,ipproto}", "{&ipproto,target}", "{target}", "{ipproto}",
 )
 
-/** RFC 9110 token characters: what the core's httpguts.ValidHeaderFieldName accepts. */
-private val HeaderNameRegex = Regex("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
-
 /** The core refuses these as headers: it sets them itself. */
 private val MasqueReservedHeaders = setOf("host", "capsule-protocol")
-
-private fun MutableList<ProxyServerValidationIssue>.validateMasqueHeaders(headers: String, hasUserPassword: Boolean) {
-    if (headers.isBlank()) return
-    val parsed = runCatching { Json.parseToJsonElement(headers.trim()) }.getOrNull() as? JsonObject
-    if (parsed == null) {
-        addIssue(ProxyServerValidationError.JsonObjectRequired, "MASQUE headers")
-        return
-    }
-    parsed.forEach { (name, element) ->
-        val value = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
-        // httpguts.ValidHeaderFieldValue: no control characters except tab, and no DEL
-        val valueOk = value != null && value.all { it == '\t' || (it.code >= 0x20 && it.code != 0x7f) }
-        when {
-            !HeaderNameRegex.matches(name) || !valueOk -> addIssue(ProxyServerValidationError.UnsupportedValue, name)
-            name.lowercase() in MasqueReservedHeaders -> addIssue(ProxyServerValidationError.UnsupportedValue, name)
-            name.equals("authorization", ignoreCase = true) && hasUserPassword ->
-                addIssue(ProxyServerValidationError.UnsupportedValue, name)
-        }
-    }
-}
 
 private fun URLBuilder.appendIfNotBlank(name: String, value: String) {
     if (value.isNotBlank()) parameters.append(name, value)

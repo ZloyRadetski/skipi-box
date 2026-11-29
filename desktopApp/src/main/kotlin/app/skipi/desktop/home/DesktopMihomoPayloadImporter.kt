@@ -191,4 +191,5 @@ private fun MihomoYamlImportDiagnostic.ProviderSkipped.toDesktopDiagnostic(): St
     MihomoProviderSkipReason.RecursiveUrl -> "Provider '$providerName' skipped: recursive provider URL."
     MihomoProviderSkipReason.FetcherUnavailable -> "Provider '$providerName' skipped: provider URL fetcher unavailable."
     MihomoProviderSkipReason.FetchFailed -> "Provider '$providerName' skipped: provider URL fetch failed."
+    MihomoProviderSkipReason.FetchLimitReached -> "Provider '$providerName' skipped: provider fetch limit reached."
 }

@@ -155,8 +155,9 @@ private fun ConnectionLayer(isDark: Boolean, isConnected: Boolean, reduceMotion:
 
 @Composable
 private fun AuroraLayer(isDark: Boolean, reduceMotion: Boolean) {
+    val cache = remember { AuroraDrawCache() }
     if (reduceMotion) {
-        Canvas(Modifier.fillMaxSize()) { drawAuroraMesh(isDark, t1 = 0.50f, t2 = 0.35f, t3 = 0.65f, t4 = 0.45f) }
+        Canvas(Modifier.fillMaxSize()) { drawAuroraMesh(cache, isDark, t1 = 0.50f, t2 = 0.35f, t3 = 0.65f, t4 = 0.45f) }
     } else {
         // The mesh drifts over tens of seconds, so ~20 redraws per second look identical to 60
         // while costing a third of the GPU work; time is read only while drawing.
@@ -171,7 +172,7 @@ private fun AuroraLayer(isDark: Boolean, reduceMotion: Boolean) {
         }
         Canvas(Modifier.fillMaxSize().graphicsLayer { }) {
             val phases = auroraPhases(elapsed.longValue)
-            drawAuroraMesh(isDark, phases.t1, phases.t2, phases.t3, phases.t4)
+            drawAuroraMesh(cache, isDark, phases.t1, phases.t2, phases.t3, phases.t4)
         }
     }
 }

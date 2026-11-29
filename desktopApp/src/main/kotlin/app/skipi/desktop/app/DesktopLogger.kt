@@ -15,11 +15,37 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 object DesktopLogger {
     private val timeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
     private const val TailBytes = 64 * 1024
     private const val MaxLogSizeBytes = 2L * 1024L * 1024L // 2 MB
+    private const val QueuedLines = 2_048
+    private const val FlushTimeoutMillis = 2_000L
+
+    // Callers include the UI thread, so the file is written by one thread of its own. A queue that is full (a disk
+    // that stopped answering) drops new lines instead of blocking the caller or growing without bound.
+    private val writer = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(QueuedLines),
+        { task -> Thread(task, "skipi-log").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardPolicy(),
+    )
+
+    init {
+        // The writer is a daemon thread: what is still queued at exit is written before the JVM leaves.
+        runCatching { Runtime.getRuntime().addShutdownHook(Thread { flush() }) }
+    }
+
+    /** Waits, a short while at most, until the lines logged so far are in the file. */
+    fun flush() {
+        val written = CountDownLatch(1)
+        writer.execute { written.countDown() }
+        runCatching { written.await(FlushTimeoutMillis, TimeUnit.MILLISECONDS) }
+    }
 
     fun logDirectory(): Path {
         val base = System.getenv("APPDATA")
@@ -50,8 +76,8 @@ object DesktopLogger {
         log("ERROR", tag, message, throwable)
     }
 
-    @Synchronized
     fun recentEntries(limit: Int = 80): List<String> = runCatching {
+        flush()
         val file = logFile()
         if (!Files.exists(file)) return emptyList()
         tailLines(file, limit)
@@ -93,10 +119,15 @@ object DesktopLogger {
             ),
         )
 
+        // Resolved by the caller, so a line goes where the log was when it was written.
+        val dir = logDirectory()
+        val file = logFile()
+        writer.execute { append(dir, file, line) }
+    }
+
+    private fun append(dir: Path, file: Path, line: String) {
         try {
-            val dir = logDirectory()
             Files.createDirectories(dir)
-            val file = logFile()
             if (Files.exists(file) && Files.size(file) > MaxLogSizeBytes) {
                 val oldFile = dir.resolve("skipi.log.old")
                 Files.move(file, oldFile, StandardCopyOption.REPLACE_EXISTING)

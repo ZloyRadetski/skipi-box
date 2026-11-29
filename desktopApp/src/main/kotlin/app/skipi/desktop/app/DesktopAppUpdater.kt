@@ -84,7 +84,9 @@ internal class DesktopAppUpdater(
         val update = mutableState.value.availableUpdate ?: return null
         if (!update.canDownload || !mutableState.value.needsDownloadWork(update, automatic = false)) return null
         mutableState.update { it.withQueuedDownload(update, automatic = false) }
+        // The name comes from the release manifest: one of dots only ("", ".", "..") would leave the updates folder.
         val folder = update.versionName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .let { name -> if (name.all { it == '.' }) "_" else name }
         val job = scope.launch {
             withContext(Dispatchers.IO) { runCatching { pruneOldUpdateDownloads(updatesRoot, folder) } }
             mutableState.update { it.markDownloading(update) }

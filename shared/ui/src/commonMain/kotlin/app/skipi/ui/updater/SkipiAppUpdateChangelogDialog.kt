@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import app.skipi.ui.components.BackScope
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.app_update_install_action
 import app.skipi.ui.resources.app_update_dismiss_action
@@ -55,6 +56,7 @@ fun SkipiAppUpdateChangelogDialog(
         formatUpdateSizeMegabytes(updateInfo.apkSizeBytes) + " MB"
     } else ""
 
+    BackScope(onBack = onDismiss)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),

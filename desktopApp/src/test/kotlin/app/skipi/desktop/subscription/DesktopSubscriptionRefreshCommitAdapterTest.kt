@@ -911,6 +911,7 @@ class DesktopSubscriptionRefreshCommitAdapterTest {
                         headers = mapOf("profile-title" to "Must not commit"),
                     )
                 },
+                fetchAutomaticResource = { _, _, _ -> error("Unexpected automatic resource fetch") },
                 parsers = listOf<ProxyServerPayloadParser>({ _, _ -> EmptyProxyServerImportResult }),
                 refreshedAtMillis = { 500L },
                 port = adapter,
@@ -964,6 +965,7 @@ class DesktopSubscriptionRefreshCommitAdapterTest {
                     fetchStarted.complete(Unit)
                     awaitCancellation()
                 },
+                fetchAutomaticResource = { _, _, _ -> error("Unexpected automatic resource fetch") },
                 parsers = emptyList(),
                 refreshedAtMillis = { 700L },
                 port = adapter,

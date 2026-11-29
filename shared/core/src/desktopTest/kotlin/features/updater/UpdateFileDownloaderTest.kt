@@ -292,4 +292,149 @@ class UpdateFileDownloaderTest {
             GitHubUpdateFetcher(transport { url, _ -> FakeResponse(500, url) }, "0.5.0").fetchReleases(AppUpdateChannel.Stable)
         }.exceptionOrNull() is IOException)
     }
+
+    @Test
+    fun theFetcherDoesNotFollowARedirectAwayFromGitHub() {
+        listOf<(GitHubUpdateFetcher) -> Any?>(
+            { it.fetchManifest(AppUpdateChannel.Stable) },
+            { it.fetchReleases(AppUpdateChannel.Stable) },
+        ).forEach { call ->
+            requested.clear()
+            val t = transport { url, _ ->
+                if ("example.com" in url) {
+                    FakeResponse(200, url, "[]".toByteArray())
+                } else {
+                    FakeResponse(302, url, headers = mapOf("Location" to "https://example.com/releases"))
+                }
+            }
+
+            val result = runCatching { call(GitHubUpdateFetcher(t, "0.5.0")) }
+
+            assertTrue(result.exceptionOrNull() is IOException, "$result")
+            assertEquals(1, requested.size, "the foreign host must not be contacted")
+        }
+    }
+
+    @Test
+    fun theFetcherRejectsAnAnswerReportedByAForeignHost() {
+        val t = transport { _, _ -> FakeResponse(200, "https://example.com/releases", "[]".toByteArray()) }
+
+        assertTrue(runCatching { GitHubUpdateFetcher(t, "0.5.0").fetchReleases(AppUpdateChannel.Stable) }.isFailure)
+    }
+
+    @Test
+    fun theFetcherFollowsRedirectsBetweenGitHubHosts() {
+        listOf(
+            "https://api.github.com/repositories/1/releases/latest",
+            "https://github.com/o/r/releases/download/update-manifests/moved.json",
+            "https://release-assets.githubusercontent.com/stable.json",
+        ).forEach { destination ->
+            val t = transport { url, _ ->
+                if (url == destination) {
+                    FakeResponse(200, url, "[]".toByteArray())
+                } else {
+                    FakeResponse(302, url, headers = mapOf("Location" to destination))
+                }
+            }
+            val fetcher = GitHubUpdateFetcher(t, "0.5.0")
+
+            assertEquals("[]", fetcher.fetchManifest(AppUpdateChannel.Stable), destination)
+            assertEquals(ReleaseListResponse.Ok("[]", null), fetcher.fetchReleases(AppUpdateChannel.Stable), destination)
+        }
+    }
+
+    @Test
+    fun theFetcherRefusesAnOversizedBody() {
+        val huge = ByteArray(8 * 1024 * 1024) { 'a'.code.toByte() }
+        // Both with an honest length and with none announced.
+        listOf(huge.size.toLong(), -1L).forEach { announced ->
+            val fetcher = GitHubUpdateFetcher(
+                transport { url, _ -> FakeResponse(200, url, huge, announced = announced) },
+                "0.5.0",
+            )
+
+            assertTrue(runCatching { fetcher.fetchManifest(AppUpdateChannel.Stable) }.isFailure, "manifest $announced")
+            assertTrue(runCatching { fetcher.fetchReleases(AppUpdateChannel.Nightly) }.isFailure, "releases $announced")
+        }
+    }
+
+    @Test
+    fun theFetcherReadsALargeButReasonableBodyWhole() {
+        val body = "a".repeat(900 * 1024)
+        val fetcher = GitHubUpdateFetcher(
+            transport { url, _ -> FakeResponse(200, url, body.toByteArray(), announced = -1L) },
+            "0.5.0",
+        )
+
+        assertEquals(body, fetcher.fetchManifest(AppUpdateChannel.Stable))
+        assertEquals(ReleaseListResponse.Ok(body, null), fetcher.fetchReleases(AppUpdateChannel.Nightly))
+    }
+
+    @Test
+    fun aPartialAnswerWithoutAUsableContentRangeIsNotAppended() {
+        val half = payload.size / 2
+        listOf(emptyMap(), mapOf("Content-Range" to "bytes */${payload.size}"), mapOf("Content-Range" to "nonsense"))
+            .forEach { headers ->
+                File(directory, "SKIPI.apk.part").writeBytes(payload.copyOf(half))
+                val t = transport { url, _ ->
+                    FakeResponse(206, url, payload.copyOfRange(half, payload.size), headers)
+                }
+
+                // No digest: the size check alone would accept bytes appended at an unknown position.
+                val result = run(t, offer(digest = null))
+
+                assertTrue(result.isFailure, "$headers")
+                assertFalse(File(directory, "SKIPI.apk").exists(), "$headers")
+                File(directory, "SKIPI.apk.part").delete()
+            }
+    }
+
+    @Test
+    fun aBodyLongerThanTheExpectedSizeIsCutOffWhileItIsRead() {
+        var served = 0L
+        val tooLong = object : InputStream() {
+            private val limit = 20L * 1024 * 1024
+
+            override fun read(): Int = if (served >= limit) -1 else 0.also { served += 1 }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (served >= limit) return -1
+                val count = minOf(len.toLong(), limit - served).toInt()
+                b.fill(0, off, off + count)
+                served += count
+                return count
+            }
+        }
+        val t = transport { requestUrl, _ ->
+            object : UpdateResponse {
+                override val status: Int get() = 200
+                override val url: String get() = requestUrl
+                override val contentLength: Long get() = -1L
+                override fun header(name: String): String? = null
+                override val body: InputStream get() = tooLong
+                override fun close() = Unit
+            }
+        }
+
+        val result = run(t, offer(digest = null))
+
+        assertTrue(result.isFailure)
+        assertTrue(served <= payload.size + 256 * 1024, "read $served bytes of a ${payload.size} byte file")
+        assertEquals(emptyList(), filesLeft())
+    }
+
+    @Test
+    fun aTargetThatAppearsDuringTheDownloadIsReplaced() {
+        val target = File(directory, "SKIPI.apk")
+        val t = transport { url, _ ->
+            target.writeBytes(ByteArray(10))
+            FakeResponse(200, url, payload)
+        }
+
+        val result = run(t)
+
+        assertTrue(result.isSuccess, "$result")
+        assertTrue(payload.contentEquals(target.readBytes()))
+        assertEquals(listOf("SKIPI.apk"), filesLeft())
+    }
 }

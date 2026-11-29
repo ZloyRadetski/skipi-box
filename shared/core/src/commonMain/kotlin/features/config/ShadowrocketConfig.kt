@@ -208,7 +208,7 @@ fun String.withShadowrocketGeneralValue(
     key: String,
     value: String,
 ): String {
-    val targetKey = key.trim().lowercase()
+    val targetKey = key.asSingleProfileLine().trim().lowercase()
     require(targetKey.isNotEmpty()) { "General key must not be blank" }
     val sourceLines = lines().toMutableList()
     var generalHeaderIndex = -1
@@ -233,7 +233,7 @@ fun String.withShadowrocketGeneralValue(
         }
     }
 
-    val replacement = "$key = $value"
+    val replacement = "$key = $value".asSingleProfileLine()
     when {
         existingValueIndex >= 0 -> sourceLines[existingValueIndex] = replacement
         generalHeaderIndex >= 0 -> sourceLines.add(sectionEndIndex, replacement)
@@ -258,8 +258,9 @@ fun String.withShadowrocketSectionLines(
     sectionName: String,
     replacementLines: List<String>,
 ): String {
-    val normalizedSectionName = sectionName.trim()
+    val normalizedSectionName = sectionName.asSingleProfileLine().trim()
     require(normalizedSectionName.isNotEmpty()) { "Section name must not be blank" }
+    val addedLines = replacementLines.map(String::asSingleProfileLine)
     val sourceLines = lines().toMutableList()
     val headerIndex = sourceLines.indexOfFirst { line ->
         line.shadowrocketSectionHeaderNameOrNull().equals(normalizedSectionName, ignoreCase = true)
@@ -272,11 +273,11 @@ fun String.withShadowrocketSectionLines(
             }
             .let { offset -> if (offset < 0) sourceLines.size else headerIndex + 1 + offset }
         sourceLines.subList(headerIndex + 1, nextHeaderIndex).clear()
-        sourceLines.addAll(headerIndex + 1, replacementLines)
+        sourceLines.addAll(headerIndex + 1, addedLines)
     } else {
         if (sourceLines.isNotEmpty() && sourceLines.last().isNotBlank()) sourceLines += ""
         sourceLines += "[$normalizedSectionName]"
-        sourceLines.addAll(replacementLines)
+        sourceLines.addAll(addedLines)
     }
     return sourceLines.joinToString("\n").trimEnd() + "\n"
 }
@@ -320,8 +321,8 @@ fun String.withShadowrocketSectionValue(
     key: String,
     value: String,
 ): String {
-    val normalizedSectionName = sectionName.trim()
-    val normalizedKey = key.trim().lowercase()
+    val normalizedSectionName = sectionName.asSingleProfileLine().trim()
+    val normalizedKey = key.asSingleProfileLine().trim().lowercase()
     require(normalizedSectionName.isNotEmpty()) { "Section name must not be blank" }
     require(normalizedKey.isNotEmpty()) { "Section key must not be blank" }
 
@@ -331,7 +332,7 @@ fun String.withShadowrocketSectionValue(
         trimmed.startsWith('[') && trimmed.endsWith(']') &&
             trimmed.substring(1, trimmed.length - 1).trim().equals(normalizedSectionName, ignoreCase = true)
     }
-    val replacement = "$key = $value"
+    val replacement = "$key = $value".asSingleProfileLine()
 
     if (headerIndex < 0) {
         if (sourceLines.isNotEmpty() && sourceLines.last().isNotBlank()) sourceLines += ""
@@ -369,7 +370,7 @@ fun String.withShadowrocketRuleLine(
     val sourceLines = lines().toMutableList()
     val lineIndex = lineNumber - 1
     require(lineIndex in sourceLines.indices) { "Rule line $lineNumber is outside of the config" }
-    sourceLines[lineIndex] = replacement.trim()
+    sourceLines[lineIndex] = replacement.asSingleProfileLine().trim()
     return sourceLines.joinToString("\n").trimEnd() + "\n"
 }
 
@@ -388,7 +389,7 @@ fun String.withShadowrocketRuleAdded(rawRule: String): String {
     val analysis = analyzeShadowrocketConfig()
     val finalRule = analysis.rules.firstOrNull(ShadowrocketRule::isFinal)
     if (finalRule != null) {
-        sourceLines.add(finalRule.lineNumber - 1, rawRule.trim())
+        sourceLines.add(finalRule.lineNumber - 1, rawRule.asSingleProfileLine().trim())
         return sourceLines.joinToString("\n").trimEnd() + "\n"
     }
 
@@ -405,11 +406,11 @@ fun String.withShadowrocketRuleAdded(rawRule: String): String {
             .let { nextSectionOffset ->
                 if (nextSectionOffset < 0) sourceLines.size else ruleHeaderIndex + 1 + nextSectionOffset
             }
-        sourceLines.add(insertionIndex, rawRule.trim())
+        sourceLines.add(insertionIndex, rawRule.asSingleProfileLine().trim())
     } else {
         if (sourceLines.isNotEmpty() && sourceLines.last().isNotBlank()) sourceLines += ""
         sourceLines += "[Rule]"
-        sourceLines += rawRule.trim()
+        sourceLines += rawRule.asSingleProfileLine().trim()
     }
     return sourceLines.joinToString("\n").trimEnd() + "\n"
 }
@@ -437,11 +438,11 @@ fun String.withShadowrocketProxyGroupAdded(rawGroup: String): String {
                 trimmed.startsWith("[") && trimmed.endsWith("]")
             }
             .let { offset -> if (offset < 0) sourceLines.size else headerIndex + 1 + offset }
-        sourceLines.add(nextSectionIndex, rawGroup.trim())
+        sourceLines.add(nextSectionIndex, rawGroup.asSingleProfileLine().trim())
     } else {
         if (sourceLines.isNotEmpty() && sourceLines.last().isNotBlank()) sourceLines += ""
         sourceLines += "[Proxy Group]"
-        sourceLines += rawGroup.trim()
+        sourceLines += rawGroup.asSingleProfileLine().trim()
     }
     return sourceLines.joinToString("\n").trimEnd() + "\n"
 }
@@ -496,11 +497,24 @@ fun ShadowrocketRule.toShadowrocketLine(
         listOfNotNull(type.trim().uppercase(), value.trim(), policy.trim(), option?.takeIf(String::isNotBlank))
             .joinToString(",")
     }
-    return if (remarks.isBlank()) body else "$body$RuleRemarksSeparator${remarks.trim()}"
+    val line = if (remarks.isBlank()) body else "$body$RuleRemarksSeparator${remarks.trim()}"
+    return line.asSingleProfileLine()
 }
 
 /** Separator before the name of a rule; the leading space keeps `https://` inside values out of it. */
 const val RuleRemarksSeparator = " // "
+
+/** The text as one profile line: a line break in a value would start another entry or section. */
+internal fun String.asSingleProfileLine(): String = replace(ProfileLineBreaks, " ")
+
+private val ProfileLineBreaks = Regex("[\r\n]+")
+
+/**
+ * Whether [this] can be written as a rule value. Commas and parentheses would split or close a rule line, a line
+ * break would add lines, and " //" would start the name of the rule.
+ */
+internal fun String.isSafeShadowrocketRuleValue(): Boolean =
+    none { it == ',' || it == '(' || it == ')' || it == '\r' || it == '\n' } && " //" !in this
 
 fun defaultShadowrocketConfig(): String = """
     # SKIPI configuration

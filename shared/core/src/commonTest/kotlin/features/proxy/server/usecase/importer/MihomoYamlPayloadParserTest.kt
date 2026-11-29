@@ -224,8 +224,9 @@ class MihomoYamlPayloadParserTest {
     }
 
     @Test
-    fun siblingProvidersAreFetchedIndependentlyAndDuplicateServersArePreserved() {
-        val providerUrl = "https://provider.example.test/shared.yaml"
+    fun aUrlRepeatedBySiblingProvidersIsFetchedOnceAndDuplicateServersArePreserved() {
+        val sharedUrl = "https://provider.example.test/shared.yaml"
+        val otherUrl = "https://provider.example.test/other.yaml"
         val fetchedUrls = mutableListOf<String>()
         val providerNode = Socks("Remote duplicate", "duplicate.example.test", "1080")
         val childParser: ProxyServerPayloadParser = { _, _ ->
@@ -236,8 +237,9 @@ class MihomoYamlPayloadParserTest {
                 "root" to document(
                     proxies = listOf(socksNode("Root duplicate", "duplicate.example.test")),
                     providers = linkedMapOf(
-                        "first" to provider(url = providerUrl),
-                        "second" to provider(url = providerUrl),
+                        "first" to provider(url = sharedUrl),
+                        "second" to provider(url = sharedUrl),
+                        "third" to provider(url = otherUrl),
                     ),
                 ),
             ),
@@ -255,13 +257,52 @@ class MihomoYamlPayloadParserTest {
 
         val result = runSynchronously { parser("root", context) }
 
-        assertEquals(listOf(providerUrl, providerUrl), fetchedUrls)
-        assertEquals(7, result.urlCount)
-        assertEquals(3, result.servers.size)
+        assertEquals(listOf(sharedUrl, otherUrl), fetchedUrls)
+        assertEquals(8, result.urlCount)
         assertEquals(
             listOf("Root duplicate", "Remote duplicate", "Remote duplicate"),
             result.servers.map { it.getInfo().remarks },
         )
+    }
+
+    @Test
+    fun aUrlRepeatedInSeparateNestedBranchesIsFetchedOnce() {
+        val branchA = "https://provider.example.test/branch-a.yaml"
+        val branchB = "https://provider.example.test/branch-b.yaml"
+        val leaf = "https://provider.example.test/leaf.yaml"
+        val fetchedUrls = mutableListOf<String>()
+        lateinit var rootParser: ProxyServerPayloadParser
+        val childParser: ProxyServerPayloadParser = { text, context ->
+            if (text == leaf) {
+                ProxyServerImportResult(urlCount = 1, servers = listOf(Socks("Leaf", "leaf.example.test", "1080")))
+            } else {
+                rootParser(text, context)
+            }
+        }
+        rootParser = parser(
+            trees = mapOf(
+                "root" to document(
+                    providers = linkedMapOf("a" to provider(url = branchA), "b" to provider(url = branchB)),
+                ),
+                branchA to document(providers = linkedMapOf("leaf" to provider(url = leaf))),
+                branchB to document(providers = linkedMapOf("leaf" to provider(url = leaf))),
+            ),
+            parseProviderPayload = { text, parent, url ->
+                importProxyServersFromProviderPayload(text, parent, url, listOf(childParser))
+            },
+        )
+        // The fetched body is the URL itself, so it selects the tree of that provider.
+        val context = ProxyServerImportContext(
+            source = ProxyServerImportSource.Clipboard,
+            providerUrlFetcher = { url ->
+                fetchedUrls += url
+                url
+            },
+        )
+
+        runSynchronously { rootParser("root", context) }
+
+        assertEquals(listOf(branchA, leaf, branchB), fetchedUrls)
     }
 
     @Test

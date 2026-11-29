@@ -8,6 +8,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import app.SkipiApplication
 import features.logs.AppLog
+import features.updater.SelfUpdateEnabled
 
 private const val LogTag = "AppUpdateWorker"
 
@@ -15,9 +16,16 @@ private const val LogTag = "AppUpdateWorker"
 internal class AppUpdateWorker(
     appContext: Context,
     workerParameters: WorkerParameters,
+    private val selfUpdateEnabled: Boolean,
 ) : CoroutineWorker(appContext, workerParameters) {
 
+    /** The constructor WorkManager uses. */
+    constructor(appContext: Context, workerParameters: WorkerParameters) :
+        this(appContext, workerParameters, SelfUpdateEnabled)
+
     override suspend fun doWork(): Result {
+        // Work an earlier build queued can start before the application has cancelled it.
+        if (!selfUpdateEnabled) return Result.success()
         val application = applicationContext as? SkipiApplication ?: return Result.failure()
         val appState = application.stateStore.currentState
         val forceCheck = inputData.getBoolean(AppUpdateForceCheckInputKey, false)

@@ -127,6 +127,8 @@ internal fun SkipiMenuPopup(
     val visibility = remember { MutableTransitionState(false) }
     visibility.targetState = expanded
     if (!visibility.currentState && !visibility.targetState) return
+    // A menu that is animating out no longer owns Back.
+    BackScope(enabled = expanded, onBack = onDismissRequest)
 
     val density = LocalDensity.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

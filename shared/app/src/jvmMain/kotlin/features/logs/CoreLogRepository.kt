@@ -156,7 +156,7 @@ open class InMemoryCoreLogRepository(
                 } else {
                     entry.copy(
                         level = entry.level.normalizedLogLevel(),
-                        message = normalizedMessage,
+                        message = normalizedMessage.shortenedForDisplay(),
                     )
                 }
             }

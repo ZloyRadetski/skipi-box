@@ -67,7 +67,7 @@ class DesktopProxyImportLiveProviderTest {
     }
 
     @Test
-    fun livePlannerFetchesRepeatedProviderUrlsIndependentlyInOrder() = runBlocking {
+    fun livePlannerFetchesARepeatedProviderUrlOnlyOnce() = runBlocking {
         val providerUrl = "https://provider.example.com/repeated.yaml"
         val requestedUrls = mutableListOf<String>()
         val responses = listOf(
@@ -93,8 +93,8 @@ class DesktopProxyImportLiveProviderTest {
             },
         )
 
-        assertEquals(listOf(providerUrl, providerUrl), requestedUrls)
-        assertEquals(listOf("First response", "Second response"), plan.servers.map { it.getInfo().remarks })
+        assertEquals(listOf(providerUrl), requestedUrls)
+        assertEquals(listOf("First response"), plan.servers.map { it.getInfo().remarks })
     }
 
     @Test

@@ -52,6 +52,9 @@ val NewYearBulbColors: List<Color> = listOf(
 private const val GarlandSpanWidth = 250f
 private const val GarlandFrameMillis = 40L
 
+/** Steps of bulb brightness that get a gradient of their own; finer ones are not told apart by eye. */
+private const val BulbBrightnessSteps = 64
+
 fun newYearSnowflakes(count: Int, seed: Int): List<SnowflakeSpec> {
     val random = Random(seed)
     return List(count) {
@@ -155,7 +158,20 @@ private class NewYearDrawCache {
         val bulbs: List<GarlandBulb>,
         val body: Path,
         val glows: List<Brush>,
-    )
+    ) {
+        private val bodyBrushes = arrayOfNulls<Brush>(NewYearBulbColors.size * (BulbBrightnessSteps + 1))
+
+        /** The glass of a bulb at brightness [alpha], rounded to one of [BulbBrightnessSteps] steps. */
+        fun bodyBrush(colorIndex: Int, alpha: Float): Brush {
+            val step = (alpha.coerceIn(0f, 1f) * BulbBrightnessSteps).roundToInt()
+            val slot = colorIndex * (BulbBrightnessSteps + 1) + step
+            return bodyBrushes[slot] ?: bulbBodyBrush(
+                color = NewYearBulbColors[colorIndex],
+                alpha = step.toFloat() / BulbBrightnessSteps,
+                r = 3.6f * unit,
+            ).also { bodyBrushes[slot] = it }
+        }
+    }
 
     private var garlandWidth = Float.NaN
     private var garlandUnit = Float.NaN
@@ -201,6 +217,19 @@ private class NewYearDrawCache {
             garlandUnit = unit
         }
     }
+}
+
+private fun bulbBodyBrush(color: Color, alpha: Float, r: Float): Brush {
+    val length = r * 3.1f
+    return Brush.radialGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.9f * alpha).compositeOver(color),
+            color.copy(alpha = alpha),
+            color.copy(alpha = alpha * 0.55f),
+        ),
+        center = Offset(-r * 0.3f, length * 0.38f),
+        radius = length * 0.85f,
+    )
 }
 
 private val WireDark = Color(0xFF0A2417)
@@ -256,7 +285,6 @@ private fun DrawScope.drawGarland(elapsedMillis: Long, cache: NewYearDrawCache) 
     val socketH = 3.2f * unit
     val length = r * 3.1f
     bulbs.forEachIndexed { index, bulb ->
-        val color = NewYearBulbColors[bulb.colorIndex]
         val alpha = twinkleAlpha(index, elapsedMillis)
         // The bulb swings a little on its wire, each out of step with its neighbours.
         val swing = (sin(elapsedMillis / 1_900.0 * 2.0 * PI + index * 0.9) * 3.0).toFloat()
@@ -285,18 +313,7 @@ private fun DrawScope.drawGarland(elapsedMillis: Long, cache: NewYearDrawCache) 
                     size = androidx.compose.ui.geometry.Size(r * 1.24f, 0.7f * unit),
                 )
                 translate(top = socketH) {
-                    drawPath(
-                        body,
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.9f * alpha).compositeOver(color),
-                                color.copy(alpha = alpha),
-                                color.copy(alpha = alpha * 0.55f),
-                            ),
-                            center = Offset(-r * 0.3f, length * 0.38f),
-                            radius = length * 0.85f,
-                        ),
-                    )
+                    drawPath(body, brush = geometry.bodyBrush(bulb.colorIndex, alpha))
                     // Glass highlight.
                     drawCircle(
                         Color.White.copy(alpha = 0.7f * alpha),

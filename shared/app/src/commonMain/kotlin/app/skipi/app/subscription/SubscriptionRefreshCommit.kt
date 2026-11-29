@@ -70,8 +70,7 @@ suspend fun <FetchOptions> refreshSubscription(
     parsers: List<ProxyServerPayloadParser>,
     refreshedAtMillis: () -> Long,
     port: SubscriptionRefreshCommitPort,
-    fetchAutomaticResource: suspend (url: String, userAgent: String, options: FetchOptions) -> SubscriptionFetchResponse =
-        fetchResponse,
+    fetchAutomaticResource: suspend (url: String, userAgent: String, options: FetchOptions) -> SubscriptionFetchResponse,
 ): SubscriptionRefreshResult {
     val loaded = loadSubscriptionRefresh(
         request = request,

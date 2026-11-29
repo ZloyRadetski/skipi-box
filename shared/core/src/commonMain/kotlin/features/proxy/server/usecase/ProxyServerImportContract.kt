@@ -28,12 +28,30 @@ fun interface ProxyServerProviderUrlFetcher {
     suspend fun fetch(url: String): String
 }
 
+/** How many provider URLs one import may fetch, nested providers included. */
+const val DefaultMihomoProviderMaxFetches = 16
+
+/**
+ * Provider fetches spent by one import. Every context copied from the same root shares it, so sibling and
+ * nested providers draw from one limit and no URL is fetched twice.
+ */
+class ProxyServerProviderFetchBudget(
+    val maxProviderFetches: Int = DefaultMihomoProviderMaxFetches,
+) {
+    val visitedProviderUrls: MutableSet<String> = mutableSetOf()
+
+    val isExhausted: Boolean
+        get() = visitedProviderUrls.size >= maxProviderFetches
+}
+
 /** Mutable traversal state that is carried through nested provider payloads. */
 data class ProxyServerImportContext(
     val source: ProxyServerImportSource,
     val providerUrlFetcher: ProxyServerProviderUrlFetcher? = null,
     val providerDepth: Int = 0,
     val fetchedProviderUrls: Set<String> = emptySet(),
+    /** Create a new context for every import; a reused one keeps its spent budget. */
+    val providerFetchBudget: ProxyServerProviderFetchBudget = ProxyServerProviderFetchBudget(),
 )
 
 /** One platform or format-specific parser in a portable import pipeline. */

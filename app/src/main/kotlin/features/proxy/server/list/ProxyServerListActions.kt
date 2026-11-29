@@ -25,6 +25,7 @@ import features.proxy.server.usecase.ProxyServiceResult
 import features.proxy.server.usecase.ProxyServiceUseCase
 import features.proxy.server.usecase.ProxyServerImportFileUseCase
 import features.proxy.server.usecase.ProxyServerImportSource
+import features.proxy.server.usecase.ProxyServerProviderUrlFetcher
 import features.proxy.server.usecase.deleteDuplicateServersInGroup
 import features.proxy.server.usecase.deleteInvalidServersInGroup
 import features.proxy.server.usecase.importProxyServersFromText
@@ -32,6 +33,7 @@ import features.proxy.server.usecase.updatableSubscriptionGroups
 import features.proxy.server.usecase.applyProxySubscriptionUpdates
 import features.proxy.server.usecase.toProxyHomeServerKind
 import features.subscription.DefaultSubscriptionGroupId
+import features.subscription.SubscriptionFetchResponse
 import features.subscription.SubscriptionInstallConfigUseCase
 import features.subscription.runtime.AndroidSubscriptionFetchOptions
 import features.subscription.runtime.AndroidSubscriptionFetcher
@@ -192,7 +194,6 @@ private fun importProxyServersInBackground(
                 groupState = groupState,
                 stateStore = stateStore,
                 subscriptionFetcher = subscriptionFetcher,
-                sendDeviceHeaders = appState.enableSubscriptionDeviceHeaders,
                 fetchTimeoutSeconds = appState.subscriptionFetchTimeoutSeconds,
                 tipNotifier = tipNotifier,
                 messages = messages,
@@ -229,13 +230,29 @@ private suspend fun installSubscriptionFromText(
     return true
 }
 
+/**
+ * Fetches the Mihomo providers of a manually imported document. Their URLs come from the document, not from the user,
+ * so they are automatic resources and get no device headers.
+ */
+internal fun manualImportProviderUrlFetcher(
+    timeoutSeconds: Int,
+    fetch: suspend (
+        url: String,
+        userAgent: String,
+        options: AndroidSubscriptionFetchOptions,
+        automaticResource: Boolean,
+    ) -> SubscriptionFetchResponse,
+): ProxyServerProviderUrlFetcher = ProxyServerProviderUrlFetcher { providerUrl ->
+    val options = AndroidSubscriptionFetchOptions(sendDeviceHeaders = false, timeoutSeconds = timeoutSeconds)
+    fetch(providerUrl, "", options, true).body
+}
+
 private suspend fun importProxyServers(
     text: String,
     source: ProxyServerImportSource,
     groupState: ProxyServerListGroups,
     stateStore: AndroidAppStateStore,
     subscriptionFetcher: AndroidSubscriptionFetcher,
-    sendDeviceHeaders: Boolean,
     fetchTimeoutSeconds: Int,
     tipNotifier: AndroidToastTipNotifier,
     messages: ProxyServerListMessages,
@@ -246,15 +263,8 @@ private suspend fun importProxyServers(
     val importResult = importProxyServersFromText(
         text = text,
         source = source,
-        providerUrlFetcher = { providerUrl ->
-            subscriptionFetcher.fetch(
-                url = providerUrl,
-                userAgent = "",
-                options = AndroidSubscriptionFetchOptions(
-                    sendDeviceHeaders = sendDeviceHeaders,
-                    timeoutSeconds = fetchTimeoutSeconds,
-                ),
-            )
+        providerUrlFetcher = manualImportProviderUrlFetcher(fetchTimeoutSeconds) { url, userAgent, options, automatic ->
+            subscriptionFetcher.fetchResponse(url, userAgent, options, automaticResource = automatic)
         },
     )
     if (importResult.servers.isNotEmpty()) {

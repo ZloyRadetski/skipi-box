@@ -89,4 +89,56 @@ class RawDnsWireTest {
         assertNull(RawDnsWire.parseTxtRecords(response, response.size, 0x2222))
         assertNull(RawDnsWire.parseTxtRecords(response, response.size, 0x1111))
     }
+
+    /** One question for example.com and one TXT answer holding "abc". */
+    private fun txtResponse(id: Int, questionCount: Int = 1): ByteArray {
+        val out = Bytes()
+        out.short(id)
+        out.short(0x8180)
+        out.short(questionCount)
+        out.short(1)
+        out.short(0)
+        out.short(0)
+        for (label in listOf("example", "com")) {
+            out.byte(label.length)
+            out.bytes(label.encodeToByteArray())
+        }
+        out.byte(0)
+        out.short(16)
+        out.short(1)
+        out.short(0xC00C)
+        out.short(16)
+        out.short(1)
+        out.short(0); out.short(60)
+        out.short(4)
+        out.byte(3); out.bytes("abc".encodeToByteArray())
+        return out.toByteArray()
+    }
+
+    @Test
+    fun aLengthBeyondTheBufferIsRejectedWithoutReadingPastIt() {
+        val response = txtResponse(0x0101)
+
+        assertNull(RawDnsWire.parseTxtRecords(response.copyOf(12), response.size, 0x0101))
+        assertNull(RawDnsWire.parseTxtRecords(response.copyOf(response.size - 1), response.size, 0x0101))
+    }
+
+    @Test
+    fun everyTruncationIsRejectedEvenWhenTheBufferStillHoldsTheRest() {
+        val response = txtResponse(0x0202)
+        val dirty = response.copyOf(RawDnsWire.MaxResponseBytes)
+
+        assertEquals(listOf("abc"), RawDnsWire.parseTxtRecords(dirty, response.size, 0x0202))
+        for (length in 0 until response.size) {
+            assertNull(RawDnsWire.parseTxtRecords(dirty, length, 0x0202), "length $length")
+        }
+    }
+
+    @Test
+    fun anImpossibleQuestionCountIsRejected() {
+        val response = txtResponse(0x0303, questionCount = 65535)
+
+        assertNull(RawDnsWire.parseTxtRecords(response, response.size, 0x0303))
+        assertNull(RawDnsWire.parseTxtRecords(response.copyOf(RawDnsWire.MaxResponseBytes), response.size, 0x0303))
+    }
 }

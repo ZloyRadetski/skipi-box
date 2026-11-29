@@ -67,6 +67,7 @@ class SubscriptionRefreshCommitPortTest {
                         headers = mapOf("profile-title" to "Loaded title"),
                     )
                 },
+                fetchAutomaticResource = { url, _, _ -> error("The payload names no resource: $url") },
                 parsers = listOf(parser),
                 refreshedAtMillis = {
                     timeline += "clock"

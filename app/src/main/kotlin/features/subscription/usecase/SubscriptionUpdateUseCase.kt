@@ -59,21 +59,24 @@ internal suspend fun updateSubscriptions(
     fetchOptions: (SubscriptionGroupState) -> AndroidSubscriptionFetchOptions,
     fetchText: suspend (String, String, AndroidSubscriptionFetchOptions) -> String,
     coordinator: SubscriptionUpdateCoordinator = DefaultSubscriptionUpdateCoordinator,
-): ProxyServerListSubscriptionUpdateResult = updateSubscriptionsFromResponses(
+): ProxyServerListSubscriptionUpdateResult {
+    val fetchResponse: suspend (String, String, AndroidSubscriptionFetchOptions) -> SubscriptionFetchResponse =
+        { url, userAgent, options -> SubscriptionFetchResponse(body = fetchText(url, userAgent, options)) }
+    return updateSubscriptionsFromResponses(
         groups = groups,
         fetchOptions = fetchOptions,
-        fetchResponse = { url, userAgent, options ->
-            SubscriptionFetchResponse(body = fetchText(url, userAgent, options))
-        },
+        fetchResponse = fetchResponse,
+        // The caller's fetcher is the only one there is here.
+        fetchAutomaticResource = fetchResponse,
         coordinator = coordinator,
     )
+}
 
 private suspend fun updateSubscriptionsFromResponses(
     groups: List<SubscriptionGroupState>,
     fetchOptions: (SubscriptionGroupState) -> AndroidSubscriptionFetchOptions,
     fetchResponse: suspend (String, String, AndroidSubscriptionFetchOptions) -> SubscriptionFetchResponse,
-    fetchAutomaticResource: suspend (String, String, AndroidSubscriptionFetchOptions) -> SubscriptionFetchResponse =
-        fetchResponse,
+    fetchAutomaticResource: suspend (String, String, AndroidSubscriptionFetchOptions) -> SubscriptionFetchResponse,
     coordinator: SubscriptionUpdateCoordinator = DefaultSubscriptionUpdateCoordinator,
 ): ProxyServerListSubscriptionUpdateResult {
     val groupsById = groups.associateBy(SubscriptionGroupState::id)

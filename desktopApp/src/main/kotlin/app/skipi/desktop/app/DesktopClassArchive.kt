@@ -25,6 +25,7 @@ import java.nio.file.Path
  * no valid archive exists yet, its tiny archive would be taken as valid by the next real start, which then turns
  * the automatic archive off and stays slow until the next update. Runtime.halt still writes the archive; the
  * operating system's exit does not.
+ * Neither way out runs shutdown hooks, so a caller writes what it still buffers (the log) first.
  */
 internal fun exitWithoutClassArchive(): Nothing {
     if (System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true)) {

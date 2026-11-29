@@ -3,7 +3,6 @@
 
 package engine.vpn
 
-import engine.xray.redactXrayConfigForLog
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationManager
@@ -103,6 +102,7 @@ class SkipiVpnService : VpnService() {
     private var currentConfig: VpnServiceStartConfig? = null
     @Volatile
     private var networkHandoverCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile
     private var multilink: AndroidMultilink? = null
     private var pendingNetworkHandover: PendingNetworkHandover? = null
     private val physicalNetworkHandoverTracker = PhysicalNetworkHandoverTracker<Network>()
@@ -303,6 +303,9 @@ class SkipiVpnService : VpnService() {
                         connectionAccessLogJob?.cancel()
                         connectionAccessLogJob = null
                         unregisterNetworkHandoverCallback()
+                        multilink?.releaseNetworks()
+                        multilink = null
+                        releaseWakeLock()
                     } else {
                         stopVpn(ForegroundNotificationDisposition.Remove)
                         if (owner === this@SkipiVpnService) tunnelOwner = null
@@ -373,7 +376,7 @@ class SkipiVpnService : VpnService() {
     private suspend fun startVpn(config: VpnServiceStartConfig) = coroutineScope {
         AppLog.info(
             LogTag,
-            "Starting VPN tunnel (session=${config.sessionName}, mtu=${config.mtu}, hevTun=${config.hevSocks5TunnelConfig != null}). Xray config:\n${redactXrayConfigForLog(config.xrayConfigJson)}",
+            "Starting VPN tunnel (session=${config.sessionName}, mtu=${config.mtu}, hevTun=${config.hevSocks5TunnelConfig != null}). Xray config: ${configFingerprint(config.xrayConfigJson)}",
         )
         if (decideVpnStart(nativeHealth) == VpnStartDecision.RefusedNativeRuntimeDirty) {
             // Never touch the native runtimes again in this process: they may still hold sockets or threads.
@@ -661,11 +664,19 @@ class SkipiVpnService : VpnService() {
             }
             runCatching { unregisterNetworkHandoverCallback() }
             NetworkHandoverRecoveryGate.clear()
+            releaseMultilinkNetworks()
             runCatching { releaseWakeLock() }
             connectionAccessLogJob?.cancel()
             connectionAccessLogJob = null
             currentConfig = null
             runCatching { notificationManager.cancel(EmergencyPromptNotificationId) }
+        }
+
+        /** Core is stopped by the next step, so only the networks are given back; bounded, as Core takes the links. */
+        private fun releaseMultilinkNetworks() {
+            val merging = multilink ?: return
+            multilink = null
+            boundedSteps.run("multilink", EmergencyStopStepDeadlineMillis) { merging.releaseNetworks() }
         }
 
         override fun stopCore() {

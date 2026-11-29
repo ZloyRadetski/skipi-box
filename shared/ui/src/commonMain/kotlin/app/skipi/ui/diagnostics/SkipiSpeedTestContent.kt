@@ -48,6 +48,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.skipi.ui.components.SkipiIcon
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.tools_speed_failed
 import app.skipi.ui.resources.tools_speed_mbps
@@ -71,7 +72,6 @@ import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.cos
@@ -90,6 +90,15 @@ data class SpeedTestUiResult(
 /** At least this wide, the dial and the results sit side by side. */
 private val WideLayoutWidth = 760.dp
 private const val MaxHistory = 90
+
+/** The dial's marks that carry a number; the others are dots. */
+private val LabelledMarks = setOf(0, 2, 4, 6, 8)
+
+/** The two paths of one curve, reused from frame to frame. */
+private class SeriesPaths {
+    val line = Path()
+    val area = Path()
+}
 
 /**
  * The speed test in the app's own look: Miuix cards, the user's accent color, no decoration of its own. A dial with
@@ -111,8 +120,9 @@ fun SkipiSpeedTestContent(
     uploadSamples: List<Float>? = null,
 ) {
     val history = rememberSpeedHistory(phase, currentMbps)
-    val down = downloadSamples ?: history.down
-    val up = uploadSamples ?: history.up
+    // Copies: a List parameter counts as immutable, which the growing history is not.
+    val down = downloadSamples ?: history.down.toList()
+    val up = uploadSamples ?: history.up.toList()
     val running = phase == SpeedTestUiPhase.Ping || phase == SpeedTestUiPhase.Download || phase == SpeedTestUiPhase.Upload
     // The dial shows the live speed while a transfer runs and the download result once the test is done.
     val shown = when (phase) {
@@ -262,7 +272,15 @@ private fun SpeedDial(mbps: Double, phase: SpeedTestUiPhase, modifier: Modifier 
     val markLit = colors.onSurface.copy(alpha = 0.70f)
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(fontSize = 10.sp)
-    val labelled = remember { setOf(0, 2, 4, 6, 8) }
+    // Text layout is too costly to repeat on every animation frame.
+    val labels = remember(measurer, labelStyle) {
+        SpeedGaugeMarks.withIndex()
+            .filter { (index, _) -> index in LabelledMarks }
+            .associate { (index, mark) ->
+                val text = if (index == SpeedGaugeMarks.lastIndex) "$mark+" else mark.toString()
+                index to measurer.measure(text, labelStyle)
+            }
+    }
     val idle = phase == SpeedTestUiPhase.Idle || phase == SpeedTestUiPhase.Ping
     val uploading = phase == SpeedTestUiPhase.Upload
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.TopCenter) {
@@ -285,13 +303,12 @@ private fun SpeedDial(mbps: Double, phase: SpeedTestUiPhase, modifier: Modifier 
                         drawArc(accent, startAngle, sweep, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
                     }
                     val markRadius = radius - stroke * 1.6f
-                    SpeedGaugeMarks.forEachIndexed { index, mark ->
+                    for (index in SpeedGaugeMarks.indices) {
                         val at = index.toFloat() / SpeedGaugeMarks.lastIndex
                         val angle = Math.toRadians((startAngle + sweepTotal * at).toDouble())
                         val lit = at <= fraction + 0.001f
-                        if (index in labelled) {
-                            val text = if (index == SpeedGaugeMarks.lastIndex) "$mark+" else mark.toString()
-                            val layout = measurer.measure(text, labelStyle)
+                        val layout = labels[index]
+                        if (layout != null) {
                             val labelRadius = markRadius - layout.size.width * 0.3f
                             drawText(
                                 layout,
@@ -320,10 +337,10 @@ private fun SpeedDial(mbps: Double, phase: SpeedTestUiPhase, modifier: Modifier 
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (!idle || phase == SpeedTestUiPhase.Finished) {
-                            Icon(
+                            SkipiIcon(
                                 imageVector = if (uploading) Icons.Rounded.ArrowUpward else Icons.Rounded.ArrowDownward,
                                 contentDescription = null,
-                                tint = accent,
+                                fallbackTint = accent,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -399,26 +416,35 @@ private fun GraphCard(down: List<Float>, up: List<Float>) {
             }
             Spacer(Modifier.height(10.dp))
             val grid = colors.onSurface.copy(alpha = 0.06f)
+            val downPaths = remember { SeriesPaths() }
+            val upPaths = remember { SeriesPaths() }
             Canvas(Modifier.fillMaxWidth().height(96.dp)) {
                 val maxValue = max(10f, max(down.maxOrNull() ?: 0f, up.maxOrNull() ?: 0f)) * 1.15f
                 for (line in 0..3) {
                     val y = size.height * line / 3f
                     drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
                 }
-                drawSeries(down, maxValue, accent, filled = true)
-                drawSeries(up, maxValue, neutral, filled = false)
+                drawSeries(downPaths, down, maxValue, accent, filled = true)
+                drawSeries(upPaths, up, maxValue, neutral, filled = false)
             }
         }
     }
 }
 
-private fun DrawScope.drawSeries(values: List<Float>, maxValue: Float, color: Color, filled: Boolean) {
+private fun DrawScope.drawSeries(
+    paths: SeriesPaths,
+    values: List<Float>,
+    maxValue: Float,
+    color: Color,
+    filled: Boolean,
+) {
     if (values.size < 2) return
     val step = size.width / (values.size - 1)
     val points = values.mapIndexed { index, value ->
         Offset(index * step, size.height - size.height * (value / maxValue).coerceIn(0f, 1f))
     }
-    val line = Path().apply {
+    val line = paths.line.apply {
+        reset()
         moveTo(points.first().x, points.first().y)
         for (i in 1 until points.size) {
             val previous = points[i - 1]
@@ -428,7 +454,8 @@ private fun DrawScope.drawSeries(values: List<Float>, maxValue: Float, color: Co
         }
     }
     if (filled) {
-        val area = Path().apply {
+        val area = paths.area.apply {
+            reset()
             addPath(line)
             lineTo(points.last().x, size.height)
             lineTo(points.first().x, size.height)
@@ -488,7 +515,7 @@ private fun Tile(
     Card(modifier = modifier) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (icon != null) Icon(icon, null, tint = SkipiTheme.colors.accent, modifier = Modifier.size(14.dp))
+                if (icon != null) SkipiIcon(icon, null, fallbackTint = SkipiTheme.colors.accent, modifier = Modifier.size(14.dp))
                 Text(label, fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

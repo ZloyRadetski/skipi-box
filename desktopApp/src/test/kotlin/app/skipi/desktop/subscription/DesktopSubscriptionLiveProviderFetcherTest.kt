@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 
 class DesktopSubscriptionLiveProviderFetcherTest {
     @Test
-    fun fetchAndImportFetchesRepeatedSiblingUrlsIndependently() {
+    fun fetchAndImportFetchesARepeatedSiblingUrlOnlyOnce() {
         val providerUrl = "$PublicProviderHost/shared.yaml"
         val providerBodies = listOf(
             socksProxyPayload("First live response", "first.example.com"),
@@ -43,14 +43,14 @@ class DesktopSubscriptionLiveProviderFetcherTest {
         val update = harness.fetchAndImport()
 
         assertEquals(
-            listOf("/subscription.yaml", "/shared.yaml", "/shared.yaml"),
+            listOf("/subscription.yaml", "/shared.yaml"),
             harness.requestedUrls.map { it.path },
         )
         assertEquals(
-            listOf("First live response", "Second live response"),
+            listOf("First live response"),
             update.importResult.servers.map { it.getInfo().remarks },
         )
-        assertEquals(6, update.importResult.urlCount)
+        assertEquals(4, update.importResult.urlCount)
         harness.assertAllRequestsUsedSocksProxy()
     }
 

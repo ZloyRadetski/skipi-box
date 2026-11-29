@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.skipi.ui.components.BackScope
 import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.theme.SkipiTheme
 import top.yukonga.miuix.kmp.basic.Card
@@ -41,6 +42,7 @@ fun SkipiProxyServerQrCodeDialog(
     generationFailedMessage: String,
     onDismissRequest: () -> Unit,
 ) {
+    BackScope(onBack = onDismissRequest)
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
             Card(

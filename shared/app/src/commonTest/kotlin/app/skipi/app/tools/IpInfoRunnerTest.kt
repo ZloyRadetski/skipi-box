@@ -75,4 +75,69 @@ class IpInfoRunnerTest {
         assertTrue(tunnel.isTunnelIssue)
         assertEquals("No internet connection", offline.message)
     }
+
+    private class RecordingHttp(val bodies: Map<String, String>) : DiagnosticsHttpClient {
+        val requested = mutableListOf<String>()
+        override suspend fun getText(url: String, accept: String): String? {
+            requested += url
+            return bodies[url]
+        }
+    }
+
+    private val notAddresses = listOf(
+        "<html><body>Sign in to the network</body></html>",
+        "203.0.113.9/../me?fields=ip",
+        "203.0.113.9?output=xml",
+        "999.999.999.999",
+        "login:required",
+    )
+
+    private val allowedUrls = setOf("https://api.ipify.org", "https://api64.ipify.org", "https://ipwho.is")
+
+    @Test
+    fun anAnswerThatIsNotAnAddressIsNeverPutIntoTheGeoUrl() = runTest {
+        for (junk in notAddresses) {
+            val http = RecordingHttp(mapOf("https://api.ipify.org" to junk, "https://api64.ipify.org" to junk))
+
+            val failure = runCatching { IpInfoRunner(http, isVpnTunnel = false).fetch() }.exceptionOrNull()
+
+            assertEquals(allowedUrls, http.requested.toSet(), junk)
+            assertTrue(failure is IpInfoFailure, "$junk: $failure")
+        }
+    }
+
+    @Test
+    fun anAnswerThatIsNotAnAddressIsNotShownAsOne() = runTest {
+        for (junk in notAddresses) {
+            val http = RecordingHttp(
+                mapOf(
+                    "https://api.ipify.org" to junk,
+                    "https://api64.ipify.org" to junk,
+                    "https://ipwho.is" to geoJson,
+                ),
+            )
+
+            val data = IpInfoRunner(http, isVpnTunnel = false).fetch()
+
+            assertEquals("203.0.113.9", data.ipv4, junk)
+            assertNull(data.ipv6, junk)
+        }
+    }
+
+    @Test
+    fun aValidIpv6AnswerStandsInForAnUnusableIpv4One() = runTest {
+        val http = RecordingHttp(
+            mapOf(
+                "https://api.ipify.org" to "<html>blocked</html>",
+                "https://api64.ipify.org" to "2001:db8::1\n",
+                "https://ipwho.is/2001:db8::1" to geoJson,
+            ),
+        )
+
+        val data = IpInfoRunner(http, isVpnTunnel = false).fetch()
+
+        assertEquals("2001:db8::1", data.ipv6)
+        assertEquals("Berlin", data.city)
+        assertEquals(allowedUrls + "https://ipwho.is/2001:db8::1", http.requested.toSet())
+    }
 }

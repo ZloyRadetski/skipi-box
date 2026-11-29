@@ -14,14 +14,9 @@ import kotlin.test.assertTrue
 
 class DesktopMihomoLiveProviderTest {
     @Test
-    fun fetchesRepeatedSiblingUrlsIndependentlyAndUsesEachResponseInOrder() {
+    fun fetchesARepeatedSiblingUrlOnlyOnce() {
         val providerUrl = "https://provider.example.com/shared.yaml"
         val requestedUrls = mutableListOf<String>()
-        val responses = listOf(
-            socksProxyPayload("First response", "first.example.com"),
-            socksProxyPayload("Second response", "second.example.com"),
-        )
-        var responseIndex = 0
 
         val result: DesktopMihomoPayloadImportResult = runBlocking {
             DesktopMihomoPayloadImporter.importWithProviderFetcher(
@@ -36,13 +31,13 @@ class DesktopMihomoLiveProviderTest {
                 """.trimIndent(),
                 providerUrlFetcher = ProxyServerProviderUrlFetcher { url ->
                     requestedUrls += url
-                    responses[responseIndex++]
+                    socksProxyPayload("First response", "first.example.com")
                 },
             )
         }
 
-        assertEquals(listOf(providerUrl, providerUrl), requestedUrls)
-        assertEquals(listOf("First response", "Second response"), result.servers.map { it.getInfo().remarks })
+        assertEquals(listOf(providerUrl), requestedUrls)
+        assertEquals(listOf("First response"), result.servers.map { it.getInfo().remarks })
         assertTrue(result.pendingProviders.isEmpty())
     }
 

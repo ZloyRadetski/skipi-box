@@ -96,13 +96,19 @@ class UpdateFileDownloader(
                 val append = retained > 0L && response.status == 206
                 if (append) {
                     val start = response.header("Content-Range")?.let(::rangeStart)
-                    if (start != null && start != retained) throw IOException("The server resumed at the wrong position")
+                    if (start == null) {
+                        // Where these bytes belong is unknown, and the same range request would not tell next time.
+                        keepPartial = false
+                        throw IOException("The server did not say where it resumed")
+                    }
+                    if (start != retained) throw IOException("The server resumed at the wrong position")
                 } else if (retained > 0L) {
                     if (!partial.delete()) throw IOException("Could not restart the partial update file")
                     retained = 0L
                 }
                 val total = totalBytes(response, retained, append) ?: expectedSize ?: 0L
 
+                val maxBytes = expectedSize ?: MaxUnknownSizeBytes
                 var written = retained
                 var reported = written
                 FileOutputStream(partial, append).use { output ->
@@ -112,6 +118,10 @@ class UpdateFileDownloader(
                         currentCoroutineContext().ensureActive()
                         val read = input.read(buffer)
                         if (read < 0) break
+                        if (written + read > maxBytes) {
+                            keepPartial = false
+                            throw IOException("The update is larger than $maxBytes bytes")
+                        }
                         output.write(buffer, 0, read)
                         written += read
                         if (shouldReport(written, reported, total)) {
@@ -124,7 +134,6 @@ class UpdateFileDownloader(
                 if (written != reported) emit(downloading(written, total))
                 val finalBytes = partial.length()
                 if (expectedSize != null && finalBytes != expectedSize) {
-                    if (expectedSize < finalBytes) keepPartial = false
                     throw IOException("The update has the wrong size ($finalBytes of $expectedSize bytes)")
                 }
                 if (total > 0L && finalBytes != total) {
@@ -177,7 +186,12 @@ class UpdateFileDownloader(
 
     private fun promote(partial: File, target: File) {
         try {
-            Files.move(partial.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            Files.move(
+                partial.toPath(),
+                target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
         } catch (_: AtomicMoveNotSupportedException) {
             Files.move(partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
@@ -187,6 +201,9 @@ class UpdateFileDownloader(
         const val BufferSize = 64 * 1024
         const val ProgressStep = 0.02
         const val ReportEveryBytes = 128L * 1024L
+
+        /** The cap for a release that does not state the size of its file. */
+        const val MaxUnknownSizeBytes = 512L * 1024L * 1024L
     }
 }
 

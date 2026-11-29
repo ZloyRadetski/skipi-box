@@ -38,9 +38,6 @@ internal class DesktopProxyImportRunner(
 ) {
     suspend fun run(input: DesktopProxyImportInput): Result<String> {
         val settings = readSettings()
-        val importDeviceHeaders = if (settings.sendDeviceHeaders) {
-            DesktopDeviceIdentity.deviceHeaders(settings.installationUuid)
-        } else emptyMap()
         val importTimeout = Duration.ofSeconds(
             settings.subscriptionFetchTimeoutSeconds.toLong(),
         )
@@ -63,14 +60,15 @@ internal class DesktopProxyImportRunner(
                     subscriptionDuplicatePolicy =
                         DesktopProxyImportDuplicatePolicy.KeepExistingDeduplicateRepeated,
                 ),
+                // These URLs come from the imported document, not from the user: they are never local or private
+                // addresses and never receive the device identity.
                 providerUrlFetcher = { providerUrl ->
                     withContext(Dispatchers.IO) {
-                        fetcher.fetch(
+                        fetcher.fetchAutomaticResource(
                             url = providerUrl,
                             userAgent = "",
                             timeout = importTimeout,
                             proxy = null,
-                            deviceHeaders = importDeviceHeaders,
                         ).body
                     }
                 },

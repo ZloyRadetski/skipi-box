@@ -33,6 +33,9 @@ import app.skipi.ui.resources.configs_network_title
 import app.skipi.ui.resources.configs_raw_edit
 import app.skipi.ui.resources.configs_sniffing
 import app.skipi.ui.resources.configs_ui_edit
+import app.skipi.ui.resources.desktop_config_editor_content
+import app.skipi.ui.resources.desktop_config_editor_source_url
+import app.skipi.ui.resources.configs_name
 import app.skipi.ui.theme.ProvideSkipiTheme
 import app.skipi.ui.theme.SkipiVisualProfile
 import app.skipi.ui.theme.resolveBaseAppearanceColors
@@ -153,13 +156,13 @@ class DesktopTrafficConfigProfileFormsScreenIntegrationTest {
             val fixture = fixture()
             withScreen(fixture, width, height) { screen ->
                 openRawEditor(screen, fixture.target.name, labels, width, height)
-                assertNotNull(awaitVisibleText(screen.scene, "Название", width, height))
-                assertNotNull(awaitVisibleText(screen.scene, "Источник URL (необязательно)", width, height))
-                assertNotNull(awaitVisibleClickableText(screen.scene, "Сохранить", width, height))
+                assertNotNull(awaitVisibleText(screen.scene, desktopText(Res.string.configs_name), width, height))
+                assertNotNull(awaitVisibleText(screen.scene, desktopText(Res.string.desktop_config_editor_source_url), width, height))
+                assertNotNull(awaitVisibleClickableText(screen.scene, desktopText(Res.string.common_save), width, height))
                 assertVisibleTopBarBack(screen.scene, width, height)
                 assertTrue(hasVerticalScroll(screen.scene), "Raw editor should expose its scrollable form")
                 assertFullyVisible(
-                    requireNotNull(awaitVisibleText(screen.scene, "Содержимое .conf", width, height)),
+                    requireNotNull(awaitVisibleText(screen.scene, desktopText(Res.string.desktop_config_editor_content), width, height)),
                     width,
                     height,
                     "raw .conf field label",
@@ -216,7 +219,7 @@ class DesktopTrafficConfigProfileFormsScreenIntegrationTest {
                 )
                 assertTrue(
                     allNodes(screen.scene).none { candidate ->
-                        candidate.hasText("Название") && isCenterOnScreen(candidate, width, height)
+                        candidate.hasText(desktopText(Res.string.configs_name)) && isCenterOnScreen(candidate, width, height)
                     },
                     "The raw profile-name field should be outside the viewport before the document capture; " +
                         scrollDiagnostic,
@@ -411,7 +414,7 @@ class DesktopTrafficConfigProfileFormsScreenIntegrationTest {
     private fun openRawEditor(screen: ProfileFormsScreen, targetName: String, labels: Labels, width: Int, height: Int) {
         clickIconInsideProfileCard(screen.scene, targetName, ProfileEditButtonDescription, width, height)
         clickClickableText(screen.scene, labels.rawEdit, width, height)
-        assertNotNull(awaitVisibleText(screen.scene, "Название", width, height), "The profile context menu should open Raw Edit")
+        assertNotNull(awaitVisibleText(screen.scene, desktopText(Res.string.configs_name), width, height), "The profile context menu should open Raw Edit")
     }
 
     private fun openSection(scene: ImageComposeScene, title: String, width: Int, height: Int) {

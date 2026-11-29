@@ -103,4 +103,52 @@ class XrayConfigLogRedactionTest {
 
         assertFalse(redacted.contains("hunter2"))
     }
+
+    @Test
+    fun transportKeysAndServerIdentifiersAreMasked() {
+        val redacted = redactXrayConfigForLog(
+            """
+            {"outbounds": [
+              {"tag": "awg", "protocol": "wireguard", "settings": {"headerProtectionKey": "awg-header-key"}},
+              {"tag": "kcp", "protocol": "vless", "streamSettings": {"network": "mkcp", "kcpSettings": {"seed": "kcp-seed-value"}}},
+              {"tag": "grpc", "protocol": "vless", "streamSettings": {"network": "grpc",
+                "grpcSettings": {"authority": "grpc-front.example.com"},
+                "tlsSettings": {"verifyPeerCertByName": "verify-name.example.com"}}},
+              {"tag": "x", "protocol": "socks", "settings": {"socksUser": "chain-user", "socksPass": "chain-pass",
+                "accessKey": "access-key-value", "accessKeyId": "access-key-id-value", "clientSecret": "client-secret-value",
+                "refreshToken": "refresh-token-value", "apiKey": "api-key-value"}}
+            ]}
+            """.trimIndent(),
+        )
+
+        listOf(
+            "awg-header-key", "kcp-seed-value", "grpc-front.example.com", "verify-name.example.com", "chain-user",
+            "chain-pass", "access-key-value", "access-key-id-value", "client-secret-value", "refresh-token-value",
+            "api-key-value",
+        ).forEach { secret ->
+            assertFalse(redacted.contains(secret), "$secret leaked into the log")
+        }
+        assertTrue(redacted.contains("mkcp"), "the transport name is not a secret and helps debugging")
+    }
+
+    @Test
+    fun dnsServerUrlsAreMaskedWhilePlainResolversStayReadable() {
+        val redacted = redactXrayConfigForLog(
+            """
+            {"dns": {"servers": [
+              "https://dns.example.com/private-profile-token",
+              "https+local://doh.example.net/dns-query/second-token",
+              "192.0.2.53",
+              "localhost",
+              {"address": "https://dns.example.org/third-token", "domains": ["geosite:private"]}
+            ]}}
+            """.trimIndent(),
+        )
+
+        listOf("private-profile-token", "second-token", "third-token", "dns.example.com", "doh.example.net")
+            .forEach { secret -> assertFalse(redacted.contains(secret), "$secret leaked into the log") }
+        listOf("192.0.2.53", "localhost", "geosite:private").forEach { kept ->
+            assertTrue(redacted.contains(kept), "$kept should still be visible")
+        }
+    }
 }

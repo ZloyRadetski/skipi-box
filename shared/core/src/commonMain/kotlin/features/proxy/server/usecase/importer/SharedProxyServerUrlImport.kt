@@ -4,6 +4,8 @@
 package features.proxy.server.usecase.importer
 
 import features.proxy.server.model.AmneziaWg
+import features.proxy.server.model.Masque
+import features.proxy.server.model.NaiveProxy
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.ProxyServerConstants
 
@@ -37,7 +39,9 @@ fun importProxyServersFromUrls(
         val index = urlCount++
         return runCatching {
             val server = if (url.startsWith("$VpnLinkScheme://", ignoreCase = true)) parseVpnConfLink(url) else ProxyServer.parse(url)
-            val issues = if (server is AmneziaWg) server.validateFull() else server.validateBasic()
+            // These carry settings the core refuses, or that must not leave an untrusted link unchecked.
+            val needsFullValidation = server is AmneziaWg || server is Masque || server is NaiveProxy
+            val issues = if (needsFullValidation) server.validateFull() else server.validateBasic()
             require(issues.isEmpty()) {
                 "Proxy validation failed: ${issues.joinToString { it.error.name }}"
             }

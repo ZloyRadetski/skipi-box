@@ -46,6 +46,10 @@ import app.skipi.ui.resources.configs_rules_title
 import app.skipi.ui.resources.configs_raw_edit
 import app.skipi.ui.resources.common_more
 import app.skipi.ui.resources.configs_ui_edit
+import app.skipi.ui.resources.desktop_config_editor_invalid
+import app.skipi.ui.resources.desktop_config_editor_lock_updates
+import app.skipi.ui.resources.desktop_config_deleted
+import app.skipi.ui.resources.desktop_config_editor_edit_title
 import app.skipi.ui.resources.configs_update_anyway
 import app.skipi.ui.resources.configs_update_locked_warning_title
 import app.skipi.ui.resources.deletion_confirmation_delete_proxy_server
@@ -89,7 +93,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /** The profile card's Edit button; it opens the same menu a long press does, as on the phone. */
-internal const val ProfileEditButtonDescription = "Редактировать через UI"
+internal val ProfileEditButtonDescription: String
+    get() = runBlocking { getString(Res.string.configs_ui_edit) }
 private const val TestSceneWidth = 1500
 private const val TestSceneHeight = 1600
 private const val TestResourceUserAgent = "Desktop config collection integration test"
@@ -720,7 +725,7 @@ loglevel = info
         val duplicateLabel = getString(Res.string.configs_duplicate)
         val copyName = getString(Res.string.configs_copy_name, clicked.name)
         val editedCopyName = "Edited duplicate draft"
-        val saveLabel = "Сохранить"
+        val saveLabel = desktopText(Res.string.common_save)
         lateinit var configRepository: DesktopTrafficConfigRepository
         lateinit var configFile: File
 
@@ -746,7 +751,7 @@ loglevel = info
             screen.replaceLatestLibrary(lateLibrary)
             assertNotNull(awaitText(screen.scene, duplicateLabel), "The clicked profile menu should remain open after a newer library render")
             clickTextAction(screen.scene, duplicateLabel)
-            assertNotNull(awaitText(screen.scene, "Редактор конфига"), "Duplicate should open the new profile in the editor")
+            assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_edit_title)), "Duplicate should open the new profile in the editor")
             assertEquals(copyName, awaitEditableText(screen.scene, copyName))
 
             val duplicated = DesktopConfigLibraries.load(configFile.toPath()).getOrThrow()
@@ -917,7 +922,7 @@ loglevel = error
             assertEquals(41, saved.nextConfigId, "Deleting a profile must preserve the latest ID high-water mark")
             assertEquals(1, screen.libraryTransformCount())
             assertNotNull(
-                awaitText(screen.scene, "Конфиг удалён."),
+                awaitText(screen.scene, desktopText(Res.string.desktop_config_deleted)),
                 "Deleting an active profile should show the success message",
             )
         }
@@ -1048,7 +1053,7 @@ vendor-option = keep-on-raw-save"""
             // cannot route the test through the sourced-group row.
             clickRowContentDescriptionAction(screen.scene, fixture.target.name, ProfileEditButtonDescription)
             clickTextAction(screen.scene, rawEditLabel)
-            assertNotNull(awaitText(screen.scene, "Редактор конфига"))
+            assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_edit_title)))
             setEditableTextByCurrentValue(screen.scene, fixture.target.content, rawDraft)
             clickTopBarBack(screen.scene)
 
@@ -1097,7 +1102,7 @@ vendor-option = keep-on-raw-save"""
         ) { screen ->
             clickRowContentDescriptionAction(screen.scene, fixture.target.name, ProfileEditButtonDescription)
             clickTextAction(screen.scene, rawEditLabel)
-            assertNotNull(awaitText(screen.scene, "Редактор конфига"))
+            assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_edit_title)))
 
             setEditableTextByCurrentValue(screen.scene, fixture.target.name, "Saved from raw form")
             setEditableTextByCurrentValue(
@@ -1105,9 +1110,9 @@ vendor-option = keep-on-raw-save"""
                 fixture.target.sourceUrl,
                 "https://saved.example/profile.conf",
             )
-            clickTextAction(screen.scene, "Блокировать обновление")
+            clickTextAction(screen.scene, desktopText(Res.string.desktop_config_editor_lock_updates))
             setEditableTextByCurrentValue(screen.scene, fixture.target.content, editedDocument)
-            clickTextAction(screen.scene, "Сохранить")
+            clickTextAction(screen.scene, desktopText(Res.string.common_save))
 
             assertNotNull(awaitText(screen.scene, "Saved from raw form"), "Save should return to the profile collection")
             assertEquals(1, screen.libraryTransformCount())
@@ -1149,9 +1154,9 @@ FINAL,DIRECT"""
         ) { screen ->
             clickRowContentDescriptionAction(screen.scene, fixture.target.name, ProfileEditButtonDescription)
             clickTextAction(screen.scene, rawEditLabel)
-            assertNotNull(awaitText(screen.scene, "Редактор конфига"))
+            assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_edit_title)))
             setEditableTextByCurrentValue(screen.scene, fixture.target.content, invalidDocument)
-            assertNotNull(awaitText(screen.scene, "В конфиге есть ошибки"))
+            assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_invalid)))
             clickTopBarBack(screen.scene)
 
             assertNotNull(awaitText(screen.scene, fixture.target.name), "Rejected raw content should still leave the editor")

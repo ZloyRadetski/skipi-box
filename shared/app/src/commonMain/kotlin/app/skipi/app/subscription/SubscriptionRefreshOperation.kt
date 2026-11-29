@@ -99,8 +99,7 @@ suspend fun <FetchOptions> loadSubscriptionRefresh(
      * Fetches the URLs the downloaded document names (Mihomo providers, a linked config), which no one typed.
      * Hosts pass a variant that refuses private addresses; the root URL always goes through [fetchResponse].
      */
-    fetchAutomaticResource: suspend (url: String, userAgent: String, options: FetchOptions) -> SubscriptionFetchResponse =
-        fetchResponse,
+    fetchAutomaticResource: suspend (url: String, userAgent: String, options: FetchOptions) -> SubscriptionFetchResponse,
 ): LoadedSubscriptionRefresh {
     val subscription = request.subscription
     val rootResponse = fetchResponse(subscription.url, subscription.userAgent, request.fetchOptions)

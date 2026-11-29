@@ -49,7 +49,7 @@ data class NaiveProxy(
                 if (quic) put("quic", true)
                 putIfNotBlank("serverName", sni)
                 headers.toXrayJsonObjectOrNull("Naive headers")?.let { put("headers", it) }
-                concurrency.trim().toIntOrNull()?.let { put("insecureConcurrency", it) }
+                concurrency.toNaiveConcurrencyOrNull()?.let { put("insecureConcurrency", it) }
             },
         )
     }
@@ -111,8 +111,13 @@ data class NaiveProxy(
         if (user.contains(':')) {
             addIssue(ProxyServerValidationError.UnsupportedValue, "user")
         }
-        validateOptionalJsonObject(headers, "Naive headers")
-        if (concurrency.isNotBlank() && concurrency.trim().toIntOrNull()?.let { it in 1..64 } != true) {
+        validateHttpHeaderJsonObject(
+            headers = headers,
+            fieldName = "Naive headers",
+            reservedNames = NaiveReservedHeaders,
+            credentialsHeader = "proxy-authorization".takeIf { user.isNotBlank() || pass.isNotBlank() },
+        )
+        if (concurrency.isNotBlank() && concurrency.toNaiveConcurrencyOrNull() == null) {
             addIssue(ProxyServerValidationError.UnsupportedValue, concurrency)
         }
     }
@@ -123,12 +128,18 @@ data class NaiveProxy(
     }
 }
 
+private val NaiveReservedHeaders = setOf("host")
+
+private val NaiveConcurrencyRange = 1..64
+
+private fun String.toNaiveConcurrencyOrNull(): Int? = trim().toIntOrNull()?.takeIf { it in NaiveConcurrencyRange }
+
 private fun URLBuilder.appendIfNotBlank(name: String, value: String) {
     if (value.isNotBlank()) parameters.append(name, value)
 }
 
 private fun String.toHeadersJson(): String {
-    val pairs = split("\r\n", "\n").mapNotNull { line ->
+    val pairs = split("\r\n", "\n", "\r").mapNotNull { line ->
         if (!line.contains(':')) return@mapNotNull null
         val name = line.substringBefore(':').trim()
         if (name.isEmpty()) null else name to line.substringAfter(':').trim()

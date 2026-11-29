@@ -140,7 +140,10 @@ internal class AppUpdateDownloadCoordinator(
     }
 
     fun markProgress(update: AppUpdateInfo, downloadedBytes: Long, totalBytes: Long) {
-        stateStore.update { state -> state.updatingAppUpdate { markProgress(update, downloadedBytes, totalBytes) } }
+        // Shown only, not saved: it changes every few percent and a resumed transfer reports it again.
+        stateStore.update(persist = false) { state ->
+            state.updatingAppUpdate { markProgress(update, downloadedBytes, totalBytes) }
+        }
     }
 
     fun markReady(update: AppUpdateInfo, apkFilePath: String) {

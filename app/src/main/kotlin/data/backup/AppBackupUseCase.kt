@@ -8,6 +8,7 @@ import android.net.Uri
 import app.AppState
 import app.ProjectInfo
 import app.R
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import system.MaxBackupFileBytes
@@ -23,17 +24,21 @@ internal class AppBackupUseCase(
     private val context: Context,
     private val filePicker: suspend () -> Uri?,
     private val fileCreator: suspend (String) -> Uri?,
+    /** Building and parsing the JSON of a large backup must not run on the caller's (main) thread. */
+    private val serializationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val appContext = context.applicationContext
 
     suspend fun export(state: AppState): Boolean {
         val uri = fileCreator(defaultBackupFileName()) ?: return false
-        val backup = state.toAppBackupFile(
-            createdAtMillis = System.currentTimeMillis(),
-            appVersionName = ProjectInfo.VERSION_NAME,
-            appVersionCode = ProjectInfo.VERSION_CODE,
-        )
-        val content = encodeAppBackup(backup)
+        val content = withContext(serializationDispatcher) {
+            val backup = state.toAppBackupFile(
+                createdAtMillis = System.currentTimeMillis(),
+                appVersionName = ProjectInfo.VERSION_NAME,
+                appVersionCode = ProjectInfo.VERSION_CODE,
+            )
+            encodeAppBackup(backup)
+        }
         withContext(Dispatchers.IO) {
             val output = appContext.contentResolver.openOutputStream(uri)
                 ?: error(appContext.getString(R.string.error_backup_file_open_failed))
@@ -51,7 +56,7 @@ internal class AppBackupUseCase(
                 ?: error(appContext.getString(R.string.error_backup_file_open_failed))
             input.use { stream -> stream.readUserFileText(MaxBackupFileBytes) }
         }
-        return decodeAppBackup(content).toRestorePreview()
+        return withContext(serializationDispatcher) { decodeAppBackup(content).toRestorePreview() }
     }
 }
 
