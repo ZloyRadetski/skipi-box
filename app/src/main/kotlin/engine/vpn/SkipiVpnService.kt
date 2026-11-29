@@ -27,7 +27,6 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
-import app.MainActivity
 import app.R
 import app.effects.resolveActiveNetworkConfig
 import app.modes.RunModeVpnService
@@ -36,7 +35,6 @@ import data.AndroidAppStateStore
 import app.modes.ProxyAppListModeBlacklist
 import app.modes.ProxyAppListModeGlobal
 import app.modes.ProxyAppListModeWhitelist
-import engine.network.NetworkDefaults
 import engine.proxy.LocalProxyLoopbackAddress
 import engine.proxy.LocalProxyRuntime
 import engine.proxy.ProxyEngineStartRequest
@@ -58,7 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -1031,24 +1028,6 @@ class SkipiVpnService : VpnService() {
         } else {
             NetworkHandoverDebounceMillis
         }
-    }
-
-    private fun ConnectivityManager.activePhysicalNetwork(): Network? {
-        val activeNetwork = activeNetwork ?: return null
-        val capabilities = getNetworkCapabilities(activeNetwork) ?: return null
-        return activeNetwork.takeIf {
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        }
-    }
-
-    private fun ConnectivityManager.linkFingerprint(network: Network?): String? {
-        val properties = network?.let(::getLinkProperties) ?: return null
-        return physicalLinkFingerprint(
-            interfaceName = properties.interfaceName,
-            addresses = properties.linkAddresses.map { link -> link.address.address },
-        )
     }
 
     private fun updateUnderlyingNetworks(network: Network?) {

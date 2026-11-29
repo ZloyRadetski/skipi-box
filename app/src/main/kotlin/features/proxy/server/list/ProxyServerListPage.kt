@@ -9,31 +9,22 @@ import app.skipi.app.home.resolveProxyHomeServerStep
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.Job
@@ -49,13 +40,11 @@ import app.LocalNavigator
 import app.navigation.route
 import app.skipi.ui.navigation.SkipiTool
 import app.LocalUpdateAppState
-import app.AppState
 import app.ProxyServerState
 import app.SubscriptionGroupState
 import app.R
 import app.withTunnelStopped
 import app.isTestingLatency
-import app.activeTrafficConfig
 import app.activeTunnelTargetDisplayName
 import app.collectProxyHomeAppState
 import app.modes.ProxyServerListSortDefault
@@ -79,28 +68,19 @@ import features.subscription.usecase.toSubscriptionFetchOptions
 import features.subscription.usecase.AndroidSubscriptionRefreshBatchRunner
 import features.subscription.usecase.updateSubscriptions
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
-import ui.AppTheme
 import app.skipi.ui.layout.pageContentPaddingWithCutout
-import app.skipi.ui.layout.pageListPadding
 import app.skipi.ui.layout.pageWindowPadding
 import app.skipi.ui.components.DeleteConfirmationDialog
 import app.skipi.app.home.ProxyHomeCopyFormat
-import app.skipi.app.home.ProxyHomeTunnelIp
 import app.skipi.app.home.resolveProxyHomeLatencyTimeoutMillis
 import app.skipi.app.home.resolveProxyHomeLatencyUrl
-import app.skipi.app.home.lookupHostAddress
-import app.skipi.app.home.resolveTunnelIpWithServerFallback
-import features.proxy.server.model.connectionEndpointOrNull
 import features.tools.AndroidDiagnostics
 import app.skipi.app.home.ProxyHomeAction
 import app.skipi.app.proxy.ProxyServerStopOutcome
@@ -114,7 +94,6 @@ import app.skipi.app.store.SharedApplicationActionOutcome
 import app.skipi.app.home.ProxyHomeEffect
 import app.skipi.app.home.ProxyHomeEffectHandler
 import app.skipi.app.home.ProxyHomeImportSource
-import app.skipi.app.home.ProxyHomeInput
 import app.skipi.app.home.ProxyHomePresentation
 import app.skipi.app.home.ProxyHomeQrPayload
 import app.skipi.app.home.ProxyHomeServerKind
@@ -128,20 +107,14 @@ import app.skipi.ui.home.rememberSaveableProxyHomeDialogsState
 import data.repository.toSubscriptionRecord
 import app.skipi.ui.text.formatTemplate
 import platform.TunnelConnectRequest
-import platform.TunnelFailure
 import platform.TunnelPhase
-import platform.TunnelSnapshot
 import features.proxy.server.model.StrategyGroupConstants
 import features.proxy.server.usecase.ProxyServerCopyTextResult
 import features.proxy.server.usecase.ProxyServerCopyTextType
 import features.proxy.server.usecase.proxyServerCopyText
 import app.skipi.ui.server.validation.rememberProxyServerValidationMessageResolver
-import features.settings.currentTunnelMemoryPssKb
-import features.settings.formatTunnelMemory
-import app.proxyServerIdFromOutboundTag
 import app.navigation.TrafficConfigEditorSection
 import ui.clipboard.setPlainText
-import java.net.URI
 import utils.runCatchingCancellable
 
 private const val ProxyServerEditResultKey = "proxy-server-edit-result"
@@ -153,8 +126,10 @@ fun ProxyServerListPage(
 ) {
     val isWideScreen = LocalIsWideScreen.current
     val stateStore = LocalAppStateStore.current
-    val appState by stateStore.collectProxyHomeAppState()
-    val proxyListState by stateStore.collectProxyServerListState()
+    val appStateHolder = stateStore.collectProxyHomeAppState()
+    val appState by appStateHolder
+    val proxyListStateHolder = stateStore.collectProxyServerListState()
+    val proxyListState by proxyListStateHolder
     val updateAppState = LocalUpdateAppState.current
     val latestUpdateAppState = rememberUpdatedState(updateAppState)
     val navigator = LocalNavigator.current
@@ -217,7 +192,8 @@ fun ProxyServerListPage(
     fun updateHomePresentation(action: ProxyHomeAction) {
         homePresentation = reduceProxyHomePresentation(homePresentation, action)
     }
-    var serviceOperationInProgress by remember { mutableStateOf(false) }
+    val serviceOperationState = remember { mutableStateOf(false) }
+    var serviceOperationInProgress by serviceOperationState
     var homeDialogs by rememberSaveableProxyHomeDialogsState<
         ProxyServerState,
         SubscriptionGroupState,
@@ -685,76 +661,10 @@ fun ProxyServerListPage(
         groupNames = homeGroupState.groupNames,
         unknownGroupName = unknownGroupName,
     )
-    var measuredTunnelSnapshot by remember { mutableStateOf(TunnelSnapshot()) }
-    LaunchedEffect(tunnelController, proxyRunning, serviceOperationInProgress) {
-        do {
-            measuredTunnelSnapshot = runCatchingCancellable { tunnelController.snapshot() }
-                .getOrElse { failure ->
-                    TunnelSnapshot(
-                        phase = TunnelPhase.Failed,
-                        failure = TunnelFailure(
-                            code = "android_tunnel_snapshot_failed",
-                            message = failure.message ?: "Could not read Android VPN state.",
-                            recoverable = true,
-                        ),
-                    )
-                }
-            if (!serviceOperationInProgress) break
-            kotlinx.coroutines.delay(250)
-        } while (true)
-    }
-    val tunnelSnapshot = measuredTunnelSnapshot
+    val tunnelSnapshot = rememberHomeTunnelSnapshot(tunnelController, proxyRunning, serviceOperationState)
     val connectionClock = remember(context) { (context.applicationContext as app.SkipiApplication).connectionClock }
-    val memoryLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val tunnelMemoryKb by produceState(
-        initialValue = 0L,
-        context,
-        proxyRunning,
-        proxyListState.showTunnelMemoryOnHome,
-        memoryLifecycleOwner,
-    ) {
-        // The key changes with both flags, so a disabled counter needs no polling loop at all.
-        if (!proxyRunning || !proxyListState.showTunnelMemoryOnHome) {
-            value = 0L
-            return@produceState
-        }
-        // Poll only while the app is visible: a backgrounded screen must not wake the CPU every 3 s.
-        memoryLifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (true) {
-                // Reflection, JSON and a binder call: keep them off the UI thread.
-                value = kotlinx.coroutines.withContext(Dispatchers.IO) { context.currentTunnelMemoryPssKb() }
-                kotlinx.coroutines.delay(3_000)
-            }
-        }
-    }
-    val runtimeOutboundMetric = if (
-        proxyRunning && proxyListState.showTunnelMemoryOnHome && tunnelMemoryKb > 0L
-    ) {
-        formatTunnelMemory(tunnelMemoryKb)
-    } else {
-        null
-    }
-    // The address is re-resolved whenever the tunnel (re)starts or another server becomes active, and
-    // not at all while the tile is switched off.
-    val tunnelIp by produceState<ProxyHomeTunnelIp?>(
-        initialValue = null,
-        context,
-        proxyRunning,
-        proxyListState.showTunnelIpOnHome,
-        appState.selectedProxyServerId,
-    ) {
-        value = null
-        if (!proxyRunning || !proxyListState.showTunnelIpOnHome) return@produceState
-        // The tile shows the config's server address (a domain resolved) until the public one is known.
-        val serverHost = appState.proxyServers.firstOrNull { it.id == appState.selectedProxyServerId }
-            ?.server?.connectionEndpointOrNull()?.host
-        resolveTunnelIpWithServerFallback(
-            serverHost = serverHost,
-            lookupHost = ::lookupHostAddress,
-            publish = { value = it },
-            fetch = { AndroidDiagnostics.fetchIpInfo(context) },
-        )
-    }
+    val runtimeOutboundMetric = rememberHomeRuntimeOutboundMetric(context, proxyRunning, proxyListStateHolder)
+    val tunnelIp = rememberHomeTunnelIp(context, proxyRunning, proxyListStateHolder, appStateHolder)
     val directName = stringResource(R.string.routing_outbound_direct)
     val blockName = stringResource(R.string.routing_outbound_block)
     // Only shown while the tunnel runs, and resolving it applies the active profile to every server.

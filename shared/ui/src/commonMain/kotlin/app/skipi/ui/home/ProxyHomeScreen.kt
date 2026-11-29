@@ -3,9 +3,7 @@
 
 package app.skipi.ui.home
 
-import app.skipi.app.home.requiredActionId
 import app.skipi.ui.components.SkipiSearchField
-import app.skipi.ui.components.pullRefreshHeaderHeightPx
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -14,7 +12,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import app.skipi.ui.navigation.OnNavigationReselect
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
@@ -30,25 +27,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -58,9 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
@@ -68,20 +51,14 @@ import androidx.compose.ui.unit.dp
 import app.skipi.app.home.ProxyHomeAction
 import app.skipi.app.home.ProxyHomeActionId
 import app.skipi.app.home.ProxyHomeConnectionMode
-import app.skipi.app.home.ProxyHomeGroupHeader
-import app.skipi.app.home.ProxyHomeGroupKind
 import app.skipi.app.home.ProxyHomeImportSource
 import app.skipi.app.home.ProxyHomePageUiState
-import app.skipi.app.home.ProxyHomeServerKind
 import app.skipi.app.home.ProxyHomeSortMode
 import app.skipi.app.home.ProxyHomeStore
 import app.skipi.app.home.ProxyHomeUiState
 import app.skipi.app.home.ProxyHomeButtonPosition
 import app.skipi.app.home.compactPingAction
 import app.skipi.app.home.groupHeader
-import app.skipi.ui.components.longPressReorderDragHandle
-import app.skipi.ui.components.rememberReorderableGridStateByKey
-import app.skipi.ui.components.rememberReorderableScrollThresholdPadding
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_more
 import app.skipi.ui.resources.home_action_add_server
@@ -89,8 +66,6 @@ import app.skipi.ui.resources.home_action_add_subscription
 import app.skipi.ui.resources.home_action_refresh_subscription
 import app.skipi.ui.resources.home_action_refreshing
 import app.skipi.ui.resources.home_action_add_subscription
-import app.skipi.ui.resources.home_empty_search
-import app.skipi.ui.resources.home_empty_servers
 import app.skipi.ui.resources.home_search_servers
 import app.skipi.ui.resources.proxy_server_list_option_sort
 import app.skipi.ui.resources.proxy_server_list_update_subscriptions
@@ -101,9 +76,6 @@ import app.skipi.ui.resources.subscriptions_refreshed
 import app.skipi.ui.theme.SkipiTheme
 import app.skipi.ui.theme.SkipiVisualProfile
 import app.skipi.ui.theme.SkipiWindowClass
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.skipi.ui.navigation.SkipiNavigationAction
 import app.skipi.ui.navigation.SkipiTool
@@ -111,7 +83,6 @@ import app.skipi.ui.navigation.label
 import app.skipi.ui.navigation.skipiToolFromMenuId
 import app.skipi.ui.navigation.skipiToolMenuId
 import org.jetbrains.compose.resources.stringResource
-import sh.calvin.reorderable.ReorderableItem
 
 /**
  * Unified adaptive Home screen for both Android and Desktop.
@@ -690,34 +661,7 @@ val easterEgg = rememberHeaderEasterEggState()
                             groupSelector = groupSelectorContent,
                             scrollingHeader = if (pinConnection) null else {
                                 {
-                                    val showSearch = state.searchEnabled && state.isSearchVisible
-                                    Column {
-                                        HomeConnectionPanel(
-                                            state = state,
-                                            compact = isCompact,
-                                            onToggle = { send(ProxyHomeAction.ToggleTunnel) },
-                                            modifier = Modifier.fillMaxWidth().padding(
-                                                bottom = if (showSearch) {
-                                                    SkipiTheme.spacing.small
-                                                } else {
-                                                    0.dp
-                                                },
-                                            ),
-                                            showCardPowerControl = !showFloatingPower,
-                                        )
-                                        AnimatedVisibility(
-                                            visible = showSearch,
-                                            enter = fadeIn() + expandVertically(),
-                                            exit = shrinkVertically() + fadeOut(),
-                                        ) {
-                                            SkipiSearchField(
-                                                value = state.searchQuery,
-                                                onValueChange = { query -> send(ProxyHomeAction.SetSearchQuery(query)) },
-                                                placeholder = stringResource(Res.string.home_search_servers),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
-                                    }
+                                    ScrollingConnectionHeader(state, isCompact, showFloatingPower, send)
                                 }
                             },
                             onAction = send,
@@ -745,34 +689,7 @@ val easterEgg = rememberHeaderEasterEggState()
                                 groupSelector = groupSelectorContent,
                                 scrollingHeader = if (pinConnection) null else {
                                     {
-                                        val showSearch = state.searchEnabled && state.isSearchVisible
-                                        Column {
-                                            HomeConnectionPanel(
-                                                state = state,
-                                                compact = isCompact,
-                                                onToggle = { send(ProxyHomeAction.ToggleTunnel) },
-                                                modifier = Modifier.fillMaxWidth().padding(
-                                                    bottom = if (showSearch) {
-                                                        SkipiTheme.spacing.small
-                                                    } else {
-                                                        0.dp
-                                                    },
-                                                ),
-                                                showCardPowerControl = !showFloatingPower,
-                                            )
-                                            AnimatedVisibility(
-                                                visible = showSearch,
-                                                enter = fadeIn() + expandVertically(),
-                                                exit = shrinkVertically() + fadeOut(),
-                                            ) {
-                                                SkipiSearchField(
-                                                    value = state.searchQuery,
-                                                    onValueChange = { query -> send(ProxyHomeAction.SetSearchQuery(query)) },
-                                                    placeholder = stringResource(Res.string.home_search_servers),
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                )
-                                            }
-                                        }
+                                        ScrollingConnectionHeader(state, isCompact, showFloatingPower, send)
                                     }
                                 },
                                 onAction = send,
@@ -821,417 +738,43 @@ val easterEgg = rememberHeaderEasterEggState()
     }
 }
 
-private fun LazyGridScope.proxyHomeGroupSection(
-    groupSelector: (@Composable () -> Unit)?,
-) {
-    if (groupSelector == null) return
-    item(
-        key = "proxy-groups-selector",
-        span = { GridItemSpan(maxLineSpan) },
-        contentType = "proxy-groups-selector",
-    ) {
-        Box(Modifier.fillMaxWidth().padding(bottom = SkipiTheme.spacing.small)) {
-            groupSelector()
-        }
-    }
-}
-
+/** The connection panel and search field that scroll with the server list when the panel is not pinned. */
 @Composable
-private fun PageServerGrid(
-    page: ProxyHomePageUiState,
-    rowContext: ServerRowContext,
-    groupHeader: ProxyHomeGroupHeader?,
-    hasAnyServers: Boolean,
-    availableImportSources: Set<ProxyHomeImportSource>,
-    availableServerKinds: Set<ProxyHomeServerKind>,
-    contentPadding: PaddingValues,
-    pullRefreshController: SkipiPullToRefreshController?,
-    pullRefreshPresentation: SkipiPullRefreshPresentation,
-    groupSelector: (@Composable () -> Unit)?,
-    scrollingHeader: (@Composable () -> Unit)?,
-    onAction: (ProxyHomeAction) -> Unit,
-    modifier: Modifier = Modifier,
+private fun ScrollingConnectionHeader(
+    state: ProxyHomeUiState,
+    isCompact: Boolean,
+    showFloatingPower: Boolean,
+    send: (ProxyHomeAction) -> Unit,
 ) {
-    val pageServers = page.servers
-    val subscription = page.subscription
-    val subscriptionGroup = page.group.kind == ProxyHomeGroupKind.Subscription
-    // Manual servers, the user's proxy groups and balancers get a subscription's panel with a ping-only header.
-    val panelGroup = (subscriptionGroup && subscription != null) || groupHeader != null
-    val panelExpanded = page.subscriptionExpanded
-    val providerSurface = SkipiTheme.colors.surface
-    val providerBorder = Color.Transparent
-    val providerDivider = SkipiTheme.colors.onSurface.copy(alpha = 0.08f)
-    val gridState = rememberLazyGridState()
-    OnNavigationReselect { gridState.animateScrollToItem(0) }
-    val reorderEnabled = proxyHomeCanReorderServers(
-        sortMode = rowContext.sortMode,
-        searchQuery = rowContext.searchQuery,
-        visibleServerCount = pageServers.size,
-    ) && rowContext.canUse(ProxyHomeActionId.ReorderServer)
-    val reorderableState = rememberReorderableGridStateByKey(
-        lazyGridState = gridState,
-        hapticFeedback = LocalHapticFeedback.current,
-        scrollThresholdPadding = rememberReorderableScrollThresholdPadding(
-            bottom = contentPadding.calculateBottomPadding(),
-        ),
-    ) { fromKey, toKey ->
-        if (!reorderEnabled) return@rememberReorderableGridStateByKey
-        val fromServerId = pageServers.firstOrNull { server -> "server-${server.id}" == fromKey }?.id
-            ?: return@rememberReorderableGridStateByKey
-        val toServerId = pageServers.firstOrNull { server -> "server-${server.id}" == toKey }?.id
-            ?: return@rememberReorderableGridStateByKey
-        onAction(ProxyHomeAction.ReorderServer(fromServerId, toServerId))
-    }
-    val pullRefreshBaseHeightPx = with(LocalDensity.current) {
-        (pullRefreshPresentation.circleSize + 32.dp).toPx()
-    }
-    Box(modifier = modifier.fillMaxSize()) {
-      LazyVerticalGrid(
-        columns = GridCells.Fixed(1),
-        state = gridState,
-        modifier = Modifier.fillMaxSize()
-            .then(pullRefreshController?.let { controller ->
-                Modifier
-                    .skipiPullToRefresh(controller)
-                    .graphicsLayer {
-                        translationY = pullRefreshHeaderHeightPx(controller, pullRefreshBaseHeightPx)
-                    }
-            } ?: Modifier),
-        contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(0.dp),
-        horizontalArrangement = Arrangement.spacedBy(SkipiTheme.spacing.small),
-      ) {
-        if (scrollingHeader != null) {
-            item(key = "scrolling-header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
-                Box(Modifier.padding(bottom = SkipiTheme.spacing.small)) {
-                    scrollingHeader()
-                }
-            }
-        }
-        if (panelGroup) {
-            proxyHomeGroupSection(groupSelector)
-            item(key = "group-header-${page.group.id}", span = { GridItemSpan(maxLineSpan) }, contentType = "subscription") {
-                SkipiSubscriptionServerPanelSegment(
-                    segment = if (panelExpanded) {
-                        SkipiSubscriptionPanelSegment.ExpandedHeader
-                    } else {
-                        SkipiSubscriptionPanelSegment.CollapsedHeader
-                    },
-                    surfaceColor = providerSurface,
-                    borderColor = providerBorder,
-                    dividerColor = providerDivider,
-                ) {
-                    if (groupHeader != null) {
-                        HomeProxyGroupCard(
-                            groupId = page.group.id,
-                            header = groupHeader,
-                            expanded = panelExpanded,
-                            onToggleExpanded = { onAction(ProxyHomeAction.ToggleSubscriptionExpanded(page.group.id)) },
-                            onAction = onAction,
-                        )
-                    } else if (subscription != null) {
-                        HomeSubscriptionCard(
-                            subscription = subscription,
-                            expanded = page.subscriptionExpanded,
-                            onToggleExpanded = { onAction(ProxyHomeAction.ToggleSubscriptionExpanded(page.group.id)) },
-                            context = rowContext,
-                            onAction = onAction,
-                        )
-                    }
-                }
-            }
-            if (panelExpanded) {
-                if (pageServers.isEmpty()) {
-                    item(key = "subscription-empty-${page.group.id}", span = { GridItemSpan(maxLineSpan) }, contentType = "subscription_empty") {
-                        SkipiSubscriptionServerPanelSegment(
-                            segment = SkipiSubscriptionPanelSegment.LastBody,
-                            surfaceColor = providerSurface,
-                            borderColor = providerBorder,
-                            dividerColor = providerDivider,
-                        ) {
-                            Text(
-                                text = stringResource(if (rowContext.searchQuery.isNotBlank()) Res.string.home_empty_search else Res.string.home_empty_servers),
-                                color = SkipiTheme.colors.onSurfaceVariant,
-                                style = SkipiTheme.typography.bodyMedium,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = SkipiTheme.spacing.medium, vertical = SkipiTheme.spacing.large),
-                            )
-                        }
-                    }
+    val showSearch = state.searchEnabled && state.isSearchVisible
+    Column {
+        HomeConnectionPanel(
+            state = state,
+            compact = isCompact,
+            onToggle = { send(ProxyHomeAction.ToggleTunnel) },
+            modifier = Modifier.fillMaxWidth().padding(
+                bottom = if (showSearch) {
+                    SkipiTheme.spacing.small
                 } else {
-                    itemsIndexed(
-                        items = pageServers,
-                        key = { _, server -> "server-${server.id}" },
-                        span = { _, _ -> GridItemSpan(maxLineSpan) },
-                        contentType = { _, _ -> "subscription_server" },
-                    ) { serverIndex, server ->
-                        val segment = if (serverIndex == pageServers.lastIndex) {
-                            SkipiSubscriptionPanelSegment.LastBody
-                        } else {
-                            SkipiSubscriptionPanelSegment.Body
-                        }
-                        ReorderableItem(
-                            state = reorderableState.reorderableState,
-                            key = "server-${server.id}",
-                            enabled = reorderEnabled,
-                            // Rows appear and disappear instantly; the default spring would animate every row.
-                            animateItemModifier = Modifier,
-                        ) { isDragging ->
-                            val dragModifier = Modifier.longPressReorderDragHandle(
-                                scope = this,
-                                enabled = reorderEnabled,
-                                state = reorderableState,
-                            )
-                            SkipiSubscriptionServerPanelSegment(
-                                segment = segment,
-                                surfaceColor = providerSurface,
-                                borderColor = providerBorder,
-                                dividerColor = providerDivider,
-                            ) {
-                                ServerListItem(
-                                    server = server,
-                                    context = rowContext,
-                                    serverIndex = serverIndex,
-                                    totalServers = pageServers.size,
-                                    inSubscriptionGroup = true,
-                                    isDragging = isDragging && reorderEnabled,
-                                    dragModifier = dragModifier,
-                                    onAction = onAction,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 6.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            if (!subscriptionGroup) {
-                proxyHomeGroupSection(groupSelector)
-            }
-            if (pageServers.isEmpty()) {
-                item(key = "empty-server-list", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                    Box(Modifier.padding(bottom = SkipiTheme.spacing.small)) {
-                        val hasSearch = rowContext.searchQuery.isNotBlank()
-                        EmptyServerListCard(
-                            hasSearch = hasSearch,
-                            actions = proxyHomeEmptyStateActions(
-                                hasAnyServers = hasAnyServers,
-                                hasSearch = hasSearch,
-                                canAddSubscription = rowContext.canUse(ProxyHomeActionId.AddSubscription),
-                                canImport = rowContext.canUse(ProxyHomeActionId.ImportServers),
-                                importSources = availableImportSources,
-                                canAddServer = rowContext.canUse(ProxyHomeActionId.AddServer) &&
-                                    availableServerKinds.isNotEmpty(),
-                            ),
-                            canAddSubscription = rowContext.canUse(ProxyHomeActionId.AddSubscription),
-                            serverKinds = availableServerKinds.takeIf {
-                                rowContext.canUse(ProxyHomeActionId.AddServer)
-                            }.orEmpty(),
-                            onAction = onAction,
-                        )
-                    }
-                }
-            } else {
-                itemsIndexed(
-                    items = pageServers,
-                    key = { _, server -> "server-${server.id}" },
-                    contentType = { _, _ -> "server" },
-                ) { serverIndex, server ->
-                    ReorderableItem(
-                        state = reorderableState.reorderableState,
-                        key = "server-${server.id}",
-                        enabled = reorderEnabled,
-                        animateItemModifier = Modifier,
-                    ) { isDragging ->
-                        val dragModifier = Modifier.longPressReorderDragHandle(
-                            scope = this,
-                            enabled = reorderEnabled,
-                            state = reorderableState,
-                        )
-                        ServerListItem(
-                            server = server,
-                            context = rowContext,
-                            serverIndex = serverIndex,
-                            totalServers = pageServers.size,
-                            onAction = onAction,
-                            inSubscriptionGroup = subscriptionGroup,
-                            isDragging = isDragging && reorderEnabled,
-                            dragModifier = dragModifier,
-                            modifier = Modifier.padding(bottom = SkipiTheme.spacing.extraSmall),
-                        )
-                    }
-                }
-            }
-        }
-      }
-      pullRefreshController?.let { controller ->
-          SkipiPullRefreshHeader(
-              controller = controller,
-              presentation = pullRefreshPresentation,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = contentPadding.calculateTopPadding()),
-          )
-      }
-    }
-}
-
-/** `HH:MM:SS`; hours grow past two digits instead of wrapping. */
-internal fun formatSessionDuration(totalSeconds: Long): String {
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    val h = if (hours < 10) "0$hours" else "$hours"
-    val m = if (minutes < 10) "0$minutes" else "$minutes"
-    val s = if (seconds < 10) "0$seconds" else "$seconds"
-    return "$h:$m:$s"
-}
-
-/**
- * Seconds of the current session. The host's start of the connection wins; only a host that cannot
- * say when the connection began makes this screen count from when it appeared.
- */
-internal fun sessionDurationSeconds(connectedSince: TimeMark?, screenAppeared: TimeMark): Long =
-    (connectedSince ?: screenAppeared).elapsedNow().inWholeSeconds
-
-/**
- * The ticking state is returned unread: the panel must not read it, so the one-second tick
- * recomposes only the text that shows it instead of the whole connection panel.
- */
-@Composable
-internal fun rememberSessionDuration(connected: Boolean, connectedSince: TimeMark?): State<String>? {
-    if (!connected) return null
-    return produceState(initialValue = formatSessionDuration(sessionDurationSeconds(connectedSince, TimeSource.Monotonic.markNow())), connected, connectedSince) {
-        val screenAppeared = TimeSource.Monotonic.markNow()
-        while (true) {
-            value = formatSessionDuration(sessionDurationSeconds(connectedSince, screenAppeared))
-            delay(1000)
+                    0.dp
+                },
+            ),
+            showCardPowerControl = !showFloatingPower,
+        )
+        AnimatedVisibility(
+            visible = showSearch,
+            enter = fadeIn() + expandVertically(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            SkipiSearchField(
+                value = state.searchQuery,
+                onValueChange = { query -> send(ProxyHomeAction.SetSearchQuery(query)) },
+                placeholder = stringResource(Res.string.home_search_servers),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
-
-internal fun canUseHomeAction(
-    state: ProxyHomeUiState,
-    actionId: ProxyHomeActionId,
-    allowBusy: Boolean = false,
-): Boolean = canDispatchHomeAction(
-    actionId = actionId,
-    availableActions = state.availableActions,
-    busyActions = state.busyActions,
-    allowBusy = allowBusy,
-)
-
-private fun dispatchHomeIntent(
-    state: ProxyHomeUiState,
-    action: ProxyHomeAction,
-    onAction: (ProxyHomeAction) -> Unit,
-) {
-    val actionId = action.requiredActionId()
-    if (actionId == null) {
-        onAction(action)
-        return
-    }
-    if (!canUseHomeAction(state, actionId, allowBusy = actionId == ProxyHomeActionId.ToggleTunnel)) return
-    if (action is ProxyHomeAction.ToggleTunnel && !state.canToggleTunnel) return
-    val server = when (action) {
-        is ProxyHomeAction.TestServer,
-        is ProxyHomeAction.CopyServer,
-        is ProxyHomeAction.OpenStrategyMemberPicker,
-        is ProxyHomeAction.SelectStrategyMember,
-        is ProxyHomeAction.MoveServer,
-        is ProxyHomeAction.EditServer,
-        is ProxyHomeAction.DeleteServer,
-        is ProxyHomeAction.ShowServerQr -> state.servers.firstOrNull { it.id == action.serverIdOrNull() }
-            ?: state.selectedServer?.takeIf { it.id == action.serverIdOrNull() }
-        else -> null
-    }
-    val variantAvailable = when (action) {
-        is ProxyHomeAction.AddServer -> action.kind in state.availableServerKinds
-        is ProxyHomeAction.ImportServers -> action.source in state.availableImportSources
-        is ProxyHomeAction.CopyServer -> action.format in state.availableCopyFormats && action.format in (server?.availableCopyFormats.orEmpty())
-        is ProxyHomeAction.RunServerTool -> action.tool in state.availableServerTools
-        is ProxyHomeAction.OpenStrategyMemberPicker,
-        is ProxyHomeAction.SelectStrategyMember -> server?.isStrategyGroup == true
-        is ProxyHomeAction.TestServer -> server?.canTest == true
-        is ProxyHomeAction.MoveServer -> state.sortMode == ProxyHomeSortMode.Default && state.searchQuery.isBlank()
-        is ProxyHomeAction.ReorderServer -> state.sortMode == ProxyHomeSortMode.Default &&
-            action.fromServerId != action.toServerId &&
-            state.servers.any { it.id == action.fromServerId } &&
-            state.servers.any { it.id == action.toServerId }
-        is ProxyHomeAction.TestGroup -> state.groups.any { it.id == action.groupId && it.enabled && it.serverCount > 0 }
-        is ProxyHomeAction.EditGroup -> action.groupId == null || state.groups.any { it.id == action.groupId && it.canEdit }
-        is ProxyHomeAction.DeleteGroup -> state.groups.any { it.id == action.groupId && it.canDelete }
-        is ProxyHomeAction.MoveGroup -> state.groups.any { it.id == action.groupId && it.canMove }
-        is ProxyHomeAction.OpenExternalLink -> action.url.isNotBlank()
-        else -> true
-    }
-    if (variantAvailable) onAction(action)
-}
-
-private fun ProxyHomeAction.serverIdOrNull(): String? = when (this) {
-    is ProxyHomeAction.TestServer -> serverId
-    is ProxyHomeAction.CopyServer -> id
-    is ProxyHomeAction.OpenStrategyMemberPicker -> serverId
-    is ProxyHomeAction.SelectStrategyMember -> serverId
-    is ProxyHomeAction.MoveServer -> serverId
-    is ProxyHomeAction.EditServer -> id
-    is ProxyHomeAction.DeleteServer -> id
-    is ProxyHomeAction.ShowServerQr -> id
-    else -> null
-}
-
-internal fun proxyHomeAddMenuIds(
-    canAddSubscription: Boolean,
-    canImport: Boolean,
-    importSources: Set<ProxyHomeImportSource>,
-    canAddServer: Boolean,
-): List<String> = buildList {
-    if (canAddSubscription) add("add-subscription")
-    if (canImport) {
-        if (ProxyHomeImportSource.Clipboard in importSources) add("import:" + ProxyHomeImportSource.Clipboard.name)
-        if (ProxyHomeImportSource.QrCode in importSources) add("import:" + ProxyHomeImportSource.QrCode.name)
-    }
-    if (canAddServer) add("add-server")
-}
-
-/** Buttons of the first-run Home: shown only while there is no server at all. */
-internal data class ProxyHomeEmptyStateActions(
-    val paste: Boolean,
-    val add: Boolean,
-    val scanQr: Boolean,
-) {
-    val any: Boolean get() = paste || add || scanQr
-}
-
-internal fun proxyHomeEmptyStateActions(
-    hasAnyServers: Boolean,
-    hasSearch: Boolean,
-    canAddSubscription: Boolean,
-    canImport: Boolean,
-    importSources: Set<ProxyHomeImportSource>,
-    canAddServer: Boolean,
-): ProxyHomeEmptyStateActions {
-    if (hasAnyServers || hasSearch) return ProxyHomeEmptyStateActions(paste = false, add = false, scanQr = false)
-    return ProxyHomeEmptyStateActions(
-        paste = canImport && ProxyHomeImportSource.Clipboard in importSources,
-        add = canAddSubscription || canAddServer,
-        scanQr = canImport && ProxyHomeImportSource.QrCode in importSources,
-    )
-}
-
-/** Entries behind the first-run "Add" button: the "+" menu without its import entries. */
-internal fun proxyHomeEmptyStateAddMenuIds(
-    canAddSubscription: Boolean,
-    canAddServer: Boolean,
-): List<String> = proxyHomeAddMenuIds(
-    canAddSubscription = canAddSubscription,
-    canImport = false,
-    importSources = emptySet(),
-    canAddServer = canAddServer,
-)
 
 /**
  * The group a settled pager page should select, or null when the pager must not override the selection:

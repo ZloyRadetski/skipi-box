@@ -61,7 +61,7 @@ internal fun FrameWindowScope.DesktopWindowChrome(background: Color, isDark: Boo
     }
 }
 
-private fun isWindowsHost(): Boolean =
+internal fun isWindowsHost(): Boolean =
     System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true)
 
 private const val DwmaUseImmersiveDarkMode = 20

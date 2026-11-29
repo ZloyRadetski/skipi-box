@@ -57,7 +57,8 @@ class SettingsSearchSourceTest {
     @Test
     fun everyRowOfASettingsPageIsInTheCatalog() {
         val pages = sources(File(shared, "settings")) + File(shared, "updater/SkipiAppUpdatesSettingsCard.kt") +
-            File(desktop, "settings/DesktopSettingsScreen.kt") + File(desktop, "tunnel/DesktopVpnSettings.kt")
+            File(desktop, "settings/DesktopSettingsScreen.kt") + File(desktop, "settings/DesktopSettingsPages.kt") +
+            File(desktop, "settings/DesktopDiagnosticsAndAboutSettings.kt") + File(desktop, "tunnel/DesktopVpnSettings.kt")
         // Sheets and dialogs are opened from a row, which is what the search finds.
         val rowFiles = pages.filterNot { file ->
             file.name.endsWith("Sheet.kt") || file.name.endsWith("Dialog.kt") || file.name == "SkipiUrlSchemesScreen.kt" ||

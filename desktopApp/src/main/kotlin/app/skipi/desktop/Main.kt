@@ -59,7 +59,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
@@ -106,9 +105,7 @@ import app.skipi.app.subscription.SubscriptionRefreshLoader
 import app.skipi.ui.subscription.toSubscriptionRecord
 import app.skipi.ui.home.formatSubscriptionInstallMessage
 import app.skipi.ui.navigation.SkipiMainDestination
-import app.skipi.ui.navigation.SkipiExpressiveNavigationBar
 import app.skipi.ui.navigation.LocalNavigationReselectToken
-import app.skipi.ui.navigation.SkipiSidebarNavigation
 import app.skipi.ui.navigation.SkipiSidebarInnerCorners
 import app.skipi.ui.navigation.SkipiNavigationAction
 import app.skipi.ui.navigation.SkipiTool
@@ -118,7 +115,6 @@ import app.skipi.ui.updater.SkipiAppUpdateBanner
 import features.logs.CoreLogTailerPollingPolicy
 import features.updater.AppUpdateDownloadStatus
 import features.updater.bannerModel
-import app.skipi.ui.navigation.navigationBarSizeForSetting
 import app.skipi.ui.navigation.SkipiExpressiveNavigationColors
 import app.skipi.ui.theme.SkipiTheme
 import app.skipi.ui.resources.Res
@@ -251,65 +247,6 @@ fun main(args: Array<String>) {
     moveAutostartToElevatedTask(startupSettings, elevated)
     healAutostartAtStart(startupSettings)
     runDesktopApplication(hidden = launch.hidden, incomingLinks = incomingLinks, initialSettings = startupSettings)
-}
-
-/** The login entry names the launcher of the last registration; a moved AppImage leaves it pointing at nothing. */
-private fun healAutostartAtStart(settings: DesktopAppSettings?) {
-    if (settings?.launchOnLogin != true) return
-    val launcher = resolveAutostartLauncher(ProcessHandle.current().info().command().orElse(null)).getOrNull() ?: return
-    Thread {
-        healAutostart(desktopAutostartFor(), launchOnLogin = true, launcher = launcher)
-            .onFailure { error -> DesktopLogger.warn("Autostart", "The login entry could not be refreshed", error) }
-    }.apply { isDaemon = true }.start()
-}
-
-/** Run by the instance that stays up, off the start-up path: the system tools take a moment. */
-private fun registerUrlSchemeAtStart() {
-    val scheme = desktopUrlSchemeFor() ?: return
-    val launcher = resolveAutostartLauncher(ProcessHandle.current().info().command().orElse(null)).getOrNull() ?: return
-    Thread {
-        scheme.register(launcher)
-            .onFailure { error -> DesktopLogger.warn("Links", "skipi:// links could not be registered", error) }
-    }.apply { isDaemon = true }.start()
-}
-
-/**
- * An elevated copy with TUN mode on and start at login wanted replaces the login entry with a logon
- * task that has the highest rights, so the next login starts elevated without a UAC prompt.
- */
-private fun moveAutostartToElevatedTask(settings: DesktopAppSettings?, elevated: Boolean) {
-    if (!isWindowsHost()) return
-    if (settings == null) return
-    if (!shouldRegisterElevatedAutostart(settings.launchOnLogin, settings.enableTunMode, elevated)) return
-    val launcher = resolveAutostartLauncher(ProcessHandle.current().info().command().orElse(null)).getOrNull() ?: return
-    Thread {
-        desktopAutostartFor().apply(enabled = true, launcher = launcher)
-            .onFailure { error -> DesktopLogger.warn("Autostart", "The elevated logon task could not be registered", error) }
-    }.apply { isDaemon = true }.start()
-}
-
-/**
- * TUN mode saved as on needs administrator rights on Windows, and a start from the login entry has
- * none. Hands over to an elevated copy (one UAC prompt) and reports true when it is on its way. A
- * declined prompt leaves the setting alone: the app runs on, and Connect says why TUN cannot start.
- */
-private fun isWindowsHost(): Boolean = System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true)
-
-private fun relaunchElevatedForSavedTunMode(
-    args: List<String>,
-    launch: DesktopLaunchRequest,
-    settings: DesktopAppSettings?,
-    elevated: Boolean,
-): Boolean {
-    if (!isWindowsHost()) return false
-    val tunModeEnabled = settings?.enableTunMode == true
-    if (!tunModeEnabled || !shouldRelaunchElevatedAtStart(tunModeEnabled, !elevated, launch.waitForPid != null)) return false
-    val launcher = ProcessHandle.current().info().command().orElse(null) ?: return false
-    // The elevated copy waits for this process to exit before it claims the single-instance channel.
-    val arguments = args.withoutWaitForPid() + listOf(WaitForPidOption, ProcessHandle.current().pid().toString())
-    return relaunchElevated(launcher, arguments, exitDelaySeconds = 0)
-        .onFailure { error -> DesktopLogger.warn("Instance", "TUN mode needs administrator rights and the prompt was declined", error) }
-        .isSuccess
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -2429,53 +2366,6 @@ private fun runDesktopApplication(
     }
 }
     }
-}
-
-@Composable
-private fun DesktopBottomNavigation(
-    selected: SkipiMainDestination,
-    sizeSetting: Int,
-    onSelect: (SkipiMainDestination) -> Unit,
-) {
-    val colors = SkipiTheme.colors
-    SkipiExpressiveNavigationBar(
-        selectedDestination = selected,
-        onSelect = onSelect,
-        colors = SkipiExpressiveNavigationColors(
-            surface = colors.surface,
-            accent = colors.accent,
-            onAccent = colors.onAccent,
-            onSurfaceVariant = colors.onSurfaceVariant,
-            isDark = colors.isDark,
-        ),
-        size = navigationBarSizeForSetting(sizeSetting),
-    )
-}
-
-@Composable
-private fun DesktopSidebarNavigation(
-    selected: SkipiMainDestination,
-    onSelect: (SkipiMainDestination) -> Unit,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    actions: List<SkipiNavigationAction>,
-) {
-    val colors = SkipiTheme.colors
-    SkipiSidebarNavigation(
-        showBorder = false,
-        selectedDestination = selected,
-        onSelect = onSelect,
-        actions = actions,
-        expanded = expanded,
-        onExpandedChange = onExpandedChange,
-        colors = SkipiExpressiveNavigationColors(
-            surface = colors.surface,
-            accent = colors.accent,
-            onAccent = colors.onAccent,
-            onSurfaceVariant = colors.onSurfaceVariant,
-            isDark = colors.isDark,
-        ),
-    )
 }
 
 private class DesktopSubscriptionServerStopAction {

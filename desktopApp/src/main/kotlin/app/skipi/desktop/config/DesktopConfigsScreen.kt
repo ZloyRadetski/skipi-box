@@ -3,28 +3,16 @@
 
 package app.skipi.desktop
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,27 +29,12 @@ import app.skipi.ui.resources.configs_exported_base64
 import app.skipi.ui.resources.configs_import_clipboard
 import app.skipi.ui.resources.configs_import_file
 import app.skipi.ui.resources.configs_import_url
-import app.skipi.ui.resources.common_delete
-import app.skipi.ui.resources.configs_name
 import app.skipi.ui.resources.deletion_confirmation_delete_config
-import app.skipi.ui.resources.deletion_confirmation_summary
 import app.skipi.ui.resources.desktop_config_added_to_library
 import app.skipi.ui.resources.desktop_config_copy_failed
 import app.skipi.ui.resources.desktop_config_deleted
 import app.skipi.ui.resources.desktop_config_download_failed
 import app.skipi.ui.resources.desktop_config_downloading
-import app.skipi.ui.resources.desktop_config_editor_content
-import app.skipi.ui.resources.desktop_config_editor_diagnostics
-import app.skipi.ui.resources.desktop_config_editor_edit_title
-import app.skipi.ui.resources.desktop_config_editor_groups
-import app.skipi.ui.resources.desktop_config_editor_invalid
-import app.skipi.ui.resources.desktop_config_editor_lock_updates
-import app.skipi.ui.resources.desktop_config_editor_lock_updates_summary
-import app.skipi.ui.resources.desktop_config_editor_new_title
-import app.skipi.ui.resources.desktop_config_editor_parsed
-import app.skipi.ui.resources.desktop_config_editor_rules
-import app.skipi.ui.resources.desktop_config_editor_source_url
-import app.skipi.ui.resources.desktop_config_editor_subtitle
 import app.skipi.ui.resources.desktop_config_export_failed
 import app.skipi.ui.resources.desktop_config_exported_to
 import app.skipi.ui.resources.desktop_config_import_failed
@@ -74,17 +47,11 @@ import app.skipi.ui.resources.desktop_config_source_url_empty
 import app.skipi.ui.resources.desktop_config_update_failed
 import app.skipi.ui.resources.desktop_config_updated
 import app.skipi.ui.resources.desktop_configs_save_failed
-import app.skipi.ui.resources.common_more
 import java.util.Base64
 import top.yukonga.miuix.kmp.basic.DropdownEntry
-import app.skipi.ui.components.SkipiIcon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -93,10 +60,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import features.config.TrafficConfigImportInput
@@ -105,9 +69,6 @@ import features.config.trafficConfigDocumentErrorOrNull
 import features.config.analyzeShadowrocketConfig
 import features.config.defaultShadowrocketConfig
 import app.skipi.ui.config.SkipiTrafficConfigContextMenu
-import app.skipi.ui.config.SkipiTrafficConfigRawEditor
-import app.skipi.ui.config.SkipiTrafficConfigRawEditorLabels
-import app.skipi.ui.config.SkipiTrafficConfigRawEditorState
 import app.skipi.ui.config.SkipiTrafficConfigScreen
 import app.skipi.ui.config.SkipiTrafficConfigBasicsEditorScreen
 import app.skipi.ui.config.SkipiTrafficConfigRoutingSectionScreen
@@ -142,7 +103,6 @@ import app.skipi.ui.resources.configs_per_app
 import app.skipi.ui.resources.configs_per_app_summary
 import app.skipi.ui.resources.configs_per_app_desktop_notice
 import app.skipi.ui.resources.common_cancel
-import app.skipi.ui.resources.common_save
 import app.skipi.ui.resources.resource_file_download_notification_failed
 import app.skipi.ui.resources.configs_update_locked_warning_title
 import app.skipi.ui.resources.configs_update_locked_warning_summary
@@ -161,7 +121,6 @@ import features.config.TrafficConfigState
 import features.config.withSkipiSettingsInRawConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.Toolkit
@@ -178,43 +137,7 @@ import app.skipi.ui.components.AppEntriesMenu
 private val ConfigSurface = Color(0xFF202126)
 private val ConfigBorder = Color(0xFF3C3E45)
 private val ConfigText = Color(0xFFF4F4F6)
-private val ConfigMuted = Color(0xFFA2A5AF)
-
-private data class DesktopConfigDraft(
-    val id: Int?,
-    val name: String,
-    val content: String,
-    val sourceUrl: String,
-    val updateLocked: Boolean,
-    val lastUpdatedAtMillis: Long,
-)
-
-private enum class DesktopVisualEditorSection {
-    Basics,
-    PerApp,
-    Routing,
-    Rules,
-    ProxyGroups,
-    General,
-    Dns,
-    Tunnel,
-    Network,
-    Resources,
-}
-
-private enum class DesktopProxyGroupsReturnTarget {
-    TrafficConfigCatalog,
-    Routing,
-}
-
-private data class DesktopVisualEditorSession(
-    val configId: Int,
-    val section: DesktopVisualEditorSection = DesktopVisualEditorSection.Basics,
-    val proxyGroupsReturnTarget: DesktopProxyGroupsReturnTarget = DesktopProxyGroupsReturnTarget.Routing,
-    val openGroupLine: Int? = null,
-)
-
-private class DesktopConfigEditorSaveRejected(message: String) : RuntimeException(message)
+internal val ConfigMuted = Color(0xFFA2A5AF)
 
 /** Desktop counterpart of Android's TrafficConfigPage and raw configuration editor. */
 @Composable
@@ -1108,71 +1031,3 @@ internal fun DesktopConfigsScreen(
         )
     }
 }
-
-@Composable
-private fun DesktopEditorStatusContent(message: String) {
-    Text(message, color = ConfigMuted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
-}
-
-@Composable
-private fun DesktopConfigEditor(
-    draft: DesktopConfigDraft,
-    contentPadding: PaddingValues,
-    statusMessage: String? = null,
-    onBack: (name: String, content: String, sourceUrl: String, updateLocked: Boolean) -> Unit,
-    onSave: (name: String, content: String, sourceUrl: String, updateLocked: Boolean) -> Boolean,
-) {
-    var name by remember(draft.id) { mutableStateOf(draft.name) }
-    var sourceUrl by remember(draft.id) { mutableStateOf(draft.sourceUrl) }
-    var updateLocked by remember(draft.id) { mutableStateOf(draft.updateLocked) }
-    var content by remember(draft.id) { mutableStateOf(draft.content) }
-    // The counts and diagnostics follow the text a moment after typing stops, parsed off the UI thread: a parse per
-    // keystroke lagged on a long config and pushed the saved profiles out of the analysis cache.
-    var analysis by remember(draft.id) { mutableStateOf(draft.content.analyzeShadowrocketConfig()) }
-    LaunchedEffect(content) {
-        delay(ConfigEditorAnalysisDebounceMillis)
-        analysis = withContext(Dispatchers.Default) { content.analyzeShadowrocketConfig() }
-    }
-    SkipiTrafficConfigRawEditor(
-        state = SkipiTrafficConfigRawEditorState(
-            configId = draft.id,
-            name = name,
-            sourceUrl = sourceUrl,
-            updateLocked = updateLocked,
-            content = content,
-            ruleCount = analysis.rules.size,
-            proxyGroupCount = analysis.proxyGroups.size,
-            diagnostics = analysis.diagnostics,
-        ),
-        labels = SkipiTrafficConfigRawEditorLabels(
-            newConfigTitle = stringResource(Res.string.desktop_config_editor_new_title),
-            editConfigTitle = stringResource(Res.string.desktop_config_editor_edit_title),
-            subtitle = stringResource(Res.string.desktop_config_editor_subtitle),
-            save = stringResource(Res.string.common_save),
-            name = stringResource(Res.string.configs_name),
-            sourceUrl = stringResource(Res.string.desktop_config_editor_source_url),
-            lockUpdates = stringResource(Res.string.desktop_config_editor_lock_updates),
-            lockUpdatesSummary = stringResource(Res.string.desktop_config_editor_lock_updates_summary),
-            parsedTitle = stringResource(Res.string.desktop_config_editor_parsed),
-            invalidTitle = stringResource(Res.string.desktop_config_editor_invalid),
-            rules = stringResource(Res.string.desktop_config_editor_rules),
-            proxyGroups = stringResource(Res.string.desktop_config_editor_groups),
-            diagnostics = stringResource(Res.string.desktop_config_editor_diagnostics),
-            content = stringResource(Res.string.desktop_config_editor_content),
-        ),
-        padding = contentPadding,
-        isWideScreen = true,
-        onNameChange = { name = it },
-        onSourceUrlChange = { sourceUrl = it },
-        onUpdateLockedChange = { updateLocked = it },
-        onContentChange = { content = it },
-        onBack = { onBack(name, content, sourceUrl, updateLocked) },
-        onSave = { onSave(name, content, sourceUrl, updateLocked) },
-        statusContent = statusMessage?.let { message ->
-            { DesktopEditorStatusContent(message) }
-        },
-    )
-}
-
-/** How long the raw config editor waits after the last keystroke before it parses the text again. */
-private const val ConfigEditorAnalysisDebounceMillis = 250L

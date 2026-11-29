@@ -161,7 +161,6 @@ fun SkipiAppearanceSettingsScreen(
                         capabilities = capabilities,
                         appIconTitle = appIconTitle,
                         onRequestAppIconSelection = onRequestAppIconSelection,
-                        onPickColor = { activeAppearanceColorTarget = it },
                     )
                 }
 
