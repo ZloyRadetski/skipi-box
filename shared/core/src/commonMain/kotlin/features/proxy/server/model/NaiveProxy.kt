@@ -23,8 +23,8 @@ import utils.proxyUrlRemarks
 @Serializable
 data class NaiveProxy(
     var remarks: String = "",
-    var server: String = "",
-    var port: String = "443",
+    override var server: String = "",
+    override var port: String = "443",
     var user: String = "",
     var pass: String = "",
     var quic: Boolean = false,
@@ -32,7 +32,7 @@ data class NaiveProxy(
     var sni: String = "",
     var headers: String = "",
     var concurrency: String = "",
-) : UrlProxyServer<NaiveProxy> {
+) : DirectEndpointProxyServer<NaiveProxy> {
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(remarks, "$server:$port", "Naive")
     }

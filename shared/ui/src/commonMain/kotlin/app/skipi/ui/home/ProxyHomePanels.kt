@@ -44,9 +44,10 @@ import app.skipi.ui.resources.home_delete_group
 import app.skipi.ui.resources.home_edit_group
 import app.skipi.ui.resources.subscription_delete_group
 import app.skipi.ui.resources.subscription_edit_group
-import app.skipi.ui.server.display.CountryFlagUtils
 import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.theme.SkipiTheme
+import features.proxy.server.model.extractLeadingCountryFlagOrNull
+import features.proxy.server.model.stripLeadingCountryFlag
 import features.subscription.formatSubscriptionUpdateTimestamp
 import org.jetbrains.compose.resources.stringResource
 
@@ -60,9 +61,9 @@ internal fun HomeConnectionPanel(
 ) {
     val rawTitle = state.selectedServerTitle.ifBlank { state.selectedServer?.title.orEmpty() }
     val flag = state.selectedServer?.flag
-        ?: CountryFlagUtils.extractLeadingCountryFlag(rawTitle)
+        ?: rawTitle.extractLeadingCountryFlagOrNull()
         ?: if (state.selectedServer?.isStrategyGroup == true) "⚡" else null
-    val cleanTitle = if (flag != null) CountryFlagUtils.stripLeadingCountryFlag(rawTitle).trim() else rawTitle.trim()
+    val cleanTitle = if (flag != null) rawTitle.stripLeadingCountryFlag().trim() else rawTitle.trim()
     val hasServer = state.selectedServer != null || rawTitle.isNotBlank()
     val chooseServerText = stringResource(Res.string.home_connection_choose_server)
 

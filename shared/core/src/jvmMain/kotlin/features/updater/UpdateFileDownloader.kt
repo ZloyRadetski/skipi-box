@@ -7,9 +7,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URI
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -17,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
+import platform.moveFileAtomicallyOrReplace
 
 /**
  * Downloads the release file of an update and proves it is the published one. The shared rules of both clients live
@@ -72,7 +70,7 @@ class UpdateFileDownloader(
         if (!resume) partial.delete()
         // A finished part can be left behind if the process dies between the last write and the rename.
         if (partial.isFile && isComplete(partial, expectedSize, expectedHash)) {
-            promote(partial, target)
+            moveFileAtomicallyOrReplace(partial.toPath(), target.toPath())
             emit(AppUpdateDownloadProgress.Completed(target.absolutePath))
             return@flow
         }
@@ -144,7 +142,7 @@ class UpdateFileDownloader(
                 keepPartial = false
                 throw IOException("The update does not match the published SHA-256")
             }
-            promote(partial, target)
+            moveFileAtomicallyOrReplace(partial.toPath(), target.toPath())
             emit(AppUpdateDownloadProgress.Completed(target.absolutePath))
         } catch (error: Throwable) {
             if (!keepPartial) partial.delete()
@@ -182,19 +180,6 @@ class UpdateFileDownloader(
         if (expectedSize == null && expectedHash == null) return false
         if (expectedSize != null && file.length() != expectedSize) return false
         return expectedHash == null || sha256Hex(file) == expectedHash
-    }
-
-    private fun promote(partial: File, target: File) {
-        try {
-            Files.move(
-                partial.toPath(),
-                target.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING,
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
     }
 
     private companion object {

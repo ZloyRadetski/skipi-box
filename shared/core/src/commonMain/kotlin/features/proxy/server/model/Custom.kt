@@ -20,11 +20,11 @@ data class Custom(
     var overrideInboundAndDns: Boolean = true,
     var configJson: String = "",
 ) : ProxyServer<Custom> {
-    override fun getInfo(): ProxyServerInfo {
-        // One parse of the JSON serves both the address summary and the protocol name.
-        val outbounds = configJson.customXrayConfigOutboundsOrNull()
-        return ProxyServerInfo(remarks, customXrayConfigSummary(outbounds), customXrayConfigProtocolDisplayName(outbounds))
-    }
+    // One parse of the JSON serves both the address summary and the protocol name.
+    override fun getInfo(): ProxyServerInfo = infoOf(configJson.customXrayConfigOutboundsOrNull())
+
+    internal fun infoOf(outbounds: JsonArray?): ProxyServerInfo =
+        ProxyServerInfo(remarks, customXrayConfigSummary(outbounds), customXrayConfigProtocolDisplayName(outbounds))
 
     override fun toXrayOutbound(tag: String): OutboundObject {
         throw UnsupportedOperationException("Custom proxy servers are converted by XrayConfigFactory")
@@ -52,17 +52,16 @@ data class Custom(
 }
 
 internal fun customConnectionFingerprint(configJson: String): String {
-    val primary = customXrayConfigPrimaryProxyOutbound(configJson)
+    val outbounds = configJson.customXrayConfigOutboundsOrNull()
+    val primary = outbounds.primaryProxyOutbound()
+    val endpoint = outbounds?.customProxyOutboundEndpoint()
+    val hostPort = if (endpoint != null) "${endpoint.host.lowercase()}:${endpoint.port}" else ""
     if (primary != null) {
         val protocol = primary.stringValue("protocol").orEmpty().lowercase()
         val settings = primary["settings"]?.toString().orEmpty()
         val streamSettings = primary["streamSettings"]?.toString().orEmpty()
-        val endpoint = customXrayConfigProxyOutboundEndpoint(configJson)
-        val hostPort = if (endpoint != null) "${endpoint.host.lowercase()}:${endpoint.port}" else ""
         return "custom|$protocol|$hostPort|$settings|$streamSettings"
     }
-    val endpoint = customXrayConfigProxyOutboundEndpoint(configJson)
-    val hostPort = if (endpoint != null) "${endpoint.host.lowercase()}:${endpoint.port}" else ""
     return "custom|$hostPort|${configJson.trim().hashCode()}"
 }
 
@@ -89,11 +88,22 @@ private fun MutableList<ProxyServerValidationIssue>.validateCustomXrayConfigJson
         addIssue(ProxyServerValidationError.JsonObjectRequired, "custom JSON")
         return
     }
+    validateCustomXrayConfigOutbounds(config)
+}
+
+private fun MutableList<ProxyServerValidationIssue>.validateCustomXrayConfigOutbounds(config: JsonObject) {
     val outbounds = config["outbounds"] as? JsonArray
     if (outbounds.isNullOrEmpty()) {
         addIssue(ProxyServerValidationError.RequiredField, "custom JSON outbounds")
     }
 }
+
+/** The checks of [Custom.validateFull] for a config the caller has already parsed. */
+internal fun validateParsedCustomXrayConfig(remarks: String, config: JsonObject): List<ProxyServerValidationIssue> =
+    buildList {
+        validateRemarks(remarks)
+        validateCustomXrayConfigOutbounds(config)
+    }
 
 fun formatCustomXrayConfigJson(value: String): String {
     val element = CustomXrayConfigJson.parseToJsonElement(value.trim())
@@ -137,7 +147,7 @@ fun customXrayConfigProxyServerHosts(value: String): List<String> {
     return outbounds?.customProxyServerHosts().orEmpty()
 }
 
-private fun String.customXrayConfigOutboundsOrNull(): JsonArray? {
+internal fun String.customXrayConfigOutboundsOrNull(): JsonArray? {
     return runCatching {
         parseCustomXrayConfigJsonObject(this)["outbounds"] as? JsonArray
     }.getOrNull()
@@ -146,7 +156,7 @@ private fun String.customXrayConfigOutboundsOrNull(): JsonArray? {
 internal fun customXrayConfigProtocolDisplayName(value: String): String =
     customXrayConfigProtocolDisplayName(value.customXrayConfigOutboundsOrNull())
 
-private fun customXrayConfigProtocolDisplayName(outbounds: JsonArray?): String {
+internal fun customXrayConfigProtocolDisplayName(outbounds: JsonArray?): String {
     val primary = outbounds.primaryProxyOutbound()
     val rawProtocol = primary?.stringValue("protocol")?.trim()?.lowercase()
     val typeName = when (rawProtocol) {
@@ -169,8 +179,11 @@ private fun customXrayConfigProtocolDisplayName(outbounds: JsonArray?): String {
     }
 }
 
-internal fun customXrayConfigTransportDisplay(value: String): String? {
-    val primary = customXrayConfigPrimaryProxyOutbound(value) ?: return null
+internal fun customXrayConfigTransportDisplay(value: String): String? =
+    customXrayConfigTransportDisplay(value.customXrayConfigOutboundsOrNull())
+
+internal fun customXrayConfigTransportDisplay(outbounds: JsonArray?): String? {
+    val primary = outbounds.primaryProxyOutbound() ?: return null
     val protocol = primary.stringValue("protocol")?.trim()?.lowercase()
     val streamSettings = primary.objectValue("streamSettings")
     val network = streamSettings?.stringValue("network")?.trim()?.lowercase()

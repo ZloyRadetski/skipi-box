@@ -4,6 +4,8 @@
 package features.subscription
 
 import features.proxy.server.model.ProxyServer
+import features.proxy.server.model.ProxyServerInfo
+import features.proxy.server.model.displayRemarks
 
 /** A stored subscription server reduced to the fields needed for stable-ID reconciliation. */
 data class SubscriptionServerCandidate(
@@ -57,11 +59,12 @@ fun reconcileSubscriptionServers(
         incoming
     }
     val candidates = previous.map { candidate ->
+        val info = candidate.server.getInfo()
         SubscriptionServerCandidateEntry(
             candidate = candidate,
             fingerprint = candidate.server.connectionFingerprint(),
-            remarks = candidate.server.getInfo().remarks.trim(),
-            endpointKey = candidate.server.subscriptionEndpointKey(),
+            remarks = info.remarks.trim(),
+            endpointKey = info.subscriptionEndpointKey(),
         )
     }
     val candidatesByFingerprint = candidates.groupBy(SubscriptionServerCandidateEntry::fingerprint)
@@ -92,7 +95,7 @@ fun reconcileSubscriptionServers(
         var matched = fingerprintMatches.bestMatchFor(server)
 
         if (matched == null && policy.matchByEndpoint) {
-            val endpoint = server.subscriptionEndpointKey()
+            val endpoint = server.getInfo().subscriptionEndpointKey()
             val endpointMatches = endpoint
                 ?.let(candidatesByEndpoint::get)
                 .orEmpty()
@@ -151,7 +154,7 @@ private fun List<SubscriptionServerCandidateEntry>.bestMatchFor(
 ): SubscriptionServerCandidateEntry? {
     if (isEmpty()) return null
     if (size == 1) return first()
-    val remarks = server.getInfo().remarks.trim()
+    val remarks = server.displayRemarks().trim()
     return firstOrNull { entry -> entry.remarks == remarks }
         ?: if (remarksOnly) first() else firstOrNull { entry ->
             entry.remarks.contains(remarks, ignoreCase = true) || remarks.contains(entry.remarks, ignoreCase = true)
@@ -159,9 +162,8 @@ private fun List<SubscriptionServerCandidateEntry>.bestMatchFor(
         ?: first()
 }
 
-private fun ProxyServer<*>.subscriptionEndpointKey(): String? {
-    val info = getInfo()
-    val address = info.address.trim().lowercase()
+private fun ProxyServerInfo.subscriptionEndpointKey(): String? {
+    val address = address.trim().lowercase()
     if (address.isBlank() || address == ":0" || address == "0") return null
-    return "${info.protocol.lowercase()}|$address"
+    return "${protocol.lowercase()}|$address"
 }

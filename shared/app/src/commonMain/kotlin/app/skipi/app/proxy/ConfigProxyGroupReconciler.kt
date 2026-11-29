@@ -3,6 +3,8 @@
 
 package app.skipi.app.proxy
 
+import app.skipi.app.model.ProxyServerCatalog
+import app.skipi.app.model.ProxyServerRecord
 import features.config.TrafficConfigState
 import features.config.analyzeShadowrocketConfig
 import features.proxy.server.model.Custom
@@ -19,6 +21,46 @@ data class ConfigProxyGroupReconciliation(
     val nextServerId: Int,
     val selectedServerId: Int,
 )
+
+/**
+ * [reconcileConfigProxyGroups] over the store's server catalogue. A server without a subscription is in
+ * [manualGroupId]; a server keeps whether it is enabled.
+ */
+fun ProxyServerCatalog.withReconciledConfigProxyGroups(
+    trafficConfigs: List<TrafficConfigState>,
+    manualGroupId: Int,
+    autoBalancerGroupId: Int,
+    stripLeadingCountryFlag: (String) -> String,
+): ProxyServerCatalog {
+    val existingById = servers.associateBy(ProxyServerRecord::id)
+    val result = reconcileConfigProxyGroups(
+        trafficConfigs = trafficConfigs,
+        servers = servers.map { server ->
+            ProxyServerRow(
+                id = server.id,
+                groupId = server.sourceSubscriptionId ?: manualGroupId,
+                server = server.server,
+            )
+        },
+        nextServerId = nextServerId,
+        selectedServerId = selectedServerId,
+        autoBalancerGroupId = autoBalancerGroupId,
+        stripLeadingCountryFlag = stripLeadingCountryFlag,
+        retainedServerIds = retainedServerIds,
+    )
+    return copy(
+        servers = result.servers.map { row ->
+            ProxyServerRecord(
+                id = row.id,
+                server = row.server,
+                sourceSubscriptionId = row.groupId.takeIf { it != manualGroupId },
+                enabled = existingById[row.id]?.enabled ?: true,
+            )
+        },
+        nextServerId = result.nextServerId,
+        selectedServerId = result.selectedServerId,
+    )
+}
 
 /**
  * Reconciles visible `[Proxy Group]` entries into proxy records while keeping

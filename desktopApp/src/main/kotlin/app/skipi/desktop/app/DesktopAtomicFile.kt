@@ -4,12 +4,10 @@
 package app.skipi.desktop
 
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.concurrent.ConcurrentHashMap
+import platform.moveFileAtomicallyOrReplace
 
 private val writeLocks = ConcurrentHashMap<String, Any>()
 
@@ -26,11 +24,7 @@ internal fun writeTextAtomically(path: Path, text: String) {
         val temporary = Files.createTempFile(target.parent, "${target.fileName}.", ".tmp")
         try {
             Files.writeString(temporary, text, StandardCharsets.UTF_8)
-            try {
-                Files.move(temporary, target, ATOMIC_MOVE, REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temporary, target, REPLACE_EXISTING)
-            }
+            moveFileAtomicallyOrReplace(temporary, target)
         } finally {
             Files.deleteIfExists(temporary)
         }

@@ -5,6 +5,8 @@ package app.skipi.desktop
 
 import engine.xray.XrayRouteTarget
 import engine.xray.XrayRouteTargetKind
+import engine.xray.fileSystemXrayResourceTagLookup
+import engine.xray.hasXrayResourceFile
 import engine.xray.startupProxyServerDnsDomains
 import app.skipi.app.model.RoutingConfigRecord
 import app.skipi.app.proxy.ProxyServerRow
@@ -24,7 +26,6 @@ import kotlinx.serialization.json.buildJsonObject
 import platform.buildLogJson
 import engine.xray.XrayTags
 import engine.xray.validateXrayExternalDomainResources
-import features.routing.usecase.GeoDatParser
 import engine.vpn.VpnDefaults
 import engine.vpn.planAmneziaWgBridge
 import engine.vpn.withAmneziaWgBridge
@@ -99,17 +100,12 @@ object DesktopSelectedServerXrayConfigFactory {
             // A profile's external rule-sets are skipped and reported when the file is missing, never an error.
             routingDataDirectory?.takeIf { profile == null }?.let { dataDirectory ->
                 validateXrayExternalDomainResources(routing.rules) { fileName ->
-                    val file = dataDirectory.resolve(fileName).toFile()
-                    file.isFile && file.length() > 0
+                    hasXrayResourceFile(dataDirectory.toFile(), fileName)
                 }
             }
 
-            val hasResourceTag: ((String, String, String) -> Boolean)? = routingDataDirectory?.let { dataDirectory ->
-                { fileName, tag, _ ->
-                    val file = dataDirectory.resolve(fileName).toFile()
-                    file.isFile && file.length() > 0 && GeoDatParser.parseTags(file)
-                        .any { resourceTag -> resourceTag.equals(tag, ignoreCase = true) }
-                }
+            val hasResourceTag = routingDataDirectory?.let { dataDirectory ->
+                fileSystemXrayResourceTagLookup(dataDirectory.toFile())
             }
 
             val records = serverLibrary.servers.mapNotNull { stored ->

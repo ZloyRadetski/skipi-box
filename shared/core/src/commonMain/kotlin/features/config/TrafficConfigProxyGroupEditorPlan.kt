@@ -10,6 +10,7 @@ import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.StrategyGroupConstants
 import features.proxy.server.model.StrategyGroupDisplayMode
 import features.proxy.server.model.canBeUsedInGeneratedProxyPlan
+import features.proxy.server.model.displayRemarks
 
 /** Platform-independent server input used to build choices for a profile proxy group. */
 data class TrafficConfigProxyGroupServerInput(
@@ -29,7 +30,7 @@ fun trafficConfigProxyGroupServerChoices(
         .map { input ->
             ProxyGroupServerChoice(
                 id = input.id,
-                rawName = input.server.getInfo().remarks.trim(),
+                rawName = input.server.displayRemarks().trim(),
             )
         }
         .filter { choice -> choice.rawName.isNotBlank() }

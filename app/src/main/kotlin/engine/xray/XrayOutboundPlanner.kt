@@ -10,8 +10,8 @@ import app.skipi.app.proxy.ProxyServerRow
 import app.skipi.app.proxy.XrayOutboundPlanner as SharedXrayOutboundPlanner
 import app.skipi.app.proxy.XrayOutboundPlanningInput
 import app.skipi.app.proxy.resolveStrategyGroupMembers
-import app.skipi.ui.server.display.CountryFlagUtils
 import features.proxy.server.model.StrategyGroup
+import features.proxy.server.model.stripLeadingCountryFlag
 
 internal fun AppState.buildXrayOutboundPlan(selectedServer: ProxyServerState): XrayOutboundPlan {
     return SharedXrayOutboundPlanner.plan(xrayOutboundPlanningInput(selectedServer))
@@ -27,7 +27,7 @@ private fun AppState.xrayOutboundPlanningInput(selectedServer: ProxyServerState)
     enableLocalDns = effectiveLocalDnsEnabled,
     enableFragment = enableFragment,
     subscriptionPingUrl = subscriptionPingUrl,
-    stripLeadingFlag = CountryFlagUtils::stripLeadingCountryFlag,
+    stripLeadingFlag = String::stripLeadingCountryFlag,
 )
 
 /**
@@ -58,7 +58,7 @@ internal fun AppState.strategyGroupMembers(
         strategyGroup = strategyGroup,
         servers = records,
         trafficConfigContentById = trafficConfigs.associate { it.id to it.rawConfig },
-        stripLeadingFlag = CountryFlagUtils::stripLeadingCountryFlag,
+        stripLeadingFlag = String::stripLeadingCountryFlag,
         visitingStrategyGroupIds = visitingStrategyGroupIds,
     )
     // First row wins for a repeated id; indexed so a large subscription is not scanned once per member.

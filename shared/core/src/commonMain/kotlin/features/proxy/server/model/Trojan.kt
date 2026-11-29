@@ -16,10 +16,10 @@ import utils.userInfoOrNull
 data class Trojan(
     var remarks: String = "",
     var password: String = "",
-    var server: String = "",
-    var port: String = "443",
+    override var server: String = "",
+    override var port: String = "443",
     var parms: V2RayParameters = V2RayParameters(),
-) : UrlProxyServer<Trojan> {
+) : DirectEndpointProxyServer<Trojan> {
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(this.remarks, "${this.server}:${this.port}", "Trojan")
     }

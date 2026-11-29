@@ -143,11 +143,11 @@ data class LegacyVMess(
 data class VMess(
     var remarks: String = "",
     var id: String = "",
-    var server: String = "",
-    var port: String = "443",
+    override var server: String = "",
+    override var port: String = "443",
     var encryption: String = "auto",
     var parms: V2RayParameters = V2RayParameters(),
-) : UrlProxyServer<VMess> {
+) : DirectEndpointProxyServer<VMess> {
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(this.remarks, "${this.server}:${this.port}", "VMess")
     }

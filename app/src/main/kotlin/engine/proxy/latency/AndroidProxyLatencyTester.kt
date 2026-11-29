@@ -10,6 +10,7 @@ import app.ProxyServerState
 import app.skipi.app.home.resolveProxyHomeLatencyTimeoutMillis
 import app.skipi.app.home.strategyGroupLatency
 import app.activeTrafficConfig
+import engine.network.isIpAddress
 import features.logs.AppLog
 import engine.xray.XrayConfigRequest
 import engine.xray.XraySpeedTestConfigFactory
@@ -19,7 +20,6 @@ import features.resources.runtime.XrayResourceFileScope
 import engine.xray.prepareXrayCoreLogPaths
 import engine.network.NetworkDefaults
 import engine.xray.strategyGroupMembers
-import app.skipi.ui.server.display.CountryFlagUtils
 import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.Custom
 import features.proxy.server.model.HTTP
@@ -490,10 +490,6 @@ internal class AndroidProxyLatencyTester(
         return resolved
     }
 
-    private fun isIpAddress(host: String): Boolean {
-        return IPv4Regex.matches(host) || (host.contains(':') && IPv6Regex.matches(host))
-    }
-
     private suspend fun realConnectionLatency(
         appState: AppState,
         server: ProxyServerState,
@@ -757,8 +753,6 @@ private const val ColdCandidateBudgetMillis = 350L
 private const val CachedCandidateDnsTimeoutMillis = 400L
 private const val CachedCandidateConnectTimeoutMillis = 500
 private val WhitespaceRegex = Regex("\\s+")
-private val IPv4Regex = Regex("^(\\d{1,3}\\.){3}\\d{1,3}$")
-private val IPv6Regex = Regex("^[0-9a-fA-F:]+$")
 
 private fun String.resolvedPingUrl(): String {
     return trim().takeIf { value -> value.startsWith("https://") || value.startsWith("http://") }

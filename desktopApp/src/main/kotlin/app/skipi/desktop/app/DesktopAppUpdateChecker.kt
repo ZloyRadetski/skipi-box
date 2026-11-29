@@ -10,8 +10,8 @@ import features.updater.CurrentAppVersion
 import features.updater.DesktopUpdatePackage
 import features.updater.GitHubReleaseParser
 import features.updater.GitHubUpdateFetcher
+import features.updater.SharedGitHubReleaseChecker
 import features.updater.UpdateHttp
-import features.updater.runUpdateCheck
 import features.updater.ReleaseListResponse
 import features.updater.UpdateCheckResult
 import features.updater.UpdateManifestParser
@@ -38,16 +38,17 @@ internal class DesktopAppUpdateChecker(
         channel: AppUpdateChannel = AppUpdateChannel.Stable,
         desktopPackage: DesktopUpdatePackage? = null,
     ): DesktopAppUpdateCheck = when (
-        val result = runUpdateCheck(
-            fetchManifest = { fetchManifestBody(channel) },
-            parseManifest = UpdateManifestParser::parse,
-            manifestOffer = { manifest -> UpdateManifestParser.desktopOffer(manifest, current, desktopPackage) },
-            fetchReleases = {
-                ReleaseListResponse.Ok(body = fetchReleaseBody(channel), eTag = null)
+        val result = SharedGitHubReleaseChecker(
+            current = current,
+            manifestOffer = { manifest, running -> UpdateManifestParser.desktopOffer(manifest, running, desktopPackage) },
+            releaseOffer = { body, running, releaseChannel ->
+                GitHubReleaseParser.parseAvailability(body, running, releaseChannel, desktopPackage)
             },
-            isReleaseBody = { body -> GitHubReleaseParser.isReleaseBody(body, channel) },
-            releaseOffer = { body -> GitHubReleaseParser.parseAvailability(body, current, channel, desktopPackage) },
-        )
+            fetchManifest = fetchManifestBody,
+            fetchReleases = { releaseChannel, _ ->
+                ReleaseListResponse.Ok(body = fetchReleaseBody(releaseChannel), eTag = null)
+            },
+        ).check(channel)
     ) {
         is UpdateCheckResult.Success -> result.update?.let(DesktopAppUpdateCheck::Available) ?: DesktopAppUpdateCheck.UpToDate
         UpdateCheckResult.NotModified, UpdateCheckResult.Failed -> DesktopAppUpdateCheck.Failed

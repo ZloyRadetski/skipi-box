@@ -3,11 +3,9 @@
 
 package app.skipi.desktop
 
-import app.skipi.app.model.ProxyServerRecord as CatalogProxyServerRecord
 import app.skipi.app.proxy.DefaultAutoBalancerGroupId
-import app.skipi.app.proxy.ProxyServerRow as ReconciledProxyServerRecord
-import app.skipi.app.proxy.reconcileConfigProxyGroups
 import app.skipi.app.config.toTrafficConfigState
+import app.skipi.app.proxy.withReconciledConfigProxyGroups
 
 /** Bridges the latest Desktop config library into the shared generated-group catalogue operation. */
 class DesktopTrafficConfigProxyGroupReconciler(
@@ -18,36 +16,11 @@ class DesktopTrafficConfigProxyGroupReconciler(
     /** The server repository owns latest-snapshot loading, persistence, and publish-after-save. */
     suspend fun reconcile() {
         serverRepository.updateCatalog { catalog ->
-            val latestConfigLibrary = readConfigLibrary()
-            val existingById = catalog.servers.associateBy(CatalogProxyServerRecord::id)
-            val result = reconcileConfigProxyGroups(
-                trafficConfigs = latestConfigLibrary.configs.map { profile -> profile.toTrafficConfigState() },
-                servers = catalog.servers.map { server ->
-                    ReconciledProxyServerRecord(
-                        id = server.id,
-                        groupId = server.sourceSubscriptionId ?: DesktopProxyGroupIds.DefaultManualSubscriptionId,
-                        server = server.server,
-                    )
-                },
-                nextServerId = catalog.nextServerId,
-                selectedServerId = catalog.selectedServerId,
+            catalog.withReconciledConfigProxyGroups(
+                trafficConfigs = readConfigLibrary().configs.map { profile -> profile.toTrafficConfigState() },
+                manualGroupId = DesktopProxyGroupIds.DefaultManualSubscriptionId,
                 autoBalancerGroupId = DefaultAutoBalancerGroupId,
                 stripLeadingCountryFlag = stripLeadingCountryFlag,
-                retainedServerIds = catalog.retainedServerIds,
-            )
-            catalog.copy(
-                servers = result.servers.map { server ->
-                    CatalogProxyServerRecord(
-                        id = server.id,
-                        server = server.server,
-                        sourceSubscriptionId = server.groupId.takeIf {
-                            it != DesktopProxyGroupIds.DefaultManualSubscriptionId
-                        },
-                        enabled = existingById[server.id]?.enabled ?: true,
-                    )
-                },
-                nextServerId = result.nextServerId,
-                selectedServerId = result.selectedServerId,
             )
         }
     }

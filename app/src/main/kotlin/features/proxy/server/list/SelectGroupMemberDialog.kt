@@ -14,8 +14,9 @@ import app.collectAppState
 import app.skipi.ui.server.editor.GroupMemberChoice
 import app.skipi.ui.server.editor.SkipiSelectGroupMemberDialog
 import engine.xray.strategyGroupMembers
-import app.skipi.ui.server.display.CountryFlagUtils
 import features.proxy.server.model.StrategyGroup
+import features.proxy.server.model.extractLeadingCountryFlagOrNull
+import features.proxy.server.model.stripLeadingCountryFlag
 
 /** Android selector-state adapter; the shared dialog owns its presentation. */
 @Composable
@@ -37,8 +38,8 @@ internal fun SelectGroupMemberDialog(
         members.map { member ->
             val info = member.server.getInfo()
             val remarks = info.remarks
-            val flag = CountryFlagUtils.extractLeadingCountryFlag(remarks)
-            val name = CountryFlagUtils.stripLeadingCountryFlag(remarks).ifBlank { info.protocol }
+            val flag = remarks.extractLeadingCountryFlagOrNull()
+            val name = remarks.stripLeadingCountryFlag().ifBlank { info.protocol }
             GroupMemberChoice(
                 id = member.id,
                 displayName = name,

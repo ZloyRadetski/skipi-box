@@ -9,9 +9,9 @@ import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.Custom
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.StrategyGroup
+import features.proxy.server.model.StrategyGroupMemberMatcher
 import features.proxy.server.model.canBeUsedInGeneratedProxyPlan
-import features.proxy.server.model.effectiveFilterGroupIds
-import features.proxy.server.model.effectiveWholeGroupIds
+import features.proxy.server.model.displayRemarks
 import features.proxy.server.model.isCompositeProxyServer
 
 /** Resolves the currently selectable concrete members of a strategy group. */
@@ -71,20 +71,13 @@ fun resolveStrategyGroupMembers(
     fun ProxyServerRow.isSelectable(): Boolean =
         !server.isCompositeProxyServer() && (server !is Custom || server.canBeUsedInGeneratedProxyPlan())
 
-    val wholeGroupIds = strategyGroup.effectiveWholeGroupIds().toSet()
-    val wholeGroupMembers = if (wholeGroupIds.isEmpty()) emptyList() else {
-        servers.filter { row -> row.isSelectable() && row.groupId in wholeGroupIds }
+    val matcher = StrategyGroupMemberMatcher(strategyGroup)
+    val wholeGroupMembers = if (matcher.wholeGroupIds.isEmpty()) emptyList() else {
+        servers.filter { row -> row.isSelectable() && matcher.matchesWholeGroup(row.groupId) }
     }
-
-    val filter = strategyGroup.filter
-    val filterGroupIds = strategyGroup.effectiveFilterGroupIds().toSet()
-    val regex = filter.takeIf(String::isNotBlank)?.let { runCatching { Regex(it) }.getOrNull() }
-    val filteredMembers = if (filter.isBlank()) emptyList() else {
+    val filteredMembers = if (!matcher.hasFilter) emptyList() else {
         servers.filter { row ->
-            val remarks = row.server.getInfo().remarks
-            row.isSelectable() &&
-                (filterGroupIds.isEmpty() || row.groupId in filterGroupIds) &&
-                (regex?.containsMatchIn(remarks) ?: remarks.contains(filter))
+            row.isSelectable() && matcher.matchesFilter(row.groupId) { row.server.displayRemarks() }
         }
     }
     return (explicitMembers + wholeGroupMembers + filteredMembers).distinctBy(ProxyServerRow::id)
@@ -127,7 +120,7 @@ fun resolveShadowrocketPolicyGroupMembers(
             }
         } else {
             val matchingServers = servers.filter { row ->
-                val remarks = row.server.getInfo().remarks.trim()
+                val remarks = row.server.displayRemarks().trim()
                 val cleanRemarks = stripLeadingFlag(remarks).trim()
                 val cleanMember = stripLeadingFlag(member).trim()
                 (remarks.equals(member, ignoreCase = true) ||

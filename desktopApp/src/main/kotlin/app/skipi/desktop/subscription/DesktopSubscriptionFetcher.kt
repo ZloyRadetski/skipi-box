@@ -11,21 +11,8 @@ import engine.network.SocksProxyEndpoint
 import engine.network.SubscriptionHttpRequest
 import engine.network.SubscriptionHttpTransport
 import engine.network.defaultSubscriptionConnection
-import engine.network.readSubscriptionBodyAtMost
-import engine.network.decodeRawUtf8HeaderValue
-import engine.network.requireSafeAutomaticSubscriptionResourceUrl
-import engine.network.withoutFragment
 import engine.network.withAuthenticator
-import engine.network.readUtf8Limited
-import engine.network.setEmbeddedBasicAuth
-import features.subscription.SubscriptionHttpException
-import features.subscription.SubscriptionRedirectDecision
-import features.subscription.parseSubscriptionHttpErrorMessage
-import features.subscription.decideSubscriptionRedirect
-import engine.network.toIdnUrl
-import engine.network.toBasicAuthHeaderOrNull
 import features.subscription.DefaultSubscriptionUserAgent
-import features.subscription.normalizeSkipiUserAgent
 import features.config.isSingleHttpUrl
 import features.config.resolveSkipiConfigPayload
 import features.proxy.server.usecase.ProxyServerProviderUrlFetcher
@@ -36,22 +23,12 @@ import features.subscription.SubscriptionFetchResponse
 import features.subscription.SubscriptionFetchPolicy
 import features.subscription.SubscriptionMetadata
 import features.subscription.SubscriptionServerImportResult
-import features.subscription.isValidManualSubscriptionUrl
 import features.subscription.subscriptionMetadata
-import java.io.InputStream
 import java.net.HttpURLConnection
-import java.net.Inet4Address
-import java.net.InetAddress
 import java.net.Proxy
 import java.net.URI
 import java.net.URL
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.nio.charset.StandardCharsets
 import java.time.Duration
-import java.util.zip.GZIPInputStream
-import java.util.zip.InflaterInputStream
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -85,8 +62,6 @@ internal suspend fun DesktopSubscriptionFetcher.fetchSubscriptionRefreshResponse
 
 /** Desktop HTTP adapter for subscriptions. Parsing and validation stay in the shared core. */
 class DesktopSubscriptionFetcher(
-    /** Built on the first fetch: a client starts a selector thread and loads the TLS stack. */
-    private val client: Lazy<HttpClient> = DesktopSubscriptionHttpClient,
     private val maxResponseBytes: Int = MaxDesktopSubscriptionResponseBytes,
     /**
      * Optional test seam for opening HTTP connections, e.g. through a local SOCKS proxy.
@@ -296,131 +271,12 @@ class DesktopSubscriptionFetcher(
             SubscriptionFetchPolicy.maxRedirects
         }
         val maxBodyBytes = if (automaticResource) maxResponseBytes else MaxDesktopManualSubscriptionResponseBytes
-        return if (automaticResource && proxy == null) {
-            fetchViaHttpClient(
-                url = url,
-                userAgent = userAgent,
-                timeout = normalizedTimeout,
-                automaticResource = automaticResource,
-                maxRedirects = maxRedirects,
-                maxBodyBytes = maxBodyBytes,
-                deviceHeaders = deviceHeaders,
-            )
-        } else {
-            fetchViaConnection(
-                url = url,
-                userAgent = userAgent,
-                timeout = normalizedTimeout,
-                automaticResource = automaticResource,
-                maxRedirects = maxRedirects,
-                maxBodyBytes = maxBodyBytes,
-                agePublicKey = agePublicKey,
-                ageSecretKey = ageSecretKey,
-                proxy = proxy,
-                deviceHeaders = deviceHeaders,
-                urlGuard = urlGuard,
-            )
-        }
-    }
-
-    private fun fetchViaHttpClient(
-        url: String,
-        userAgent: String,
-        timeout: Duration,
-        automaticResource: Boolean,
-        maxRedirects: Int,
-        maxBodyBytes: Int,
-        deviceHeaders: Map<String, String> = emptyMap(),
-    ): SubscriptionFetchResponse {
-        require(url.isValidManualSubscriptionUrl()) { "Invalid subscription URL" }
-        var requestUri = URI(url.trim().toIdnUrl()).withoutFragment()
-        var redirects = 0
-        var sendIdentity = true
-
-        while (true) {
-            if (automaticResource) {
-                requestUri = requireSafeAutomaticSubscriptionResourceUrl(requestUri.toString()).withoutFragment()
-            }
-            val requestBuilder = HttpRequest.newBuilder(requestUri)
-                .timeout(timeout)
-                .header("User-Agent", normalizeSkipiUserAgent(userAgent))
-                .header("Accept-Encoding", "gzip, deflate")
-            if (sendIdentity) {
-                deviceHeaders.forEach { (name, value) ->
-                    if (name.isNotBlank() && value.isNotBlank() && !name.equals("User-Agent", ignoreCase = true)) {
-                        requestBuilder.header(name, value)
-                    }
-                }
-                requestUri.toBasicAuthHeaderOrNull()?.let { authHeader ->
-                    requestBuilder.header("Authorization", authHeader)
-                }
-            }
-            val request = requestBuilder.GET().build()
-            val response = client.value.send(request, HttpResponse.BodyHandlers.ofInputStream())
-
-            // A caller may inject an HttpClient configured to follow redirects.
-            // Re-check its final URI even though the production client disables it.
-            if (automaticResource) {
-                try {
-                    requireSafeAutomaticSubscriptionResourceUrl(response.uri().toString())
-                } catch (error: Throwable) {
-                    // The unsafe response is refused; its connection must not stay open behind the exception.
-                    runCatching { response.body().close() }
-                    throw error
-                }
-            }
-
-            if (response.statusCode().isRedirect(automaticResource)) {
-                response.body().close()
-                check(redirects < maxRedirects) {
-                    "Subscription request exceeded $maxRedirects redirects"
-                }
-                val location = response.headers().firstValue("location").orElseThrow {
-                    IllegalStateException("Subscription redirect does not provide Location")
-                }
-                val target = requestUri.resolve(location.trim()).withoutFragment()
-                if (applyRedirectPolicy(requestUri, target)) sendIdentity = false
-                requestUri = target
-                require(requestUri.toString().isValidManualSubscriptionUrl()) {
-                    "Subscription redirect has an invalid URL"
-                }
-                redirects += 1
-                continue
-            }
-
-            val responseBody = response.readUtf8BodyAtMost(maxBodyBytes)
-            if (response.statusCode() !in 200..299) {
-                throw SubscriptionHttpException(
-                    statusCode = response.statusCode(),
-                    serverMessage = parseSubscriptionHttpErrorMessage(responseBody),
-                    responseBody = responseBody,
-                )
-            }
-            return SubscriptionFetchResponse(
-                body = responseBody,
-                headers = response.headers().map().mapValues { (_, values) -> decodeRawUtf8HeaderValue(values.joinToString(",")) },
-            )
-        }
-    }
-
-    private fun fetchViaConnection(
-        url: String,
-        userAgent: String,
-        timeout: Duration,
-        automaticResource: Boolean,
-        maxRedirects: Int,
-        maxBodyBytes: Int,
-        agePublicKey: String?,
-        ageSecretKey: String,
-        proxy: DesktopSubscriptionSocksProxy?,
-        deviceHeaders: Map<String, String> = emptyMap(),
-        urlGuard: ((URI) -> URI)? = null,
-    ): SubscriptionFetchResponse {
         val response = transport.fetch(
             SubscriptionHttpRequest(
                 url = url,
                 userAgent = userAgent,
-                timeoutMillis = timeout.toMillis().coerceIn(if (automaticResource) 1_000 else 3_000, 600_000).toInt(),
+                timeoutMillis = normalizedTimeout.toMillis()
+                    .coerceIn(if (automaticResource) 1_000 else 3_000, 600_000).toInt(),
                 identityHeaders = deviceHeaders,
                 agePublicKey = agePublicKey,
                 socksProxy = proxy?.toEndpoint(),
@@ -475,46 +331,6 @@ data class DesktopSubscriptionSocksProxy(
 internal fun <T> DesktopSubscriptionSocksProxy?.withAuthenticator(block: () -> T): T =
     if (this == null) block() else toEndpoint().withAuthenticator(block)
 
-/** The one direct client of the default desktop subscription path, shared by every fetcher and built on first use. */
-internal val DesktopSubscriptionHttpClient: Lazy<HttpClient> = lazy { createDesktopSubscriptionHttpClient() }
-
-/** Builds the direct client used for the default desktop subscription path. */
-internal fun createDesktopSubscriptionHttpClient(): HttpClient {
-    return HttpClient.newBuilder()
-        .connectTimeout(DefaultConnectTimeout)
-        // Redirects are followed explicitly below so automatic provider/config
-        // requests can be checked before every hop.
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .build()
-}
-
-private fun HttpResponse<InputStream>.readUtf8BodyAtMost(maxBytes: Int): String {
-    val contentEncoding = headers().firstValue("content-encoding").orElse("")
-    val contentLength = headers().firstValue("content-length").orElse(null)
-        ?.trim()
-        ?.toLongOrNull()
-        ?.takeIf { it >= 0L }
-    return readSubscriptionBodyAtMost(
-        rawStream = body(),
-        contentLength = contentLength,
-        contentEncoding = contentEncoding,
-        maxBytes = maxBytes,
-        tooLarge = ::DesktopSubscriptionResponseTooLargeException,
-    )
-}
-
-/**
- * Applies the redirect policy Android uses ([decideSubscriptionRedirect]): no downgrade to cleartext, no
- * leaving http(s), no hop to an internal address. Returns true when the target is another site, which must
- * not receive the hardware id, the age key or the credentials of the first request.
- */
-private fun applyRedirectPolicy(from: URI, to: URI): Boolean =
-    when (val decision = decideSubscriptionRedirect(from.toString(), to.toString())) {
-        SubscriptionRedirectDecision.Follow -> false
-        SubscriptionRedirectDecision.FollowWithoutIdentity -> true
-        is SubscriptionRedirectDecision.Reject -> error("Subscription redirect refused: ${decision.reason}")
-    }
-
 private fun Int.isRedirect(automaticResource: Boolean): Boolean =
     if (automaticResource) this in HttpRedirectStatusCodes else this in 300..399
 
@@ -537,7 +353,6 @@ data class DesktopResolvedEmbeddedConfig(
 )
 
 
-private val DefaultConnectTimeout: Duration = Duration.ofSeconds(10)
 private val DefaultRequestTimeout: Duration = Duration.ofSeconds(SubscriptionFetchPolicy.defaultTimeoutSeconds.toLong())
 const val MaxDesktopSubscriptionResponseBytes = 8 * 1024 * 1024
 /** Same ceiling as the Android manual fetch (AndroidSubscriptionFetcher.MaxSubscriptionBodyBytes). */

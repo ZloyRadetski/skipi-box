@@ -6,10 +6,7 @@ package app.skipi.ui.config
 import app.skipi.app.proxy.DefaultAutoBalancerGroupId
 import app.skipi.app.proxy.ProxyServerRow
 import features.config.TrafficConfigState
-import features.proxy.server.model.OutboundObject
-import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.ProxyServerInfo
-import features.proxy.server.model.ProxyServerValidationIssue
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.VLESS
 import kotlin.test.Test
@@ -123,29 +120,17 @@ Repeated = load-balance, DIRECT
 
     @Test
     fun globalRowsFallBackToProtocolAndAutoBalancerSubtitleForBlankInfoFields() {
+        // The model is sealed, so the blank fields are given to the row builder the projection uses.
         assertEquals(
-            listOf(
-                TrafficConfigProxyGroupItem(
-                    key = "global:80",
-                    name = "Synthetic proxy",
-                    subtitle = "Auto-Balancer",
-                    badge = "StrategyGroup",
-                ),
+            TrafficConfigProxyGroupItem(
+                key = "global:80",
+                name = "Synthetic proxy",
+                subtitle = "Auto-Balancer",
+                badge = "StrategyGroup",
             ),
-            projectTrafficConfigGlobalProxyGroups(
-                listOf(
-                    ProxyServerRow(
-                        id = 80,
-                        groupId = DefaultAutoBalancerGroupId,
-                        server = ProxyServerInfoStub(
-                            ProxyServerInfo(
-                                remarks = "",
-                                address = "",
-                                protocol = "Synthetic proxy",
-                            ),
-                        ),
-                    ),
-                ),
+            globalProxyGroupItem(
+                serverId = 80,
+                info = ProxyServerInfo(remarks = "", address = "", protocol = "Synthetic proxy"),
             ),
         )
     }
@@ -161,21 +146,4 @@ Repeated = load-balance, DIRECT
         name = name,
         rawConfig = rawConfig,
     )
-}
-
-/** Test-only server with blank information fields to exercise the projection fallbacks. */
-private class ProxyServerInfoStub(
-    private val info: ProxyServerInfo,
-) : ProxyServer<ProxyServerInfoStub> {
-    override fun getInfo(): ProxyServerInfo = info
-
-    override fun toXrayOutbound(tag: String): OutboundObject = error("not used by the list projection")
-
-    override fun update(other: ProxyServer<*>) = error("not used by the list projection")
-
-    override fun validateBasic(): List<ProxyServerValidationIssue> = emptyList()
-
-    override fun validateFull(): List<ProxyServerValidationIssue> = emptyList()
-
-    override fun connectionFingerprint(): String = "test"
 }

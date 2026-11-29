@@ -30,8 +30,9 @@ import app.skipi.ui.server.editor.ServerPickerSubscriptionSummary
 import app.skipi.ui.server.editor.SkipiStrategyGroupMemberSelectorScreen
 import app.skipi.ui.server.editor.StrategyMemberSelectorGroup as SharedStrategyMemberSelectorGroup
 import app.skipi.ui.server.editor.StrategyMemberSelectorItem
-import app.skipi.ui.server.display.CountryFlagUtils
+import features.proxy.server.model.extractLeadingCountryFlagOrNull
 import features.proxy.server.model.getTransportDisplay
+import features.proxy.server.model.stripLeadingCountryFlag
 import features.subscription.subscriptionExpirySummary
 import features.subscription.subscriptionTrafficProgress
 import features.subscription.subscriptionTrafficSummary
@@ -155,8 +156,8 @@ fun StrategyGroupMemberSelectorPage(
                 summary = subscriptionSummaries[group.key],
                 items = group.servers.map { server ->
                     val remarks = server.server.getInfo().remarks
-                    val flag = CountryFlagUtils.extractLeadingCountryFlag(remarks)
-                    val displayTitle = if (flag != null) CountryFlagUtils.stripLeadingCountryFlag(remarks)
+                    val flag = remarks.extractLeadingCountryFlagOrNull()
+                    val displayTitle = if (flag != null) remarks.stripLeadingCountryFlag()
                     else remarks.ifBlank { defaultProxyServerTemplate.replace("{id}", server.id.toString()) }
                     val transport = server.server.getTransportDisplay()
                     val protocol = server.server.getInfo().protocol

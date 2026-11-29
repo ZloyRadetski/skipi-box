@@ -15,12 +15,12 @@ import utils.proxyUrlRemarks
 data class VLESS(
     var remarks: String = "",
     var id: String = "",
-    var server: String = "",
-    var port: String = "",
+    override var server: String = "",
+    override var port: String = "",
     var encryption: String = "",
     var flow: String = "",
     var parms: V2RayParameters = V2RayParameters(),
-) : UrlProxyServer<VLESS> {
+) : DirectEndpointProxyServer<VLESS> {
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(this.remarks, "${this.server}:${this.port}", "VLESS")
     }

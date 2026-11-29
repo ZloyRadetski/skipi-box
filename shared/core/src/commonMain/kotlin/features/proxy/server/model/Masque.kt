@@ -26,8 +26,8 @@ import utils.toCsvValues
 @Serializable
 data class Masque(
     var remarks: String = "",
-    var server: String = "",
-    var port: String = "443",
+    override var server: String = "",
+    override var port: String = "443",
     var user: String = "",
     var pass: String = "",
     var sni: String = "",
@@ -42,7 +42,7 @@ data class Masque(
     var headers: String = "",
     /** Connection reuse settings, the raw `xmux` JSON object of the core. */
     var xmux: String = "",
-) : UrlProxyServer<Masque> {
+) : DirectEndpointProxyServer<Masque> {
     private val usesWarp: Boolean
         get() = warpPrivateKey.isNotBlank() || warpPublicKey.isNotBlank() || warpAddress.isNotBlank()
 

@@ -3,19 +3,15 @@
 
 package app.skipi.desktop
 
+import features.subscription.subscriptionHwid
 import java.net.InetAddress
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 object DesktopDeviceIdentity {
-    private const val SubscriptionHwidMacAlgorithm = "HmacSHA256"
-    private const val SubscriptionHwidSalt = "SKIPI::subscription-hwid::v1::Radetski"
-    private const val SubscriptionHwidPayloadSeparator = ":"
     const val ClientName = "SKIPI"
     const val ClientVersion = "0.4.1"
 
@@ -76,23 +72,14 @@ object DesktopDeviceIdentity {
         val machineId = getHardwareIdentifier()
         val osName = System.getProperty("os.name").orEmpty()
         val osArch = System.getProperty("os.arch").orEmpty()
-        val payload = listOf(
-            machineId,
-            osName,
-            osArch,
-            installationUuid.trim(),
-        ).joinToString(SubscriptionHwidPayloadSeparator)
-
-        val mac = Mac.getInstance(SubscriptionHwidMacAlgorithm).apply {
-            init(
-                SecretKeySpec(
-                    SubscriptionHwidSalt.toByteArray(StandardCharsets.UTF_8),
-                    SubscriptionHwidMacAlgorithm,
-                ),
-            )
-        }
-        return mac.doFinal(payload.toByteArray(StandardCharsets.UTF_8))
-            .joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        return subscriptionHwid(
+            listOf(
+                machineId,
+                osName,
+                osArch,
+                installationUuid.trim(),
+            ),
+        )
     }
 
     /**

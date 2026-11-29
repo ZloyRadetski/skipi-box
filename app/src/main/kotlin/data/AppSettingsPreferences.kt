@@ -14,6 +14,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import app.AppState
+import features.subscription.subscriptionHwid as computeSubscriptionHwid
 import features.updater.AppUpdateChannel
 import features.updater.AppUpdateDownloadStatus
 import features.updater.AppUpdateInfo
@@ -43,10 +44,8 @@ import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
-import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -962,32 +961,21 @@ private fun Context.subscriptionHwid(localUuid: String): String {
     val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
         .orEmpty()
         .ifBlank { packageName }
-    val payload = listOf(
-        androidId,
-        Build.MANUFACTURER.orEmpty(),
-        Build.MODEL.orEmpty(),
-        localUuid,
-    ).joinToString(SubscriptionHwidPayloadSeparator)
-    val mac = Mac.getInstance(SubscriptionHwidMacAlgorithm).apply {
-        init(
-            SecretKeySpec(
-                SubscriptionHwidSalt.toByteArray(StandardCharsets.UTF_8),
-                SubscriptionHwidMacAlgorithm,
-            ),
-        )
-    }
-    return mac.doFinal(payload.toByteArray(StandardCharsets.UTF_8))
-        .joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    return computeSubscriptionHwid(
+        listOf(
+            androidId,
+            Build.MANUFACTURER.orEmpty(),
+            Build.MODEL.orEmpty(),
+            localUuid,
+        ),
+    )
 }
 
 private const val PreferencesName = "skipi_settings"
 private const val SubscriptionHwidKeyStoreProvider = "AndroidKeyStore"
 private const val SubscriptionHwidKeyAlias = "skipi.subscription.installation.uuid"
 private const val SubscriptionHwidCipherTransformation = "AES/GCM/NoPadding"
-private const val SubscriptionHwidMacAlgorithm = "HmacSHA256"
-private const val SubscriptionHwidSalt = "SKIPI::subscription-hwid::v1::Radetski"
 private const val SubscriptionHwidEncryptedValueSeparator = ":"
-private const val SubscriptionHwidPayloadSeparator = ":"
 private const val SubscriptionHwidGcmTagLengthBits = 128
 private const val KeyAppIcon = "app_icon"
 private const val KeyColorMode = "color_mode"

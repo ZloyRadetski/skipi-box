@@ -3,6 +3,7 @@
 
 package features.proxy.server.list
 
+import app.skipi.app.home.saturatingByteSum
 import app.skipi.ui.theme.customColorIfEnabled
 import app.AppState
 import app.ProxyServerState
@@ -288,12 +289,6 @@ private fun SubscriptionGroupState.toProxyHomeSubscription(
     siteUrl = profileWebPageUrl.takeIf(String::isNotBlank),
     lastUpdatedAtMillis = lastUpdatedAtMillis.takeIf { it > 0 },
 )
-
-private fun saturatingByteSum(first: Long, second: Long): Long {
-    val left = first.coerceAtLeast(0L)
-    val right = second.coerceAtLeast(0L)
-    return if (Long.MAX_VALUE - left < right) Long.MAX_VALUE else left + right
-}
 
 private const val UnlimitedSubscriptionTrafficThreshold = Long.MAX_VALUE / 2L
 private val HomeLatencyNumber = Regex("\\d+")

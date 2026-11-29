@@ -3,42 +3,12 @@
 
 package app.skipi.desktop
 
-import app.ProjectInfo
-import app.skipi.app.config.importTrafficConfigDocument
-import app.skipi.app.config.TrafficConfigLibraryOperations
-import app.skipi.app.model.SubscriptionRecord
-import app.skipi.app.proxy.ProxyServerRow as RefreshServerRecord
 import app.skipi.app.subscription.LoadedSubscriptionRefresh
 import app.skipi.app.subscription.ResolvedEmbeddedSubscriptionConfig
 import app.skipi.app.subscription.SubscriptionRefreshBatchCommitPort
 import app.skipi.app.subscription.SubscriptionRefreshBatchReconciliationResult
 import app.skipi.app.subscription.SubscriptionRefreshSnapshot
 import app.skipi.app.subscription.subscriptionRefreshRequestIdentity
-import features.config.ConfigProfile
-import features.config.RoscomRoutingResourceSource
-import features.config.TrafficConfigResourceSettings
-import features.config.TrafficConfigState
-import features.config.toRoscomRoutingJsonOrNull
-import features.config.toRoscomRoutingShadowrocketConf
-import features.config.withSkipiSettingsReadFromRawConfig
-import features.proxy.server.model.encodePersistedProxyServer
-import features.proxy.server.model.stripLeadingCountryFlag
-import features.resources.ResourceFileLoyalsoldierGeoIpUrl
-import features.resources.ResourceFileLoyalsoldierGeoSiteUrl
-import features.resources.ResourceFileRoscomvpnGeoIpUrl
-import features.resources.ResourceFileRoscomvpnGeoSiteUrl
-import features.resources.ResourceFileSourceChocolate4UGithub
-import features.resources.ResourceFileSourceCustom
-import features.resources.ResourceFileSourceLoyalsoldierGithub
-import features.resources.ResourceFileSourceRoscomvpnGithub
-import features.resources.ResourceFileSourceRunetFreedomGithub
-import features.resources.ResourceFileSourceV2FlyGithub
-import features.resources.ResourceFileV2FlyGeoIpUrl
-import features.resources.ResourceFileV2FlyGeoSiteUrl
-import features.resources.ResourceFileChocolate4UGeoIpUrl
-import features.resources.ResourceFileChocolate4UGeoSiteUrl
-import features.resources.ResourceFileRunetFreedomGeoIpUrl
-import features.resources.ResourceFileRunetFreedomGeoSiteUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -107,9 +77,8 @@ internal class DesktopSubscriptionRefreshBatchCommitAdapter(
             if (!reconciled.applicable) {
                 latestLibrary
             } else {
-                updatedLatencyByServerId = latencyByServerId.filterKeys { serverId ->
-                    reconciled.snapshot.servers.any { server -> server.id == serverId }
-                }
+                val keptIds = reconciled.snapshot.servers.mapTo(hashSetOf()) { server -> server.id }
+                updatedLatencyByServerId = latencyByServerId.filterKeys { serverId -> serverId in keptIds }
                 reconciled.snapshot.toDesktopServerLibrary(
                     currentLibrary = latestLibrary,
                     appliedSubscriptionIds = reconciled.appliedSubscriptionIds.toSet(),
@@ -162,7 +131,7 @@ internal class DesktopSubscriptionRefreshBatchCommitAdapter(
         var updated = original
         configs.forEach { config ->
             updated = try {
-                updated.withImportedSubscriptionConfig(config)
+                updated.importEmbeddedSubscriptionConfig(config).toDesktopConfigLibrary()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
@@ -183,167 +152,3 @@ internal class DesktopSubscriptionRefreshBatchCommitAdapter(
         )
     }
 }
-
-private fun DesktopServerLibrary.toRefreshSnapshot(
-    subscriptions: List<SubscriptionRecord>,
-    latencyByServerId: Map<Int, DesktopServerLatencyResult>,
-    retainedOpaqueServerIds: Set<Int>,
-): SubscriptionRefreshSnapshot = SubscriptionRefreshSnapshot(
-    subscriptions = subscriptions,
-    servers = servers.mapNotNull { stored ->
-        val server = stored.decode().getOrNull() ?: return@mapNotNull null
-        RefreshServerRecord(
-            id = stored.id,
-            groupId = stored.subscriptionId ?: DesktopManualSubscriptionGroupId,
-            server = server,
-            latency = latencyByServerId[stored.id].toRefreshLatency(),
-        )
-    },
-    nextServerId = effectiveNextServerId,
-    selectedServerId = selectedServerId ?: DesktopNoSelectedServerId,
-    retainedServerIds = retainedOpaqueServerIds,
-)
-
-private fun SubscriptionRefreshSnapshot.toDesktopServerLibrary(
-    currentLibrary: DesktopServerLibrary,
-    appliedSubscriptionIds: Set<Int>,
-): DesktopServerLibrary {
-    val oldVisibleById = currentLibrary.servers.mapNotNull { stored ->
-        val server = stored.decode().getOrNull() ?: return@mapNotNull null
-        stored.id to (stored to server)
-    }.toMap()
-    val encodedVisible = servers.map { record ->
-        val rawSubscriptionId = record.groupId.takeUnless { groupId -> groupId == DesktopManualSubscriptionGroupId }
-        oldVisibleById[record.id]
-            ?.takeIf { (oldRaw, oldServer) ->
-                oldRaw.subscriptionId == rawSubscriptionId && oldServer == record.server
-            }
-            ?.first
-            ?: DesktopStoredProxyServer(
-                id = record.id,
-                serverJson = record.server.encodePersistedProxyServer(),
-                subscriptionId = rawSubscriptionId,
-            )
-    }
-
-    var visibleIndex = 0
-    val mergedServers = buildList {
-        currentLibrary.servers.forEach { stored ->
-            if (stored.decode().isFailure) {
-                if (stored.subscriptionId !in appliedSubscriptionIds) add(stored)
-            } else if (visibleIndex < encodedVisible.size) {
-                add(encodedVisible[visibleIndex++])
-            }
-        }
-        while (visibleIndex < encodedVisible.size) add(encodedVisible[visibleIndex++])
-    }
-    val resultingIds = mergedServers.mapTo(hashSetOf(), DesktopStoredProxyServer::id)
-    val selectedId = selectedServerId
-        .takeIf { it in resultingIds }
-        ?: currentLibrary.selectedServerId?.takeIf { it in resultingIds }
-        ?: mergedServers.firstOrNull()?.id
-    val nextIdAfterRows = mergedServers.maxOfOrNull(DesktopStoredProxyServer::id)
-        ?.let { id -> if (id >= Int.MAX_VALUE) Int.MAX_VALUE else id + 1 }
-        ?: 1
-
-    return currentLibrary.copy(
-        selectedServerId = selectedId,
-        servers = mergedServers,
-        nextServerId = maxOf(currentLibrary.effectiveNextServerId, nextServerId, nextIdAfterRows),
-    )
-}
-
-private fun DesktopConfigLibrary.withImportedSubscriptionConfig(
-    config: ResolvedEmbeddedSubscriptionConfig,
-): DesktopConfigLibrary {
-    val convertedContent = config.content.toRoscomRoutingJsonOrNull()
-        ?.toRoscomRoutingShadowrocketConf(
-            fallbackName = config.fallbackName,
-            resourceSources = DesktopSubscriptionProfileResourceSources,
-            customResourceSourceId = ResourceFileSourceCustom,
-        )
-        ?: config.content
-    val imported = importTrafficConfigDocument(
-        trafficConfigs = configs.map { profile -> profile.toRefreshTrafficConfigState() },
-        nextTrafficConfigId = TrafficConfigLibraryOperations.normalize(this).nextConfigId,
-        activeTrafficConfigId = selectedConfigId ?: DesktopNoSelectedConfigId,
-        content = convertedContent,
-        activate = config.activate,
-        fallbackName = config.fallbackName,
-        sourceUrl = config.sourceUrl,
-        newProfileResourceSettings = TrafficConfigResourceSettings(
-            userAgent = versionedDesktopProfileResourceUserAgent(ProjectInfo.VERSION_NAME),
-        ),
-    )
-    return DesktopConfigLibrary(
-        selectedConfigId = imported.activeTrafficConfigId.takeIf { activeId ->
-            imported.trafficConfigs.any { trafficConfig -> trafficConfig.id == activeId }
-        },
-        configs = imported.trafficConfigs.map(TrafficConfigState::toDesktopConfigProfile),
-        nextConfigId = imported.nextTrafficConfigId,
-    )
-}
-
-private fun ConfigProfile.toRefreshTrafficConfigState(): TrafficConfigState =
-    TrafficConfigState(
-        id = id,
-        name = name,
-        rawConfig = content,
-        sourceUrl = sourceUrl,
-        updateLocked = updateLocked,
-        lastUpdatedAtMillis = lastUpdatedAtMillis,
-    ).withSkipiSettingsReadFromRawConfig().copy(
-        id = id,
-        name = name,
-        sourceUrl = sourceUrl,
-        updateLocked = updateLocked,
-        lastUpdatedAtMillis = lastUpdatedAtMillis,
-    )
-
-private fun TrafficConfigState.toDesktopConfigProfile() = ConfigProfile(
-    id = id,
-    name = name,
-    content = rawConfig,
-    sourceUrl = sourceUrl,
-    updateLocked = updateLocked,
-    lastUpdatedAtMillis = lastUpdatedAtMillis,
-)
-
-private fun DesktopServerLatencyResult?.toRefreshLatency(): String = when (this) {
-    is DesktopServerLatencyResult.Success -> "$milliseconds ms"
-    DesktopServerLatencyResult.Timeout -> "timeout"
-    is DesktopServerLatencyResult.Error -> message
-    null -> ""
-}
-
-private const val DesktopManualSubscriptionGroupId = Int.MIN_VALUE
-private const val DesktopNoSelectedServerId = 0
-private const val DesktopNoSelectedConfigId = 0
-
-private val DesktopSubscriptionProfileResourceSources = listOf(
-    RoscomRoutingResourceSource(
-        id = ResourceFileSourceLoyalsoldierGithub,
-        geoIpUrl = ResourceFileLoyalsoldierGeoIpUrl,
-        geoSiteUrl = ResourceFileLoyalsoldierGeoSiteUrl,
-    ),
-    RoscomRoutingResourceSource(
-        id = ResourceFileSourceV2FlyGithub,
-        geoIpUrl = ResourceFileV2FlyGeoIpUrl,
-        geoSiteUrl = ResourceFileV2FlyGeoSiteUrl,
-    ),
-    RoscomRoutingResourceSource(
-        id = ResourceFileSourceChocolate4UGithub,
-        geoIpUrl = ResourceFileChocolate4UGeoIpUrl,
-        geoSiteUrl = ResourceFileChocolate4UGeoSiteUrl,
-    ),
-    RoscomRoutingResourceSource(
-        id = ResourceFileSourceRunetFreedomGithub,
-        geoIpUrl = ResourceFileRunetFreedomGeoIpUrl,
-        geoSiteUrl = ResourceFileRunetFreedomGeoSiteUrl,
-    ),
-    RoscomRoutingResourceSource(
-        id = ResourceFileSourceRoscomvpnGithub,
-        geoIpUrl = ResourceFileRoscomvpnGeoIpUrl,
-        geoSiteUrl = ResourceFileRoscomvpnGeoSiteUrl,
-    ),
-)

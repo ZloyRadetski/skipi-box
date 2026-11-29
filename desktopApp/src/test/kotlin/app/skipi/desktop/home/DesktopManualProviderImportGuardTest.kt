@@ -7,9 +7,6 @@ import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
@@ -56,7 +53,6 @@ class DesktopManualProviderImportGuardTest {
     private fun importProviders(vararg urls: String): List<SentRequest> = runBlocking {
         val sent = CopyOnWriteArrayList<SentRequest>()
         val fetcher = DesktopSubscriptionFetcher(
-            client = lazy { recordingClient(sent) },
             urlConnectionFactory = { url, _ -> recordingConnection(url, sent) },
         )
         val yaml = buildString {
@@ -158,42 +154,4 @@ class DesktopManualProviderImportGuardTest {
             override fun getInputStream(): InputStream = ByteArrayInputStream("proxies: []".toByteArray())
             override fun getHeaderFields(): Map<String, List<String>> = emptyMap()
         }
-
-    private fun recordingClient(sent: MutableList<SentRequest>): HttpClient = object : HttpClient() {
-        override fun cookieHandler() = java.util.Optional.empty<java.net.CookieHandler>()
-        override fun connectTimeout() = java.util.Optional.empty<Duration>()
-        override fun followRedirects() = Redirect.NEVER
-        override fun proxy() = java.util.Optional.empty<java.net.ProxySelector>()
-        override fun sslContext(): javax.net.ssl.SSLContext = javax.net.ssl.SSLContext.getDefault()
-        override fun sslParameters() = javax.net.ssl.SSLParameters()
-        override fun authenticator() = java.util.Optional.empty<java.net.Authenticator>()
-        override fun version() = Version.HTTP_1_1
-        override fun executor() = java.util.Optional.empty<java.util.concurrent.Executor>()
-
-        @Suppress("UNCHECKED_CAST")
-        override fun <T> send(request: HttpRequest, responseBodyHandler: HttpResponse.BodyHandler<T>): HttpResponse<T> {
-            sent += SentRequest(request.uri().toString(), request.headers().map().keys.toSet())
-            return object : HttpResponse<InputStream> {
-                override fun statusCode() = 200
-                override fun request() = request
-                override fun previousResponse() = java.util.Optional.empty<HttpResponse<InputStream>>()
-                override fun headers() = java.net.http.HttpHeaders.of(emptyMap()) { _, _ -> true }
-                override fun body(): InputStream = ByteArrayInputStream("proxies: []".toByteArray())
-                override fun sslSession() = java.util.Optional.empty<javax.net.ssl.SSLSession>()
-                override fun uri() = request.uri()
-                override fun version() = Version.HTTP_1_1
-            } as HttpResponse<T>
-        }
-
-        override fun <T> sendAsync(
-            request: HttpRequest,
-            responseBodyHandler: HttpResponse.BodyHandler<T>,
-        ): java.util.concurrent.CompletableFuture<HttpResponse<T>> = throw UnsupportedOperationException()
-
-        override fun <T> sendAsync(
-            request: HttpRequest,
-            responseBodyHandler: HttpResponse.BodyHandler<T>,
-            pushPromiseHandler: HttpResponse.PushPromiseHandler<T>?,
-        ): java.util.concurrent.CompletableFuture<HttpResponse<T>> = throw UnsupportedOperationException()
-    }
 }

@@ -19,8 +19,8 @@ import utils.userInfoOrNull
 data class Hysteria2(
     //standard
     var remarks: String = "",
-    var server: String = "",
-    var port: String = "443",
+    override var server: String = "",
+    override var port: String = "443",
     var auth: String = "",
     var obfs: String = "",
     var obfsPassword: String = "",
@@ -32,7 +32,7 @@ data class Hysteria2(
     var up: String = "",
     var down: String = "",
     var security: String = "none",
-) : UrlProxyServer<Hysteria2> {
+) : DirectEndpointProxyServer<Hysteria2> {
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(this.remarks, "${this.server}:${this.port}", "Hysteria2")
     }

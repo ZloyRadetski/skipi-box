@@ -42,6 +42,20 @@ fun isIpOrCidrAddress(value: String): Boolean {
     return isIpAddress(trimmed) || isCidrAddress(trimmed)
 }
 
+/**
+ * A domain that can name an entry of a DNS hosts table or a DNS server: labels of letters, digits and inner
+ * hyphens, with at most one trailing dot.
+ */
+fun isDnsHostDomain(domain: String): Boolean {
+    val normalized = domain.removeSuffix(".")
+    if (normalized.isEmpty() || normalized.length > 253) return false
+    if (normalized.any { it.isWhitespace() || it == '/' || it == ':' }) return false
+    return normalized.split('.').all { label ->
+        label.isNotEmpty() && label.length <= 63 && label.first() != '-' && label.last() != '-' &&
+            label.all { it.isLetterOrDigit() || it == '-' }
+    }
+}
+
 fun isPortList(value: String): Boolean {
     val trimmed = value.trim()
     if (trimmed.isEmpty()) return true

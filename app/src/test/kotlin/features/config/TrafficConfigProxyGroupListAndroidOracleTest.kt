@@ -5,11 +5,9 @@ package features.config
 
 import app.ProxyServerState
 import app.skipi.ui.config.TrafficConfigProxyGroupItem
+import app.skipi.ui.config.globalProxyGroupItem
 import features.proxy.server.list.AutoBalancerGroupId
-import features.proxy.server.model.OutboundObject
-import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.ProxyServerInfo
-import features.proxy.server.model.ProxyServerValidationIssue
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.VLESS
 import org.junit.Test
@@ -129,19 +127,11 @@ Repeated = load-balance, DIRECT
 
     @Test
     fun globalRowsFallBackToProtocolAndAutoBalancerSubtitleForBlankInfoFields() {
-        val rows = projectTrafficConfigGlobalProxyGroups(
-            listOf(
-                ProxyServerState(
-                    id = 80,
-                    groupId = AutoBalancerGroupId,
-                    server = ProxyServerInfoStub(
-                        ProxyServerInfo(
-                            remarks = "",
-                            address = "",
-                            protocol = "Synthetic proxy",
-                        ),
-                    ),
-                ),
+        // The model is sealed, so the blank fields are given to the row builder the projection uses.
+        val rows = listOf(
+            globalProxyGroupItem(
+                serverId = 80,
+                info = ProxyServerInfo(remarks = "", address = "", protocol = "Synthetic proxy"),
             ),
         )
 
@@ -169,21 +159,4 @@ Repeated = load-balance, DIRECT
         name = name,
         rawConfig = rawConfig,
     )
-}
-
-/** Test-only server with blank information fields to exercise the Android fallbacks directly. */
-private class ProxyServerInfoStub(
-    private val info: ProxyServerInfo,
-) : ProxyServer<ProxyServerInfoStub> {
-    override fun getInfo(): ProxyServerInfo = info
-
-    override fun toXrayOutbound(tag: String): OutboundObject = error("not used by the list projection")
-
-    override fun update(other: ProxyServer<*>) = error("not used by the list projection")
-
-    override fun validateBasic(): List<ProxyServerValidationIssue> = emptyList()
-
-    override fun validateFull(): List<ProxyServerValidationIssue> = emptyList()
-
-    override fun connectionFingerprint(): String = "test"
 }

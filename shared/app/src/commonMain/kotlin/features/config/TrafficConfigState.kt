@@ -12,12 +12,11 @@ import app.skipi.app.config.selectTrafficConfigProfile
 import app.skipi.app.config.updateTrafficConfigProfile
 import app.skipi.app.config.TrafficConfigProfileRefreshMode
 import app.skipi.app.config.TrafficConfigProfileRefreshOperations
-import app.skipi.app.proxy.ProxyServerRow as ReconciledProxyServerRecord
-import app.skipi.app.proxy.reconcileConfigProxyGroups
 import app.skipi.app.model.ProxyServerCatalog
 import app.skipi.app.model.ProxyServerRecord as CatalogProxyServerRecord
+import app.skipi.app.proxy.withReconciledConfigProxyGroups
+import features.proxy.server.model.stripLeadingCountryFlag
 import features.subscription.DefaultSubscriptionGroupId
-import app.skipi.ui.server.display.CountryFlagUtils
 import app.skipi.app.proxy.DefaultAutoBalancerGroupId as AutoBalancerGroupId
 
 data class AndroidTrafficConfigCreation(
@@ -148,36 +147,13 @@ fun AppState.withConfigProxyGroupsReflected(): AppState {
 }
 
 /** Builds the profile-derived proxy catalog as a value for one shared-store update. */
-fun AppState.withConfigProxyGroupsReflected(catalog: ProxyServerCatalog): ProxyServerCatalog {
-    val existingById = catalog.servers.associateBy(CatalogProxyServerRecord::id)
-    val result = reconcileConfigProxyGroups(
+fun AppState.withConfigProxyGroupsReflected(catalog: ProxyServerCatalog): ProxyServerCatalog =
+    catalog.withReconciledConfigProxyGroups(
         trafficConfigs = trafficConfigs,
-        servers = catalog.servers.map { server ->
-            ReconciledProxyServerRecord(
-                id = server.id,
-                groupId = server.sourceSubscriptionId ?: DefaultSubscriptionGroupId,
-                server = server.server,
-            )
-        },
-        nextServerId = catalog.nextServerId,
-        selectedServerId = catalog.selectedServerId,
+        manualGroupId = DefaultSubscriptionGroupId,
         autoBalancerGroupId = AutoBalancerGroupId,
-        stripLeadingCountryFlag = CountryFlagUtils::stripLeadingCountryFlag,
-        retainedServerIds = catalog.retainedServerIds,
+        stripLeadingCountryFlag = String::stripLeadingCountryFlag,
     )
-    return catalog.copy(
-        servers = result.servers.map { server ->
-            CatalogProxyServerRecord(
-                id = server.id,
-                server = server.server,
-                sourceSubscriptionId = server.groupId.takeIf { it != DefaultSubscriptionGroupId },
-                enabled = existingById[server.id]?.enabled ?: true,
-            )
-        },
-        nextServerId = result.nextServerId,
-        selectedServerId = result.selectedServerId,
-    )
-}
 
 /** Restores the caller's catalog after legacy Android profile helpers run. */
 fun AppState.withProxyCatalogFrom(previous: AppState): AppState = copy(

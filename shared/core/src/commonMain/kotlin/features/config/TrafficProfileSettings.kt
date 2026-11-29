@@ -71,17 +71,8 @@ fun isValidTrafficConfigDnsDomainRule(input: String): Boolean {
 fun isValidTrafficConfigDnsHost(input: String): Boolean {
     val separator = input.indexOf(':')
     if (separator <= 0 || separator == input.lastIndex) return false
-    val domain = input.substring(0, separator).trim().removeSuffix(".")
+    val domain = input.substring(0, separator).trim()
     val addresses = input.substring(separator + 1).split(',').map { it.trim().trim('[', ']') }
-    if (!isTrafficConfigDnsHostDomain(domain) || addresses.isEmpty()) return false
+    if (!engine.network.isDnsHostDomain(domain) || addresses.isEmpty()) return false
     return addresses.all { address -> address.isNotEmpty() && engine.network.isIpAddress(address) }
-}
-
-private fun isTrafficConfigDnsHostDomain(domain: String): Boolean {
-    if (domain.isEmpty() || domain.length > 253) return false
-    if (domain.any { it.isWhitespace() || it == '/' || it == ':' }) return false
-    return domain.split('.').all { label ->
-        label.isNotEmpty() && label.length <= 63 && label.first() != '-' && label.last() != '-' &&
-            label.all { it.isLetterOrDigit() || it == '-' }
-    }
 }

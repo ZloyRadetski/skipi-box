@@ -9,6 +9,7 @@ import features.config.TrafficConfigReference
 import features.config.TrafficConfigRuntimePlanInput
 import features.config.TrafficConfigRuntimePlanner
 import features.config.TrafficConfigServerTarget
+import features.proxy.server.model.displayRemarks
 
 /** The active Shadowrocket profile is applied only when a VPN start request is built. */
 fun AppState.withActiveTrafficConfigApplied(): AppState {
@@ -20,7 +21,7 @@ fun AppState.withActiveTrafficConfigApplied(): AppState {
             configs = trafficConfigs.map { profile -> TrafficConfigReference(profile.id, profile.rawConfig) },
             servers = proxyServers.map { server ->
                 TrafficConfigServerTarget(
-                    remarks = server.server.getInfo().remarks,
+                    remarks = server.server.displayRemarks(),
                     outboundTag = server.proxyServerOutboundTag(),
                 )
             },

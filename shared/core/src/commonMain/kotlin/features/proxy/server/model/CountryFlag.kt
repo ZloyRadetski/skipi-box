@@ -43,6 +43,22 @@ fun String.stripLeadingCountryFlag(): String {
     return remainder.ifBlank { this }
 }
 
+/**
+ * Lowercase ISO 3166-1 alpha-2 code (e.g. "nl") of the leading flag emoji in [text],
+ * or null when the text does not start with a regional-indicator flag.
+ */
+fun countryCodeOfFlag(text: String?): String? {
+    val flag = text?.extractLeadingCountryFlagOrNull() ?: return null
+    val first = flag.codePointAtPortable(0)
+    if (first.value !in RegionalIndicatorMin..RegionalIndicatorMax || first.nextIndex >= flag.length) return null
+    val second = flag.codePointAtPortable(first.nextIndex)
+    if (second.value !in RegionalIndicatorMin..RegionalIndicatorMax) return null
+    return buildString(2) {
+        append('a' + (first.value - RegionalIndicatorMin))
+        append('a' + (second.value - RegionalIndicatorMin))
+    }
+}
+
 private data class PortableCodePoint(val value: Int, val nextIndex: Int)
 
 private fun String.codePointAtPortable(index: Int): PortableCodePoint {

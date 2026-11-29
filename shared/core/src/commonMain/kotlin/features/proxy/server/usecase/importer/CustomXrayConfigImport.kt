@@ -7,6 +7,7 @@ import features.proxy.server.model.Custom
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.customXrayConfigProtocolDisplayName
 import features.proxy.server.model.formatCustomXrayConfigJson
+import features.proxy.server.model.validateParsedCustomXrayConfig
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -60,12 +61,10 @@ fun parseCustomXrayConfigPayload(text: String): CustomXrayConfigImportResult {
     var rejectedConfigCount = 0
     val servers = configs.mapIndexedNotNull { index, config ->
         runCatching {
-            Custom(
-                remarks = config.customXrayRemarks(index),
-                configJson = formatCustomXrayConfigJson(config),
-            ).also { server ->
-                require(server.validateBasic().isEmpty()) { "custom Xray config is invalid" }
-            }
+            val remarks = config.customXrayRemarks(index)
+            // Validated on the parsed object, so each config is encoded once and not parsed again.
+            require(validateParsedCustomXrayConfig(remarks, config).isEmpty()) { "custom Xray config is invalid" }
+            Custom(remarks = remarks, configJson = formatCustomXrayConfigJson(config))
         }.onFailure {
             rejectedConfigCount += 1
         }.getOrNull()
@@ -83,7 +82,7 @@ private fun JsonObject.customXrayRemarks(index: Int): String =
         ?: string("remark")
         ?: string("name")
         ?: string("tag")
-        ?: "${customXrayConfigProtocolDisplayName(formatCustomXrayConfigJson(this))} ${index + 1}"
+        ?: "${customXrayConfigProtocolDisplayName(this["outbounds"] as? JsonArray)} ${index + 1}"
 
 private fun JsonObject.string(name: String): String? =
     (this[name] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)

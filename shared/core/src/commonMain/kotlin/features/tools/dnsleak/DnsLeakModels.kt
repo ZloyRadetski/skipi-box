@@ -3,6 +3,7 @@
 
 package features.tools.dnsleak
 
+import engine.network.isIpAddress
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -59,8 +60,6 @@ data class DnsLeakExitInfo(
 object DnsLeakAnalysis {
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val ipv4Regex = Regex("""^(\d{1,3}\.){3}\d{1,3}$""")
-
     fun parseIpWhoIs(body: String): IpWhoIsResponse? {
         return runCatching { json.decodeFromString<IpWhoIsResponse>(body) }
             .getOrNull()
@@ -79,21 +78,6 @@ object DnsLeakAnalysis {
         val value = record.substringAfter(EdnsClientSubnetPrefix).trim()
         val address = value.substringBefore("/").trim()
         return address.takeIf(::isIpAddress)
-    }
-
-    private fun isIpAddress(value: String): Boolean = ipv4Regex.matches(value) || isIpv6Address(value)
-
-    private fun isIpv6Address(value: String): Boolean {
-        if (value.count { it == ':' } < 2) return false
-        if (value.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' && it != ':' }) return false
-        val compression = value.indexOf("::")
-        if (compression != value.lastIndexOf("::")) return false
-        fun groups(part: String): List<String>? =
-            if (part.isEmpty()) emptyList() else part.split(':').takeIf { list -> list.all { it.length in 1..4 } }
-        if (compression < 0) return groups(value)?.size == 8
-        val head = groups(value.substring(0, compression)) ?: return false
-        val tail = groups(value.substring(compression + 2)) ?: return false
-        return head.size + tail.size <= 7
     }
 
     /** Whether this one path exposes the same country as the HTTP exit; paths that cannot be compared stay unknown. */

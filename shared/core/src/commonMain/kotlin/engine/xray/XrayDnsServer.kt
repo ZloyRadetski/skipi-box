@@ -3,6 +3,7 @@
 
 package engine.xray
 
+import engine.network.isDnsHostDomain
 import engine.network.isIpAddress
 
 /**
@@ -36,7 +37,7 @@ fun isSupportedXrayDnsServer(
         return isXrayDnsAuthority(trimmed.xrayDnsAuthority())
     }
 
-    return isIpAddress(trimmed) || (!trimmed.contains(':') && isXrayDnsHostDomain(trimmed))
+    return isIpAddress(trimmed) || (!trimmed.contains(':') && isDnsHostDomain(trimmed))
 }
 
 fun Iterable<String>.toSupportedXrayDnsServers(): List<String> {
@@ -148,11 +149,11 @@ private fun isXrayDnsAuthority(authority: String): Boolean {
     }
 
     return when (trimmed.count { it == ':' }) {
-        0 -> isIpAddress(trimmed) || isXrayDnsHostDomain(trimmed)
+        0 -> isIpAddress(trimmed) || isDnsHostDomain(trimmed)
         1 -> {
             val host = trimmed.substringBefore(':')
             val port = trimmed.substringAfter(':')
-            (isIpAddress(host) || isXrayDnsHostDomain(host)) && port.isXrayDnsPort()
+            (isIpAddress(host) || isDnsHostDomain(host)) && port.isXrayDnsPort()
         }
 
         else -> isIpAddress(trimmed)
@@ -160,19 +161,6 @@ private fun isXrayDnsAuthority(authority: String): Boolean {
 }
 
 private fun String.isXrayDnsPort(): Boolean = toIntOrNull() in 1..65_535
-
-private fun isXrayDnsHostDomain(domain: String): Boolean {
-    val normalized = domain.removeSuffix(".")
-    if (normalized.isEmpty() || normalized.length > 253) return false
-    if (normalized.any { it.isWhitespace() || it == '/' || it == ':' }) return false
-    return normalized.split('.').all { label ->
-        label.isNotEmpty() &&
-            label.length <= 63 &&
-            label.first() != '-' &&
-            label.last() != '-' &&
-            label.all { it.isLetterOrDigit() || it == '-' }
-    }
-}
 
 private val SupportedXrayDnsUrlSchemes = setOf(
     "https",

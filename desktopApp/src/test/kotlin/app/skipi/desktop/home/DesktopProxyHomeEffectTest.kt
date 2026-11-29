@@ -30,15 +30,6 @@ import platform.TunnelPhase
 
 class DesktopProxyHomeEffectTest {
     @Test
-    fun subscriptionTrafficSumDoesNotOverflowOrBecomeNegative() {
-        assertEquals(
-            Long.MAX_VALUE,
-            desktopSubscriptionUsedBytes(Long.MAX_VALUE - 5, 10),
-        )
-        assertEquals(42L, desktopSubscriptionUsedBytes(-10, 42))
-    }
-
-    @Test
     fun storeDispatchInvokesTunnelAndSelectionCallbacksOnceAndKeepsTunnelHostOwned() {
         var tunnelToggles = 0
         val selectedServerIds = mutableListOf<Int>()

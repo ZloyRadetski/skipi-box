@@ -25,6 +25,22 @@ class NetworkValidatorsTest {
     }
 
     @Test
+    fun acceptsDnsHostDomainsWithOneTrailingDot() {
+        assertTrue(isDnsHostDomain("dns.example.com"))
+        assertTrue(isDnsHostDomain("dns.example.com."))
+        assertTrue(isDnsHostDomain("localhost"))
+        assertTrue(isDnsHostDomain("a".repeat(63) + ".example"))
+    }
+
+    @Test
+    fun rejectsMalformedDnsHostDomains() {
+        listOf(
+            "", ".", "dns.example.com..", "-dns.example", "dns-.example", "dns_1.example", "dns example",
+            "dns.example/query", "dns.example:53", "a".repeat(64) + ".example", "abcd.".repeat(51),
+        ).forEach { domain -> assertFalse(isDnsHostDomain(domain), domain) }
+    }
+
+    @Test
     fun acceptsValidPortFormsWithoutPlatformApis() {
         assertEquals(65_535, "65535".toPortOrNull())
         assertNull("65536".toPortOrNull())

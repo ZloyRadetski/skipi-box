@@ -3,6 +3,7 @@
 
 package app.skipi.app.home
 
+import features.proxy.server.list.isLatencyFailureText
 import kotlin.time.TimeMark
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -549,7 +550,7 @@ class ProxyHomeStore(
     }
 
     private fun dispatchEffect(action: ProxyHomeAction) {
-        val actionId = action.actionId()
+        val actionId = checkNotNull(action.requiredActionId()) { "Local actions do not have a platform capability" }
         // Mirror the UI's busy gate at the store boundary. Tunnel toggles remain reentrant so a
         // second Power intent can reverse an in-flight reconnect, as the Desktop host supports.
         if (actionId != ProxyHomeActionId.ToggleTunnel && actionId in transient.value.actionCounts) return
@@ -820,16 +821,9 @@ class ProxyHomeStore(
 
     private fun ProxyServerSummary.latencySortGroup(): Int = when {
         latencyTesting -> TestingLatencySortGroup
-        latencyError || latencyMs == null || latencyMs < 0 || latencyErrorText.isUnavailableLatencyText() ->
+        latencyError || latencyMs == null || latencyMs < 0 || isLatencyFailureText(latencyErrorText.orEmpty()) ->
             UnavailableLatencySortGroup
         else -> SuccessfulLatencySortGroup
-    }
-
-    private fun String?.isUnavailableLatencyText(): Boolean {
-        val value = this?.trim().orEmpty()
-        return value.startsWith("-") || listOf("failed", "timeout", "error").any { marker ->
-            value.contains(marker, ignoreCase = true)
-        }
     }
 
     private companion object {
@@ -864,43 +858,6 @@ class ProxyHomeStore(
 
     private fun ProxyGroupSummary.contains(server: ProxyServerSummary): Boolean =
         serverIds?.contains(server.id) ?: (server.groupId == id)
-
-    private fun ProxyHomeAction.actionId(): ProxyHomeActionId = when (this) {
-        is ProxyHomeAction.SelectGroup,
-        is ProxyHomeAction.SetSearchQuery,
-        is ProxyHomeAction.SetSearchVisible,
-        is ProxyHomeAction.ToggleSubscriptionExpanded,
-        ProxyHomeAction.DismissMessage -> error("Local actions do not have a platform capability")
-        ProxyHomeAction.ToggleTunnel -> ProxyHomeActionId.ToggleTunnel
-        is ProxyHomeAction.SelectServer -> ProxyHomeActionId.SelectServer
-        is ProxyHomeAction.TestServer -> ProxyHomeActionId.TestServer
-        is ProxyHomeAction.TestConnection -> ProxyHomeActionId.TestConnection
-        is ProxyHomeAction.TestVisibleServers, ProxyHomeAction.TestAllVisibleServers -> ProxyHomeActionId.TestVisibleServers
-        is ProxyHomeAction.TestGroup -> ProxyHomeActionId.TestGroup
-        ProxyHomeAction.CancelLatencyTests -> ProxyHomeActionId.CancelLatencyTests
-        is ProxyHomeAction.RefreshSubscription -> ProxyHomeActionId.RefreshSubscription
-        ProxyHomeAction.RefreshAllSubscriptions -> ProxyHomeActionId.RefreshAllSubscriptions
-        is ProxyHomeAction.PingSubscription -> ProxyHomeActionId.PingSubscription
-        is ProxyHomeAction.ToggleSubscriptionEnabled -> ProxyHomeActionId.ToggleSubscriptionEnabled
-        is ProxyHomeAction.AddServer -> ProxyHomeActionId.AddServer
-        ProxyHomeAction.AddSubscription -> ProxyHomeActionId.AddSubscription
-        is ProxyHomeAction.ImportServers -> ProxyHomeActionId.ImportServers
-        is ProxyHomeAction.EditServer -> ProxyHomeActionId.EditServer
-        is ProxyHomeAction.DeleteServer -> ProxyHomeActionId.DeleteServer
-        is ProxyHomeAction.ShowServerQr -> ProxyHomeActionId.ShowServerQr
-        is ProxyHomeAction.CopyServer -> ProxyHomeActionId.CopyServer
-        is ProxyHomeAction.EditSubscription -> ProxyHomeActionId.EditSubscription
-        is ProxyHomeAction.EditGroup -> ProxyHomeActionId.EditGroup
-        is ProxyHomeAction.DeleteGroup -> ProxyHomeActionId.DeleteGroup
-        is ProxyHomeAction.MoveGroup -> ProxyHomeActionId.MoveGroup
-        is ProxyHomeAction.MoveServer -> ProxyHomeActionId.MoveServer
-        is ProxyHomeAction.ReorderServer -> ProxyHomeActionId.ReorderServer
-        is ProxyHomeAction.OpenStrategyMemberPicker -> ProxyHomeActionId.OpenStrategyMemberPicker
-        is ProxyHomeAction.SelectStrategyMember -> ProxyHomeActionId.SelectStrategyMember
-        is ProxyHomeAction.SetSort -> ProxyHomeActionId.SetSort
-        is ProxyHomeAction.RunServerTool -> ProxyHomeActionId.RunServerTool
-        is ProxyHomeAction.OpenExternalLink -> ProxyHomeActionId.OpenExternalLink
-    }
 
     private fun ProxyHomeAction.isAvailableVariant(source: ProxyHomeInput): Boolean = when (this) {
         is ProxyHomeAction.AddServer -> this.kind in source.availableServerKinds

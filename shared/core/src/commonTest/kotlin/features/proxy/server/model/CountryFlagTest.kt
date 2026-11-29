@@ -20,6 +20,14 @@ class CountryFlagTest {
     }
 
     @Test
+    fun extractsOtherFlagsAfterWhitespaceAndRejectsAddresses() {
+        assertEquals("🇩🇪", "  🇩🇪 Germany Fast".extractLeadingCountryFlagOrNull())
+        assertEquals("Germany Fast", "🇩🇪   Germany Fast".stripLeadingCountryFlag())
+        assertNull("127.0.0.1:8080".extractLeadingCountryFlagOrNull())
+        assertNull("".extractLeadingCountryFlagOrNull())
+    }
+
+    @Test
     fun leavesPlainTextUntouched() {
         assertNull("Amsterdam 1".extractLeadingCountryFlagOrNull())
         assertEquals("Amsterdam 1", "Amsterdam 1".stripLeadingCountryFlag())

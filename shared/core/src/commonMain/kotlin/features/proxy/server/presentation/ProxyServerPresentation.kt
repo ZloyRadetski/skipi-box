@@ -5,13 +5,14 @@ package features.proxy.server.presentation
 
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.ProxyServer
+import features.proxy.server.model.ProxyServerInfo
+import features.proxy.server.model.StrategyGroupMemberMatcher
+import features.proxy.server.model.displayRemarks
+import features.proxy.server.model.infoAndTransportDisplay
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.StrategyGroupConstants
-import features.proxy.server.model.effectiveFilterGroupIds
-import features.proxy.server.model.effectiveWholeGroupIds
 import features.proxy.server.model.isCompositeProxyServer
 import features.proxy.server.model.extractLeadingCountryFlagOrNull
-import features.proxy.server.model.getTransportDisplay
 import features.proxy.server.model.stripLeadingCountryFlag
 
 /** A host-neutral proxy record used to build Home list text. */
@@ -73,22 +74,23 @@ class ProxyServerPresentationFormatter(
         serverNode: ProxyServerPresentationNode,
         servers: List<ProxyServerPresentationNode>,
     ): ProxyServerPresentationText {
-        val info = serverNode.server.getInfo()
+        val (info, transport) = serverNode.server.infoAndTransportDisplay()
         return ProxyServerPresentationText(
             title = info.remarks.ifBlank { info.protocol },
-            summary = summaryOf(serverNode, servers),
+            summary = summaryOf(serverNode.server, info, servers),
             protocol = info.protocol,
-            transport = serverNode.server.getTransportDisplay(),
+            transport = transport,
         )
     }
 
     private fun summaryOf(
-        serverNode: ProxyServerPresentationNode,
+        server: ProxyServer<*>,
+        info: ProxyServerInfo,
         servers: List<ProxyServerPresentationNode>,
-    ): String = when (val proxyServer = serverNode.server) {
-        is StrategyGroup -> proxyServer.strategyGroupSummary(servers)
-        is ChainProxy -> proxyServer.chainProxySummary(servers)
-        else -> proxyServer.getInfo().address
+    ): String = when (server) {
+        is StrategyGroup -> server.strategyGroupSummary(servers)
+        is ChainProxy -> server.chainProxySummary(servers)
+        else -> info.address
     }
 
     private fun ChainProxy.chainProxySummary(servers: List<ProxyServerPresentationNode>): String {
@@ -111,18 +113,17 @@ class ProxyServerPresentationFormatter(
             // Only display a member label when the model carries an actual selection.
             val activeMember = selectedMemberId?.let(serverById::get)
             val memberCount = if (proxyServerIds.isNotEmpty() || wholeGroupIds.isNotEmpty()) {
-                val wholeGroups = effectiveWholeGroupIds().toSet()
-                val filterGroups = effectiveFilterGroupIds().toSet()
-                val regex = filter.takeIf(String::isNotBlank)?.let { runCatching { Regex(it) }.getOrNull() }
-                (
-                    proxyServerIds +
-                        servers.filter { node -> node.groupId in wholeGroups && !node.server.isCompositeProxyServer() }.map { it.id } +
-                        servers.filter { node ->
-                            filter.isNotBlank() && !node.server.isCompositeProxyServer() &&
-                                (filterGroups.isEmpty() || node.groupId in filterGroups) &&
-                                (regex?.containsMatchIn(node.server.getInfo().remarks) ?: node.server.getInfo().remarks.contains(filter))
-                        }.map { it.id }
-                    ).distinct().size
+                val matcher = StrategyGroupMemberMatcher(this)
+                val memberIds = proxyServerIds.toHashSet()
+                servers.forEach { node ->
+                    if (node.server.isCompositeProxyServer()) return@forEach
+                    if (matcher.matchesWholeGroup(node.groupId) ||
+                        matcher.matchesFilter(node.groupId) { node.server.displayRemarks() }
+                    ) {
+                        memberIds += node.id
+                    }
+                }
+                memberIds.size
             } else {
                 servers.count { server ->
                     server.groupId == subscriptionGroupId || subscriptionGroupId == null

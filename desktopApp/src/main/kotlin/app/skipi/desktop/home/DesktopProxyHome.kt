@@ -1073,12 +1073,6 @@ internal fun desktopProxyHomeTunnelSnapshot(running: Boolean, connecting: Boolea
     },
 )
 
-internal fun desktopSubscriptionUsedBytes(uploadBytes: Long, downloadBytes: Long): Long {
-    val upload = uploadBytes.coerceAtLeast(0)
-    val download = downloadBytes.coerceAtLeast(0)
-    return if (Long.MAX_VALUE - upload < download) Long.MAX_VALUE else upload + download
-}
-
 internal class DesktopProxyHomeEffectContext(
     val decodedServers: List<Pair<DesktopStoredProxyServer, ProxyServer<*>?>> = emptyList(),
     val groupCatalog: DesktopProxyGroupCatalog = DesktopProxyGroups.create(

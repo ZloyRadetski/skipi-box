@@ -35,21 +35,23 @@ internal class GitHubReleaseChecker(
         channel: AppUpdateChannel = AppUpdateChannel.Stable,
         ifNoneMatch: String? = null,
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
-        val current = CurrentAppVersion(name = ProjectInfo.VERSION_NAME, code = ProjectInfo.VERSION_CODE)
-        runUpdateCheck(
-            fetchManifest = { fetcher.fetchManifest(channel) },
-            parseManifest = UpdateManifestParser::parse,
-            manifestOffer = { manifest -> UpdateManifestParser.androidOffer(manifest, current, Build.SUPPORTED_ABIS.toList()) },
-            fetchReleases = { fetchReleaseList(channel, ifNoneMatch) },
-            isReleaseBody = { body -> GitHubReleaseParser.isReleaseBody(body, channel) },
-            releaseOffer = { body -> parseRelease(body, channel) },
+        SharedGitHubReleaseChecker(
+            current = CurrentAppVersion(name = ProjectInfo.VERSION_NAME, code = ProjectInfo.VERSION_CODE),
+            manifestOffer = { manifest, current ->
+                UpdateManifestParser.androidOffer(manifest, current, Build.SUPPORTED_ABIS.toList())
+            },
+            releaseOffer = { body, current, releaseChannel ->
+                GitHubReleaseParser.parse(body, current, Build.SUPPORTED_ABIS.toList(), releaseChannel)
+            },
+            fetchManifest = { releaseChannel -> fetcher.fetchManifest(releaseChannel) },
+            fetchReleases = { releaseChannel, eTag -> fetchReleaseList(releaseChannel, eTag) },
             onManifestUnavailable = { error ->
                 AppLog.warn(LogTag, "Update manifest unavailable, asking the release list: ${error?.message}")
             },
             onReleaseListFailed = { error ->
                 AppLog.warn(LogTag, "Error checking GitHub release: ${error?.message ?: "unexpected response"}", error)
             },
-        )
+        ).check(channel, ifNoneMatch)
     }
 
     private fun fetchReleaseList(channel: AppUpdateChannel, ifNoneMatch: String?): ReleaseListResponse = try {
@@ -58,11 +60,4 @@ internal class GitHubReleaseChecker(
         AppLog.warn(LogTag, "GitHub release check failed: ${error.message}")
         ReleaseListResponse.Failed
     }
-
-    private fun parseRelease(body: String, channel: AppUpdateChannel): AppUpdateInfo? = GitHubReleaseParser.parse(
-        body = body,
-        current = CurrentAppVersion(name = ProjectInfo.VERSION_NAME, code = ProjectInfo.VERSION_CODE),
-        supportedAbis = Build.SUPPORTED_ABIS.toList(),
-        channel = channel,
-    )
 }

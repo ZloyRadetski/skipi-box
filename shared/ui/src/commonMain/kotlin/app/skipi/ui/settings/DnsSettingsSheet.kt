@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import engine.network.isDnsHostDomain
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import app.skipi.app.settings.DnsSettingsDraft
@@ -204,18 +205,4 @@ private fun dnsHostInputError(input: String, invalidMessage: String): String? {
     if (!isDnsHostDomain(domain)) return invalidMessage
     if (addresses.isEmpty() || addresses.any { it.isEmpty() || !isIpAddress(it) }) return invalidMessage
     return null
-}
-
-private fun isDnsHostDomain(domain: String): Boolean {
-    val normalized = domain.removeSuffix(".")
-    if (normalized.isEmpty() || normalized.length > 253) return false
-    if (normalized.any { it.isWhitespace() || it == '/' || it == DnsHostSeparator }) return false
-
-    return normalized.split(".").all { label ->
-        label.isNotEmpty() &&
-            label.length <= 63 &&
-            label.first() != '-' &&
-            label.last() != '-' &&
-            label.all { it.isLetterOrDigit() || it == '-' }
-    }
 }

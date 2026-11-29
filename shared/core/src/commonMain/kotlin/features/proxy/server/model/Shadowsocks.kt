@@ -18,12 +18,12 @@ import utils.userInfoOrNull
 @Serializable
 data class Shadowsocks(
     var remarks: String = "",
-    var server: String = "",
-    var port: String = "443",
+    override var server: String = "",
+    override var port: String = "443",
     var method: String = "aes-256-gcm",
     var password: String = "",
     var parms: V2RayParameters = V2RayParameters(),
-) : UrlProxyServer<Shadowsocks> {
+) : DirectEndpointProxyServer<Shadowsocks> {
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(this.remarks, "${this.server}:${this.port}", "Shadowsocks")
     }

@@ -5,10 +5,9 @@ package app.skipi.desktop
 
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.desktop_settings_launcher_unknown
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
+import platform.moveFileAtomicallyOrReplace
 
 /** The XDG autostart entry that starts the application hidden when the user logs in. */
 internal fun desktopAutostartEntry(launcher: String): String = buildString {
@@ -130,11 +129,7 @@ internal class DesktopMacAutostart(
         Files.createDirectories(launchAgents)
         val temporary = entry.resolveSibling("$MacAgentLabel.plist.tmp")
         Files.writeString(temporary, macAutostartPlist(launcher))
-        try {
-            Files.move(temporary, entry, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(temporary, entry, StandardCopyOption.REPLACE_EXISTING)
-        }
+        moveFileAtomicallyOrReplace(temporary, entry)
     }
 }
 
@@ -157,11 +152,7 @@ internal class DesktopAutostart(
         Files.createDirectories(entry.parent)
         val temporary = entry.resolveSibling("skipi.desktop.tmp")
         Files.writeString(temporary, desktopAutostartEntry(launcher))
-        try {
-            Files.move(temporary, entry, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(temporary, entry, StandardCopyOption.REPLACE_EXISTING)
-        }
+        moveFileAtomicallyOrReplace(temporary, entry)
     }
 
     companion object {

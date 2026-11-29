@@ -3,6 +3,7 @@
 
 package features.config
 
+import features.proxy.server.model.Custom
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.StrategyGroupConstants
 import features.proxy.server.model.StrategyGroupDisplayMode
@@ -75,5 +76,44 @@ class ShadowrocketStrategyGroupTest {
         val editable = parsed.toEditableStrategyGroup(trafficConfigId = 1, serverChoices = emptyList())
 
         assertEquals("15s", editable.probeInterval)
+    }
+
+    @Test
+    fun duplicateIdsAndNamesResolveToTheFirstChoice() {
+        val choices = listOf(
+            ProxyGroupServerChoice(10, "Node A"),
+            ProxyGroupServerChoice(20, "node a"),
+            ProxyGroupServerChoice(10, "Renamed"),
+        )
+
+        val line = StrategyGroup(remarks = "Group", proxyServerIds = listOf(10)).toShadowrocketLine(choices)
+        val editable = ShadowrocketPolicyGroup(lineNumber = 1, name = "Group", type = "select", members = listOf("NODE A"))
+            .toEditableStrategyGroup(trafficConfigId = 1, serverChoices = choices)
+
+        assertEquals("Group = select, Node A, skipi-display=always, skipi-burst-probe=false", line)
+        assertEquals(listOf(10), editable.proxyServerIds)
+    }
+
+    @Test
+    fun resolvesTwoHundredRawJsonServerChoices() {
+        val servers = (1..200).map { id ->
+            TrafficConfigProxyGroupServerInput(
+                id,
+                Custom(
+                    remarks = "Node $id",
+                    configJson = """{"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"address":"n$id.example.com","port":443}}]}""",
+                ),
+            )
+        }
+        val choices = trafficConfigProxyGroupServerChoices(servers)
+
+        val editable = ShadowrocketPolicyGroup(
+            lineNumber = 1,
+            name = "All",
+            type = "select",
+            members = (200 downTo 1).map { id -> "node $id" },
+        ).toEditableStrategyGroup(trafficConfigId = 1, serverChoices = choices)
+
+        assertEquals((200 downTo 1).toList(), editable.proxyServerIds)
     }
 }

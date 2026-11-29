@@ -19,9 +19,9 @@ data class ProxyGroupServerChoice(
 fun StrategyGroup.toShadowrocketLine(serverChoices: List<ProxyGroupServerChoice>): String {
     val type = strategy.toShadowrocketPolicyGroupType()
     val memberNames = if (proxyServerIds.isNotEmpty()) {
-        proxyServerIds.mapNotNull { id ->
-            serverChoices.firstOrNull { it.id == id }?.rawName
-        }
+        // Reversed, so that of two choices with one ID the first wins.
+        val namesById = serverChoices.asReversed().associate { it.id to it.rawName }
+        proxyServerIds.mapNotNull(namesById::get)
     } else {
         emptyList()
     }
@@ -46,6 +46,10 @@ fun StrategyGroup.toShadowrocketLine(serverChoices: List<ProxyGroupServerChoice>
     }
 }
 
+/** Equal for exactly the names that `equals(ignoreCase = true)` matches. */
+private fun String.caseInsensitiveKey(): String =
+    buildString(length) { this@caseInsensitiveKey.forEach { append(it.uppercaseChar().lowercaseChar()) } }
+
 /**
  * Converts a parsed `[Proxy Group]` line to the editable SKIPI strategy model.
  * The caller provides its platform-specific ID-to-display-name mapping.
@@ -54,9 +58,9 @@ fun ShadowrocketPolicyGroup.toEditableStrategyGroup(
     trafficConfigId: Int,
     serverChoices: List<ProxyGroupServerChoice>,
 ): StrategyGroup {
-    val memberIds = members.mapNotNull { memberName ->
-        serverChoices.firstOrNull { choice -> choice.rawName.equals(memberName, ignoreCase = true) }?.id
-    }
+    // Reversed, so that of two choices whose names differ only in case the first wins.
+    val idsByName = serverChoices.asReversed().associate { choice -> choice.rawName.caseInsensitiveKey() to choice.id }
+    val memberIds = members.mapNotNull { memberName -> idsByName[memberName.caseInsensitiveKey()] }
     return StrategyGroup(
         remarks = name,
         strategy = type.toStrategyGroupTypeFromShadowrocketPolicy(),

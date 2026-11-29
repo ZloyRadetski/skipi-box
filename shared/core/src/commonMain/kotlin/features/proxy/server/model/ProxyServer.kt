@@ -28,6 +28,9 @@ object ProxyServerConstants {
     const val PROTOCOL_MASQUE = "masque"
     const val PROTOCOL_NAIVE_HTTPS = "naive+https"
     const val PROTOCOL_NAIVE_QUIC = "naive+quic"
+
+    /** The protocol name a NaiveProxy server is stored under. */
+    const val PERSISTED_NAIVE = "naive"
     const val PROTOCOL_WIREGUARD = "wireguard"
     const val PROTOCOL_AMNEZIA_WG = "amneziawg"
     const val PROTOCOL_AWG = "awg"
@@ -43,7 +46,7 @@ data class ProxyServerInfo(
     val protocol: String,
 )
 
-interface ProxyServer<T : ProxyServer<T>> {
+sealed interface ProxyServer<T : ProxyServer<T>> {
     companion object {
         val json = Json {
             ignoreUnknownKeys = true
@@ -130,9 +133,15 @@ internal fun ByteArray.encodeProxyUrlBase64(): String {
     return encodeUrlSafeBase64OptionalPadding()
 }
 
-interface UrlProxyServer<T : UrlProxyServer<T>> : ProxyServer<T> {
+sealed interface UrlProxyServer<T : UrlProxyServer<T>> : ProxyServer<T> {
     fun parse(url: Url): T
     fun getUrl(): String
+}
+
+/** A server that is reached at one host and port of its own. */
+sealed interface DirectEndpointProxyServer<T : DirectEndpointProxyServer<T>> : UrlProxyServer<T> {
+    var server: String
+    var port: String
 }
 
 fun ProxyServer<*>.isCompositeProxyServer(): Boolean {
@@ -428,6 +437,16 @@ fun V2RayParameters.getTransportDisplay(): String {
     }
 }
 
+/** The name of a server without building [ProxyServer.getInfo], which parses the whole JSON of a [Custom] one. */
+fun ProxyServer<*>.displayRemarks(): String = if (this is Custom) remarks else getInfo().remarks
+
+/** [ProxyServer.getInfo] together with [getTransportDisplay], parsing the JSON of a [Custom] server once. */
+fun ProxyServer<*>.infoAndTransportDisplay(): Pair<ProxyServerInfo, String?> {
+    if (this !is Custom) return getInfo() to getTransportDisplay()
+    val outbounds = configJson.customXrayConfigOutboundsOrNull()
+    return infoOf(outbounds) to customXrayConfigTransportDisplay(outbounds)
+}
+
 fun ProxyServer<*>.getTransportDisplay(): String? {
     return when (this) {
         is VLESS -> parms.getTransportDisplay()
@@ -452,6 +471,5 @@ fun ProxyServer<*>.getTransportDisplay(): String? {
         is Socks -> "TCP"
         is Custom -> customXrayConfigTransportDisplay(configJson)
         is StrategyGroup, is ChainProxy -> null
-        else -> null
     }
 }

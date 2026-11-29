@@ -11,6 +11,7 @@ import app.skipi.app.home.ProxySubscriptionSummary
 import app.skipi.app.home.proxyHomeServerHeadline
 import app.skipi.app.home.proxyHomeServerSearchText
 import app.skipi.app.home.proxyHomeServerSortKey
+import app.skipi.app.home.saturatingByteSum
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.UrlProxyServer
@@ -69,7 +70,7 @@ internal fun projectDesktopProxyHomeProjection(
                     refreshing = subscription.id in refreshingSubscriptionIds,
                     pinging = subscription.id in pingingSubscriptionIds,
                     updateIntervalHours = subscription.updateInterval,
-                    usedBytes = desktopSubscriptionUsedBytes(
+                    usedBytes = saturatingByteSum(
                         subscription.metadata.trafficUploadBytes,
                         subscription.metadata.trafficDownloadBytes,
                     ),

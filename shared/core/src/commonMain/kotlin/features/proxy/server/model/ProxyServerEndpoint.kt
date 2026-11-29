@@ -17,39 +17,14 @@ data class ProxyServerEndpoint(
  */
 fun ProxyServer<*>.connectionEndpointOrNull(): ProxyServerEndpoint? {
     return when (this) {
-        is HTTP -> endpoint(server, port)
-        is Hysteria2 -> endpoint(server, port)
-        is Masque -> endpoint(server, port)
-        is NaiveProxy -> endpoint(server, port)
-        is Shadowsocks -> endpoint(server, port)
-        is Socks -> endpoint(server, port)
-        is Trojan -> endpoint(server, port)
-        is VLESS -> endpoint(server, port)
-        is VMess -> endpoint(server, port)
-        is Wireguard -> endpoint(server, port)
-        is AmneziaWg -> endpoint(server, port)
+        is DirectEndpointProxyServer<*> -> endpoint(server, port)
         is Custom -> customXrayConfigProxyOutboundEndpoint(configJson)
             ?.let { endpoint -> ProxyServerEndpoint(endpoint.host, endpoint.port) }
-        else -> null
+        is LegacyVMess, is StrategyGroup, is ChainProxy -> null
     }
 }
 
-fun ProxyServer<*>.serverHost(): String {
-    return when (this) {
-        is HTTP -> server
-        is Hysteria2 -> server
-        is Masque -> server
-        is NaiveProxy -> server
-        is Shadowsocks -> server
-        is Socks -> server
-        is Trojan -> server
-        is VLESS -> server
-        is VMess -> server
-        is Wireguard -> server
-        is AmneziaWg -> server
-        else -> ""
-    }
-}
+fun ProxyServer<*>.serverHost(): String = (this as? DirectEndpointProxyServer<*>)?.server.orEmpty()
 
 /** The hosts to resolve before the tunnel is up: a raw JSON server has its own, any other the one it names. */
 fun ProxyServer<*>.bootstrapHosts(): List<String> = when (this) {

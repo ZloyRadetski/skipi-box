@@ -30,8 +30,8 @@ import utils.userInfoOrNull
 @Serializable
 data class AmneziaWg(
     var remarks: String = "",
-    var server: String = "",
-    var port: String = "51820",
+    override var server: String = "",
+    override var port: String = "51820",
     var secretKey: String = "",
     var publicKey: String = "",
     var preSharedKey: String = "",
@@ -68,7 +68,7 @@ data class AmneziaWg(
     // AmneziaWG 3.1. Empty (not set), `on`/`off`, `true`/`false` or `1`/`0`.
     var randomTrailers: String = "",
     var disableCookies: String = "",
-) : UrlProxyServer<AmneziaWg> {
+) : DirectEndpointProxyServer<AmneziaWg> {
 
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(remarks, "$server:$port", "Amnezia WG")

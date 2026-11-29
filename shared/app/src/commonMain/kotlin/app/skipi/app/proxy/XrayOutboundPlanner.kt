@@ -12,6 +12,7 @@ import engine.xray.XrayRouteTargetKind
 import engine.xray.XrayTags
 import features.config.ShadowrocketPolicyGroup
 import features.config.ShadowrocketPolicyGroupTagPrefix
+import features.proxy.server.list.isLatencyFailureText
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.Custom
 import features.proxy.server.model.StrategyGroup
@@ -422,12 +423,11 @@ private fun chainProxyOutboundTag(tag: String, index: Int): String =
 private fun String.latencyRank(): Long {
     val trimmed = trim()
     if (trimmed.isEmpty() || trimmed == ProxyServerLatencyTesting) return UnknownLatencyRank
-    if (trimmed.startsWith("-") || FailureWords.any { trimmed.contains(it, ignoreCase = true) }) return FailedLatencyRank
+    if (isLatencyFailureText(trimmed)) return FailedLatencyRank
     return latencyRegex.find(trimmed)?.value?.toLongOrNull() ?: FailedLatencyRank
 }
 
 private const val UnknownLatencyRank = Long.MAX_VALUE - 1
 private const val FailedLatencyRank = Long.MAX_VALUE
-private val FailureWords = listOf("Failed", "Timeout", "Error")
 
 private val latencyRegex = Regex("""\d+""")

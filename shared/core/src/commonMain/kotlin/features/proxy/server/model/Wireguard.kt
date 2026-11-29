@@ -18,8 +18,8 @@ import utils.userInfoOrNull
 @Serializable
 data class Wireguard(
     var remarks: String = "",
-    var server: String = "",
-    var port: String = "443",
+    override var server: String = "",
+    override var port: String = "443",
     var secretKey: String = "",
     var publicKey: String = "",
     var preSharedKey: String = "",
@@ -27,7 +27,7 @@ data class Wireguard(
     var address: String = "172.16.0.2/32",
     var mtu: String = "1420",
     var finalMask: String = "",
-) : UrlProxyServer<Wireguard> {
+) : DirectEndpointProxyServer<Wireguard> {
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(this.remarks, "${this.server}:${this.port}", "Wireguard")
     }

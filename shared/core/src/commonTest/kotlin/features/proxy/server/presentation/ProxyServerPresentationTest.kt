@@ -139,4 +139,29 @@ class ProxyServerPresentationTest {
             "  ".toProxyServerPresentationTitle(emptyTitle = "Untitled"),
         )
     }
+
+    @Test
+    fun selectStrategyCountsPickedWholeGroupAndFilteredMembersOnce() {
+        val nodes = listOf(
+            ProxyServerPresentationNode(1, 5, Custom(remarks = "Fast one")),
+            ProxyServerPresentationNode(2, 5, Custom(remarks = "Slow two")),
+            ProxyServerPresentationNode(3, 6, Custom(remarks = "Fast three")),
+            ProxyServerPresentationNode(4, 7, Custom(remarks = "fast four")),
+        )
+        val group = ProxyServerPresentationNode(
+            id = 9,
+            groupId = 1,
+            server = StrategyGroup(
+                strategy = StrategyGroupConstants.TYPE_SELECT,
+                proxyServerIds = listOf(1, 99),
+                wholeGroupIds = listOf(5),
+                filter = "Fast",
+            ),
+        )
+
+        val text = ProxyServerPresentationFormatter(emptyMap(), labels).displayOf(group, nodes + group)
+
+        // Picked 1 and the missing 99, the whole group 5 (1, 2) and the case-sensitive filter (1, 3).
+        assertEquals("Select (4)", text.summary)
+    }
 }

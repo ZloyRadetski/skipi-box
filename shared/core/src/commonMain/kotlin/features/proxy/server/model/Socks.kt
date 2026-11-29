@@ -16,11 +16,11 @@ import utils.userInfoOrNull
 @Serializable
 data class Socks(
     var remarks: String = "",
-    var server: String = "",
-    var port: String = "443",
+    override var server: String = "",
+    override var port: String = "443",
     var user: String? = null,
     var password: String? = null,
-) : UrlProxyServer<Socks> {
+) : DirectEndpointProxyServer<Socks> {
     override fun getInfo(): ProxyServerInfo {
         return ProxyServerInfo(this.remarks, "${this.server}:${this.port}", "Socks")
     }

@@ -8,8 +8,5 @@ import java.io.File
 
 /** Android filesystem validation around shared ext: rule parsing. */
 fun AppState.validateXrayExternalRoutingResources(dataDir: String) {
-    validateXrayExternalDomainResources(routeRules) { fileName ->
-        val file = File(dataDir, fileName)
-        file.isFile && file.length() > 0
-    }
+    validateXrayExternalDomainResources(routeRules) { fileName -> hasXrayResourceFile(File(dataDir), fileName) }
 }

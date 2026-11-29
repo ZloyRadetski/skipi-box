@@ -7,6 +7,7 @@ import app.skipi.app.proxy.DefaultAutoBalancerGroupId
 import app.skipi.app.proxy.ProxyServerRow
 import features.config.TrafficConfigState
 import features.config.analyzeShadowrocketConfig
+import features.proxy.server.model.ProxyServerInfo
 import features.proxy.server.model.StrategyGroup
 
 fun projectTrafficConfigSourcedProxyGroups(
@@ -27,11 +28,13 @@ fun projectTrafficConfigGlobalProxyGroups(
 ): List<TrafficConfigProxyGroupItem> = proxyServers.filter { state ->
     state.groupId == DefaultAutoBalancerGroupId &&
         (state.server as? StrategyGroup)?.sourceTrafficConfigId == null
-}.map { state ->
+}.map { state -> globalProxyGroupItem(state.id, state.server.getInfo()) }
+
+/** One global row; a blank name or address of [info] falls back as on Android. */
+fun globalProxyGroupItem(serverId: Int, info: ProxyServerInfo): TrafficConfigProxyGroupItem =
     TrafficConfigProxyGroupItem(
-        key = "global:${state.id}",
-        name = state.server.getInfo().remarks.ifBlank { state.server.getInfo().protocol },
-        subtitle = state.server.getInfo().address.ifBlank { "Auto-Balancer" },
+        key = "global:$serverId",
+        name = info.remarks.ifBlank { info.protocol },
+        subtitle = info.address.ifBlank { "Auto-Balancer" },
         badge = "StrategyGroup",
     )
-}

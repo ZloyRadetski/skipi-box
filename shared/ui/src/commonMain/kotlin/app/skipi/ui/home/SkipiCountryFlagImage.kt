@@ -11,11 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import app.skipi.ui.resources.Res
+import features.proxy.server.model.countryCodeOfFlag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import app.skipi.ui.server.display.CountryFlagUtils
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import utils.runCatchingCancellable
 
@@ -76,7 +76,7 @@ private suspend fun loadFlagBitmap(code: String): ImageBitmap? {
  */
 @Composable
 fun rememberCountryFlagBitmap(flag: String?): ImageBitmap? {
-    val code = CountryFlagUtils.countryCodeOfFlag(flag) ?: return null
+    val code = countryCodeOfFlag(flag) ?: return null
     val bitmap by produceState(initialValue = flagBitmapCache.peek(code), code) {
         value = loadFlagBitmap(code)
     }

@@ -3,7 +3,6 @@
 
 package app.skipi.ui.home
 
-import app.skipi.app.home.ProxyHomeAction
 import app.skipi.app.home.ProxyHomeActionId
 import app.skipi.app.home.ProxyHomeSortMode
 
@@ -14,44 +13,6 @@ fun proxyHomeCanReorderServers(
     searchQuery: String,
     visibleServerCount: Int,
 ): Boolean = sortMode == ProxyHomeSortMode.Default && visibleServerCount > 1
-
-internal fun ProxyHomeAction.requiredActionId(): ProxyHomeActionId? = when (this) {
-    is ProxyHomeAction.SelectGroup,
-    is ProxyHomeAction.SetSearchQuery,
-    is ProxyHomeAction.SetSearchVisible,
-    is ProxyHomeAction.ToggleSubscriptionExpanded,
-    ProxyHomeAction.DismissMessage -> null
-    ProxyHomeAction.ToggleTunnel -> ProxyHomeActionId.ToggleTunnel
-    is ProxyHomeAction.SelectServer -> ProxyHomeActionId.SelectServer
-    is ProxyHomeAction.TestServer -> ProxyHomeActionId.TestServer
-    is ProxyHomeAction.TestConnection -> ProxyHomeActionId.TestConnection
-    is ProxyHomeAction.TestVisibleServers,
-    ProxyHomeAction.TestAllVisibleServers -> ProxyHomeActionId.TestVisibleServers
-    is ProxyHomeAction.TestGroup -> ProxyHomeActionId.TestGroup
-    ProxyHomeAction.CancelLatencyTests -> ProxyHomeActionId.CancelLatencyTests
-    is ProxyHomeAction.RefreshSubscription -> ProxyHomeActionId.RefreshSubscription
-    ProxyHomeAction.RefreshAllSubscriptions -> ProxyHomeActionId.RefreshAllSubscriptions
-    is ProxyHomeAction.PingSubscription -> ProxyHomeActionId.PingSubscription
-    is ProxyHomeAction.ToggleSubscriptionEnabled -> ProxyHomeActionId.ToggleSubscriptionEnabled
-    is ProxyHomeAction.AddServer -> ProxyHomeActionId.AddServer
-    ProxyHomeAction.AddSubscription -> ProxyHomeActionId.AddSubscription
-    is ProxyHomeAction.ImportServers -> ProxyHomeActionId.ImportServers
-    is ProxyHomeAction.EditServer -> ProxyHomeActionId.EditServer
-    is ProxyHomeAction.DeleteServer -> ProxyHomeActionId.DeleteServer
-    is ProxyHomeAction.ShowServerQr -> ProxyHomeActionId.ShowServerQr
-    is ProxyHomeAction.CopyServer -> ProxyHomeActionId.CopyServer
-    is ProxyHomeAction.EditSubscription -> ProxyHomeActionId.EditSubscription
-    is ProxyHomeAction.EditGroup -> ProxyHomeActionId.EditGroup
-    is ProxyHomeAction.DeleteGroup -> ProxyHomeActionId.DeleteGroup
-    is ProxyHomeAction.MoveGroup -> ProxyHomeActionId.MoveGroup
-    is ProxyHomeAction.MoveServer -> ProxyHomeActionId.MoveServer
-    is ProxyHomeAction.ReorderServer -> ProxyHomeActionId.ReorderServer
-    is ProxyHomeAction.OpenStrategyMemberPicker -> ProxyHomeActionId.OpenStrategyMemberPicker
-    is ProxyHomeAction.SelectStrategyMember -> ProxyHomeActionId.SelectStrategyMember
-    is ProxyHomeAction.SetSort -> ProxyHomeActionId.SetSort
-    is ProxyHomeAction.RunServerTool -> ProxyHomeActionId.RunServerTool
-    is ProxyHomeAction.OpenExternalLink -> ProxyHomeActionId.OpenExternalLink
-}
 
 internal fun canDispatchHomeAction(
     actionId: ProxyHomeActionId,
