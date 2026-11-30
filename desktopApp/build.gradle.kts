@@ -194,12 +194,13 @@ compose.desktop {
         // start reads it (see the note at createRuntimeImage). It goes to the user's own folder: next to the jars, under
         // Program Files, a normal user cannot write, so the archive was never made and a start took 12 s instead of
         // 1.4 s. The launcher expands $LOCALAPPDATA; the app creates the folder (ensureClassArchiveFolder), the JVM
-        // does not. A stale archive (new jars after an update) is replaced by the next exit.
+        // does not. The JVM never rewrites a stale archive (new jars after an update), so the app deletes it
+        // (dropStaleClassArchive) and the exit after the next start writes a new one.
         if (isWindowsHost) jvmArgs += listOf("-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$LOCALAPPDATA/SKIPI/skipi.jsa")
         // The UI and its services use ~40 MB of Java heap. G1 spends ~65 MB of native memory on its own bookkeeping
         // however small the heap is (the serial collector: 0.2 MB, ~100 MB less resident in all), so use the serial
         // one and cap the heap. It keeps what a burst made it commit until a full collection, so the app runs one
-        // once a minute while a lot is free (DesktopHeapTrim); without ShrinkHeapInSteps that single collection
+        // after the start and then while the window is away (DesktopHeapTrim); without ShrinkHeapInSteps that collection
         // gives all of it back (a 200 MB burst: 225 -> 7 MB).
         jvmArgs += listOf(
             "-Xmx512m",
@@ -207,6 +208,8 @@ compose.desktop {
             "-XX:-ShrinkHeapInSteps",
             "-XX:MinHeapFreeRatio=10",
             "-XX:MaxHeapFreeRatio=30",
+            // The app loads ~80 MB of class metadata; the default threshold ran three full collections while starting.
+            "-XX:MetaspaceSize=96m",
         )
         // The renderer is not set here: the app reads the user's choice (Settings > General > Graphics acceleration,
         // a file in the local data folder) at the start of main() and sets Skiko's and Java2D's properties itself

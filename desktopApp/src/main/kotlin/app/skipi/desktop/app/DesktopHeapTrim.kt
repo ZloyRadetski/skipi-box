@@ -21,24 +21,29 @@ internal fun shouldTrimHeap(committedBytes: Long, liveAfterLastTrimBytes: Long, 
 
 /**
  * The serial collector keeps what a burst made it commit until a full collection runs (G1's periodic collection did
- * this on its own, at ~65 MB of permanent bookkeeping). Soon after the start, and then once a minute, the space is given
- * back when there is a lot of it; what is used right after that collection is the live data the next check compares with.
+ * this on its own, at ~65 MB of permanent bookkeeping). Soon after the start, and then once a minute while the window
+ * is away, the space is given back when there is a lot of it; what is used right after that collection is the live data
+ * the next check compares with. A full collection stops every thread for 35-115 ms, so after the start none runs while
+ * the window is in use.
  */
 internal suspend fun runDesktopHeapTrim(
     readCommitted: () -> Long = { Runtime.getRuntime().totalMemory() },
     readUsed: () -> Long = { Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() } },
     trim: () -> Unit = System::gc,
+    isInBackground: () -> Boolean = { true },
     firstDelayMillis: Long = DesktopHeapTrimFirstDelayMillis,
     intervalMillis: Long = DesktopHeapTrimIntervalMillis,
     excessBytes: Long = DesktopHeapTrimExcessBytes,
 ) {
     var liveAfterLastTrim = 0L
     delay(firstDelayMillis)
+    var startBurst = true
     while (true) {
-        if (shouldTrimHeap(readCommitted(), liveAfterLastTrim, excessBytes)) {
+        if ((startBurst || isInBackground()) && shouldTrimHeap(readCommitted(), liveAfterLastTrim, excessBytes)) {
             trim()
             liveAfterLastTrim = readUsed()
         }
+        startBurst = false
         delay(intervalMillis)
     }
 }

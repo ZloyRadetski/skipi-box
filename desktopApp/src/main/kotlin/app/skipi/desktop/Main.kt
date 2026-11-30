@@ -208,7 +208,8 @@ fun main(args: Array<String>) {
     // The renderer is read when the first window is made, so the user's choice goes in before anything else.
     applyGraphicsAccelerationAtStart()
     // The JVM writes the class-data archive here when the app exits; it needs the folder to exist.
-    ensureClassArchiveFolder(System.getenv("LOCALAPPDATA"), System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true))
+    val classArchiveFolder =
+        ensureClassArchiveFolder(System.getenv("LOCALAPPDATA"), System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true))
     val launch = parseDesktopLaunchArgs(args.toList())
     // An elevated relaunch starts while the instance that asked for it is still shutting down; claiming
     // the single-instance channel before it left would hand this start's request to that dying instance.
@@ -231,6 +232,8 @@ fun main(args: Array<String>) {
         DesktopLogger.error("Instance", "Single-instance channel unavailable; links from other starts are ignored", error)
     }
     val instance = claim.getOrNull()
+    // Only the instance that stays up: its normal exit is the one that writes the new archive.
+    dropStaleClassArchive(classArchiveFolder, classArchiveApplication())
     val incomingLinks = Channel<String>(Channel.UNLIMITED)
     launch.links.forEach { link -> incomingLinks.trySend(link) }
     instance?.listen { link -> incomingLinks.trySend(link) }
@@ -256,7 +259,6 @@ private fun runDesktopApplication(
     initialSettings: DesktopAppSettings? = null,
 ) = application {
     remember { features.logs.AppLog.install(DesktopAppLogSink) }
-    LaunchedEffect(Unit) { runDesktopHeapTrim() }
     val coreController = remember { DesktopCoreController() }
     // DEBUG ONLY: see the banner in DesktopMemoryTrace.kt; DesktopMemoryTraceEnabled must be false in a release.
     if (DesktopMemoryTraceEnabled) {
@@ -352,6 +354,10 @@ private fun runDesktopApplication(
     var windowFocused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         runDesktopWorkingSetTrim(isFocused = { windowShown && !windowState.isMinimized && windowFocused })
+    }
+    // A full collection pauses the interface, so after the start it waits until the window is hidden or minimized.
+    LaunchedEffect(Unit) {
+        runDesktopHeapTrim(isInBackground = { !windowShown || windowState.isMinimized })
     }
     var shownWindow by remember { mutableStateOf<java.awt.Window?>(null) }
     // State and background work below outlive the window. Strings resolve through LocalDensity, which only a window

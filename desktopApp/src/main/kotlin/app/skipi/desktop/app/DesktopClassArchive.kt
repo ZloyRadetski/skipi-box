@@ -20,6 +20,32 @@ import java.nio.file.Path
  * Returns the folder, or null where it is not used or cannot be made: the start must go on without it.
  */
 /**
+ * Deletes the class archive when it was not written for [application], and records that the next one will be. The JVM
+ * rejects an archive that names jars an update removed and, unlike a missing one, never writes it again, so every later
+ * start went without it. This start still runs without an archive; the next one writes it when it exits.
+ *
+ * Returns true when an archive was deleted. A failure changes nothing: the start must go on.
+ */
+internal fun dropStaleClassArchive(folder: Path?, application: String): Boolean {
+    if (folder == null) return false
+    return runCatching {
+        val record = folder.resolve("$ClassArchiveFileName.build")
+        if (Files.exists(record) && Files.readString(record) == application) return false
+        // Fails while this JVM has the archive mapped, which means it is valid; the record then stays as it was.
+        val deleted = Files.deleteIfExists(folder.resolve(ClassArchiveFileName))
+        Files.writeString(record, application)
+        deleted
+    }.getOrDefault(false)
+}
+
+/** What an archive is tied to: the Java runtime and the exact jars, whose names change with their content. */
+internal fun classArchiveApplication(): String =
+    listOf(Runtime.version().toString(), System.getProperty("java.class.path").orEmpty()).joinToString("|")
+
+/** The name the launcher options give the archive (see desktopApp/build.gradle.kts). */
+private const val ClassArchiveFileName = "skipi.jsa"
+
+/**
  * Ends a short-lived instance (a second start that handed its link over, an elevated relaunch) without the JVM's
  * exit work. A normal exit writes the class archive, and such an instance has loaded a few hundred classes: when
  * no valid archive exists yet, its tiny archive would be taken as valid by the next real start, which then turns

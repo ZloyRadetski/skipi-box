@@ -67,4 +67,30 @@ class DesktopHeapTrimTest {
         assertEquals(2, trims, "a later burst is given back too")
         job.cancel()
     }
+
+    @Test
+    fun aWindowInUseIsNotPausedByLaterCollectionsWhichWaitUntilItIsAway() = runTest {
+        var inBackground = false
+        var trims = 0
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            runDesktopHeapTrim(
+                readCommitted = { 190 * Mb },
+                readUsed = { 40 * Mb },
+                trim = { trims++ },
+                isInBackground = { inBackground },
+                firstDelayMillis = 12_000L,
+                intervalMillis = 60_000L,
+                excessBytes = 32 * Mb,
+            )
+        }
+
+        advanceTimeBy(12_001L)
+        assertEquals(1, trims, "the start burst is given back even with the window open")
+        advanceTimeBy(180_000L)
+        assertEquals(1, trims, "a full collection stops the interface, so none runs while the window is in use")
+        inBackground = true
+        advanceTimeBy(60_000L)
+        assertEquals(2, trims, "the memory is given back once the window is away")
+        job.cancel()
+    }
 }

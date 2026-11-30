@@ -62,6 +62,53 @@ class DesktopClassArchiveTest {
     }
 
     @Test
+    fun anArchiveOfAnotherBuildIsDeletedSoTheJvmWritesANewOne() = withArchiveFolder { folder ->
+        val archive = Files.writeString(folder.resolve("skipi.jsa"), "old")
+        dropStaleClassArchive(folder, "build-1")
+        Files.writeString(archive, "of build 1")
+
+        assertTrue(dropStaleClassArchive(folder, "build-2"))
+
+        assertTrue(!archive.exists())
+    }
+
+    @Test
+    fun anArchiveWithNoRecordOfItsBuildIsDeletedOnce() = withArchiveFolder { folder ->
+        val archive = Files.writeString(folder.resolve("skipi.jsa"), "unknown")
+
+        assertTrue(dropStaleClassArchive(folder, "build-1"))
+
+        assertTrue(!archive.exists())
+    }
+
+    @Test
+    fun theArchiveWrittenForThisBuildIsKept() = withArchiveFolder { folder ->
+        dropStaleClassArchive(folder, "build-1")
+        val archive = Files.writeString(folder.resolve("skipi.jsa"), "of build 1")
+
+        assertTrue(!dropStaleClassArchive(folder, "build-1"))
+
+        assertTrue(archive.exists())
+    }
+
+    @Test
+    fun withoutAFolderOrWhenTheRecordCannotBeWrittenTheStartGoesOn() = withArchiveFolder { folder ->
+        assertTrue(!dropStaleClassArchive(null, "build-1"))
+        // A folder where the record file must go: neither reading nor writing it works.
+        Files.createDirectories(folder.resolve("skipi.jsa.build"))
+        assertTrue(!dropStaleClassArchive(folder, "build-1"))
+    }
+
+    private fun withArchiveFolder(block: (Path) -> Unit) {
+        val folder = Files.createTempDirectory("class-archive")
+        try {
+            block(folder)
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun aShortLivedInstanceEndsWithoutWritingAClassArchiveWhileANormalExitWritesOne() {
         if (!System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true)) return
         val java = ProcessHandle.current().info().command().orElseThrow()
