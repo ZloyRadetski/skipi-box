@@ -3,6 +3,8 @@
 
 package app.skipi.app.model
 
+import features.multilink.MultilinkSettings
+import features.updater.AppUpdateChannel
 import features.networkautomation.model.NetworkAutomationRule
 import features.config.SkipiPerAppSettings
 import features.config.parseSkipiPerAppSettings
@@ -98,6 +100,8 @@ data class PersistedSettings(
     val networkAutomation: NetworkAutomationPreferences? = null,
     val engine: CoreEnginePreferences? = null,
     val logs: LogPreferences? = null,
+    val multilink: MultilinkSettings? = null,
+    val updates: AppUpdatePreferences? = null,
 )
 
 /** User-controlled Home presentation choices shared by the Android and Desktop UIs. */
@@ -127,6 +131,15 @@ data class ApplicationPreferences(
     val onboardingCompleted: Boolean = false,
     val autoCheckAppUpdates: Boolean = true,
     val autoConnectOnAppOpen: Boolean = false,
+    /** Whether other programs may control the app; null preserves the host's current value. */
+    val externalControlEnabled: Boolean? = null,
+)
+
+/** Where app updates come from. The nullable choices exist on Android only. */
+data class AppUpdatePreferences(
+    val channel: AppUpdateChannel,
+    val autoInstallAtNight: Boolean? = null,
+    val viaProxy: Boolean? = null,
 )
 
 /** Tunnel settings, in the raw text form both clients store. */

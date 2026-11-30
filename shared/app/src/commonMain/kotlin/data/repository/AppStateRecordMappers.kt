@@ -5,6 +5,7 @@ package data.repository
 
 import features.subscription.DefaultSubscriptionGroupId
 import app.ProxyServerState
+import features.updater.runtime.withAppUpdateChannel
 import app.AppState
 import app.SubscriptionGroupState
 import app.skipi.app.model.ApplicationPreferences
@@ -94,6 +95,7 @@ fun AppState.toPersistedSettings() = app.skipi.app.model.PersistedSettings(
         onboardingCompleted = hasCompletedOnboarding,
         autoCheckAppUpdates = autoCheckAppUpdates,
         autoConnectOnAppOpen = autoConnectOnAppOpen,
+        externalControlEnabled = enableBroadcastControl,
     ),
     localProxy = LocalProxyPreferences(
         port = localProxyPort,
@@ -152,6 +154,12 @@ fun AppState.toPersistedSettings() = app.skipi.app.model.PersistedSettings(
         coreLogLevel = coreLogLevel,
         accessLogEnabled = enableAccessLog,
         retentionDays = logRetentionDays,
+    ),
+    multilink = multilink,
+    updates = app.skipi.app.model.AppUpdatePreferences(
+        channel = appUpdateChannel,
+        autoInstallAtNight = autoInstallAppUpdatesAtNight,
+        viaProxy = updateAppViaProxy,
     ),
 )
 
@@ -232,6 +240,10 @@ fun AppState.applyPersistedSettings(settings: app.skipi.app.model.PersistedSetti
         coreLogLevel = settings.logs?.coreLogLevel ?: coreLogLevel,
         enableAccessLog = settings.logs?.accessLogEnabled ?: enableAccessLog,
         logRetentionDays = settings.logs?.retentionDays ?: logRetentionDays,
+        multilink = settings.multilink ?: multilink,
+        enableBroadcastControl = settings.application.externalControlEnabled ?: enableBroadcastControl,
+        autoInstallAppUpdatesAtNight = settings.updates?.autoInstallAtNight ?: autoInstallAppUpdatesAtNight,
+        updateAppViaProxy = settings.updates?.viaProxy ?: updateAppViaProxy,
         languageMode = nextLanguageMode,
         localProxyPort = settings.localProxy?.port ?: localProxyPort,
         enableDynamicLocalProxyPort = settings.localProxy?.dynamicPort ?: enableDynamicLocalProxyPort,
@@ -256,7 +268,8 @@ fun AppState.applyPersistedSettings(settings: app.skipi.app.model.PersistedSetti
         enableSubscriptionExpiryNotifications =
             settings.subscriptions?.expiryNotificationsEnabled ?: enableSubscriptionExpiryNotifications,
         subscriptionExpiryReminders = settings.subscriptions?.expiryReminders ?: subscriptionExpiryReminders,
-    )
+    // Through the shared rule: leaving a channel also drops the offer found on it.
+    ).withAppUpdateChannel(settings.updates?.channel ?: appUpdateChannel)
     return if (updated.activeTrafficConfigId == nextActiveConfigId) updated
     else updated.withActiveTrafficConfigProfile(nextActiveConfigId)
 }

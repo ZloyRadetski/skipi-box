@@ -5,6 +5,7 @@ package app.skipi.desktop
 
 import app.skipi.app.config.TrafficConfigLibraryOperations
 import app.modes.FontSizeModeSmall
+import app.skipi.app.model.AppUpdatePreferences
 import app.skipi.app.model.ApplicationPreferences
 import app.skipi.app.model.CoreEnginePreferences
 import app.skipi.app.model.LogPreferences
@@ -92,6 +93,12 @@ class DesktopSettingsRepository(
         }
         if (requested.engine != before.engine) newSettings = newSettings.withEnginePreferences(requested.engine)
         if (requested.logs != before.logs) newSettings = newSettings.withLogPreferences(requested.logs)
+        if (requested.multilink != before.multilink) {
+            newSettings = newSettings.copy(multilink = requested.multilink ?: newSettings.multilink)
+        }
+        if (requested.updates != before.updates) {
+            requested.updates?.let { newSettings = newSettings.copy(appUpdateChannelId = it.channel.id) }
+        }
         if (requested.localProxy != before.localProxy) {
             newSettings = newSettings.withLocalProxyPreferences(
                 requested = requested.localProxy,
@@ -493,6 +500,7 @@ internal fun DesktopAppSettings.toPersistedSettings(
         onboardingCompleted = onboardingCompleted,
         autoCheckAppUpdates = autoCheckAppUpdates,
         autoConnectOnAppOpen = autoConnectOnAppOpen,
+        externalControlEnabled = allowExternalControl,
     ),
     localProxy = LocalProxyPreferences(
         port = localProxyPortRaw ?: localProxyPort.toString(),
@@ -552,6 +560,8 @@ internal fun DesktopAppSettings.toPersistedSettings(
         accessLogEnabled = enableAccessLog,
         retentionDays = logRetentionDays,
     ),
+    multilink = multilink,
+    updates = AppUpdatePreferences(channel = appUpdateChannel),
 )
 
 /** "error", the level Desktop starts with. */
@@ -669,6 +679,7 @@ private fun DesktopAppSettings.withApplicationPreferences(preferences: Applicati
     onboardingCompleted = preferences.onboardingCompleted,
     autoCheckAppUpdates = preferences.autoCheckAppUpdates,
     autoConnectOnAppOpen = preferences.autoConnectOnAppOpen,
+    allowExternalControl = preferences.externalControlEnabled ?: allowExternalControl,
 )
 
 private fun DesktopAppSettings.withVpnPreferences(vpn: VpnPreferences?): DesktopAppSettings = if (vpn == null) this else copy(
