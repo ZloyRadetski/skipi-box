@@ -6,6 +6,9 @@ package features.settings
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import app.skipi.ui.settings.GeneralHostSettings
+import app.skipi.ui.settings.toGeneralSettingsState
+import data.repository.toPersistedSettings
 import app.LocalAppStateStore
 import app.LocalIsWideScreen
 import app.LocalNavigator
@@ -37,14 +40,12 @@ fun SettingsGeneralPage(padding: PaddingValues) {
     )
 }
 
-private fun app.AppState.toGeneralSettingsState() = GeneralSettingsState(
-    languageMode = languageMode,
-    enableHaptics = enableHaptics,
-    enableTrafficStatsNotification = enableTrafficStatsNotification,
-    trafficStatsNotificationRefreshIntervalSeconds = trafficStatsNotificationRefreshIntervalSeconds,
-    enableResourceFileNotifications = enableResourceFileNotifications,
-    enableDeletionConfirmation = enableDeletionConfirmation,
-    enableBroadcastControl = enableBroadcastControl,
+private fun app.AppState.toGeneralSettingsState() = toPersistedSettings().toGeneralSettingsState(
+    GeneralHostSettings(
+        enableTrafficStatsNotification = enableTrafficStatsNotification,
+        trafficStatsNotificationRefreshIntervalSeconds = trafficStatsNotificationRefreshIntervalSeconds,
+        enableResourceFileNotifications = enableResourceFileNotifications,
+    ),
 )
 
 private fun app.AppState.withGeneralSettings(settings: GeneralSettingsState) = copy(

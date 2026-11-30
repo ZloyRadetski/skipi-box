@@ -7,6 +7,12 @@ import app.skipi.app.config.TrafficConfigLibraryOperations
 import app.modes.FontSizeModeSmall
 import app.skipi.app.model.AppUpdatePreferences
 import app.skipi.app.model.ApplicationPreferences
+import app.skipi.ui.settings.GeneralHostSettings
+import app.skipi.ui.settings.GeneralSettingsState
+import app.skipi.ui.settings.toGeneralSettingsState
+import app.skipi.ui.settings.toSubscriptionSettingsState
+import app.skipi.ui.settings.withGeneralSettingsState
+import app.skipi.ui.settings.withSubscriptionSettingsState
 import app.skipi.app.model.CoreEnginePreferences
 import app.skipi.app.model.LogPreferences
 import app.skipi.app.model.NetworkAutomationPreferences
@@ -596,20 +602,30 @@ internal fun DesktopAppSettings.toLocalProxySettingsState(): LocalProxySettingsS
 }
 
 /** [pingSummary] is the localized line for the ping settings; the mode is the protocol name, which is not translated. */
-internal fun DesktopAppSettings.toSubscriptionSettingsState(pingSummary: String): SubscriptionSettingsState = SubscriptionSettingsState(
-    fetchTimeoutSeconds = subscriptionFetchTimeoutSeconds,
-    deviceHeadersEnabled = sendDeviceHeaders,
-    expiryNotificationsEnabled = enableSubscriptionExpiryNotifications,
-    expiryReminders = subscriptionExpiryReminders,
-    pingSummary = "${if (subscriptionPingMode == app.modes.SubscriptionPingModeHttp) "HTTP" else "TCP"} · $pingSummary",
-)
+internal fun DesktopAppSettings.toSubscriptionSettingsState(pingSummary: String): SubscriptionSettingsState =
+    sharedSubscriptionPreferences().toSubscriptionSettingsState(
+        "${if (subscriptionPingMode == app.modes.SubscriptionPingModeHttp) "HTTP" else "TCP"} · $pingSummary",
+    )
 
-internal fun DesktopAppSettings.withSubscriptionSettingsState(state: SubscriptionSettingsState): DesktopAppSettings = copy(
-    subscriptionFetchTimeoutSeconds = state.fetchTimeoutSeconds,
-    sendDeviceHeaders = state.deviceHeadersEnabled,
-    enableSubscriptionExpiryNotifications = state.expiryNotificationsEnabled,
-    subscriptionExpiryReminders = state.expiryReminders,
-)
+internal fun DesktopAppSettings.withSubscriptionSettingsState(state: SubscriptionSettingsState): DesktopAppSettings =
+    withSubscriptionPreferences(sharedSubscriptionPreferences().withSubscriptionSettingsState(state))
+
+private fun DesktopAppSettings.sharedSubscriptionPreferences(): SubscriptionPreferences =
+    checkNotNull(toPersistedSettings(DesktopServerLibrary(), DesktopConfigLibrary()).subscriptions)
+
+/** The general screen's state: the shared mapper over the shared view, plus the choices only Desktop keeps. */
+internal fun DesktopAppSettings.toGeneralSettingsState(graphicsAcceleration: Boolean): GeneralSettingsState =
+    toPersistedSettings(DesktopServerLibrary(), DesktopConfigLibrary()).toGeneralSettingsState(
+        GeneralHostSettings(closeToBackground = closeToBackground, graphicsAcceleration = graphicsAcceleration),
+    )
+
+internal fun DesktopAppSettings.withGeneralSettingsState(state: GeneralSettingsState): DesktopAppSettings {
+    val shared = toPersistedSettings(DesktopServerLibrary(), DesktopConfigLibrary()).withGeneralSettingsState(state)
+    return withApplicationPreferences(shared.application).copy(
+        confirmDeletion = shared.home.confirmDeletion,
+        closeToBackground = state.closeToBackground,
+    )
+}
 /** What the appearance screen chose, written into the settings the way the shared repository writes it. */
 internal fun DesktopAppSettings.withAppearanceState(state: AppearanceSettingsState): DesktopAppSettings {
     val updated = toPersistedSettings(DesktopServerLibrary(), DesktopConfigLibrary()).withAppearanceSettingsState(state)

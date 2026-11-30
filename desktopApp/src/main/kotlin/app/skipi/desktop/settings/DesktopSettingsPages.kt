@@ -75,7 +75,6 @@ import app.skipi.ui.settings.SkipiSettingsSwitchRow
 import app.skipi.ui.settings.AppearanceSettingsCapabilities
 import app.skipi.ui.settings.GeneralSettingsCapabilities
 import app.skipi.ui.settings.GeneralSettingsState
-import app.skipi.ui.settings.GeneralSettingsValues
 import app.skipi.ui.settings.LogsSettingsLabels
 import app.skipi.ui.settings.LogsSettingsState
 import app.skipi.ui.settings.SkipiBugReportUri
@@ -190,39 +189,19 @@ internal fun DesktopGeneralSettings(
     contentPadding: PaddingValues,
 ) {
     val locale = remember { DesktopApplicationLocale(Locale.getDefault(), Locale::setDefault) }
-    val languageMode = GeneralSettingsValues.languageModeOfTag(settings.languageTag)
     // The renderer is a choice of this machine, kept in its own file (see DesktopGraphicsAcceleration.kt), not in
     // the settings a backup carries; it takes effect on the next start.
     val graphicsPreference = remember { currentGraphicsPreferenceDirectory() }
     var graphicsAcceleration by remember { mutableStateOf(readGraphicsAcceleration(graphicsPreference.second, graphicsPreference.first)) }
-    val state = GeneralSettingsState(
-        languageMode = languageMode,
-        enableHaptics = settings.hapticsEnabled,
-        enableTrafficStatsNotification = false,
-        trafficStatsNotificationRefreshIntervalSeconds = GeneralSettingsValues.MinTrafficRefreshSeconds,
-        enableResourceFileNotifications = false,
-        enableDeletionConfirmation = settings.confirmDeletion,
-        enableBroadcastControl = false,
-        closeToBackground = settings.closeToBackground,
-        graphicsAcceleration = graphicsAcceleration,
-        enableExternalControl = settings.allowExternalControl,
-    )
+    val state = settings.toGeneralSettingsState(graphicsAcceleration)
     SkipiGeneralSettingsScreen(
         state = state,
         padding = contentPadding,
         isWideScreen = true,
         onSettingsChange = { transform ->
             val updated = transform(state)
-            val languageChanged = updated.languageMode != state.languageMode
-            val languageTag = if (languageChanged) GeneralSettingsValues.languageTagOfMode(updated.languageMode) else settings.languageTag
-            if (languageChanged) locale.apply(languageTag)
-            val next = settings.copy(
-                languageTag = languageTag,
-                hapticsEnabled = updated.enableHaptics,
-                confirmDeletion = updated.enableDeletionConfirmation,
-                closeToBackground = updated.closeToBackground,
-                allowExternalControl = updated.enableExternalControl,
-            )
+            val next = settings.withGeneralSettingsState(updated)
+            if (updated.languageMode != state.languageMode) locale.apply(next.languageTag)
             var restartNotice: String? = null
             if (updated.graphicsAcceleration != graphicsAcceleration) {
                 val directory = graphicsPreference.second
@@ -242,19 +221,6 @@ internal fun DesktopGeneralSettings(
     )
     if (message.isNotBlank()) SkipiSettingsStatusMessage(message)
 }
-
-private fun DesktopAppSettings.toGeneralSettingsState(graphicsAcceleration: Boolean) = GeneralSettingsState(
-    languageMode = GeneralSettingsValues.languageModeOfTag(languageTag),
-    enableHaptics = hapticsEnabled,
-    enableTrafficStatsNotification = false,
-    trafficStatsNotificationRefreshIntervalSeconds = GeneralSettingsValues.MinTrafficRefreshSeconds,
-    enableResourceFileNotifications = false,
-    enableDeletionConfirmation = confirmDeletion,
-    enableBroadcastControl = false,
-    closeToBackground = closeToBackground,
-    graphicsAcceleration = graphicsAcceleration,
-    enableExternalControl = allowExternalControl,
-)
 
 @Composable
 internal fun DesktopAppearanceSettings(

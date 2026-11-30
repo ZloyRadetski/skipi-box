@@ -19,8 +19,10 @@ import kotlin.test.assertTrue
 class SettingsFieldInventoryTest {
     private val carriedByPersistedSettingsOnAndroid = setOf(
         "activeTrafficConfigId",
+        "appUpdateChannel",
         "autoCheckAppUpdates",
         "autoConnectOnAppOpen",
+        "autoInstallAppUpdatesAtNight",
         "backgroundPhotoDimPercent",
         "backgroundPhotoBlurPercent",
         "backgroundStyle",
@@ -36,6 +38,7 @@ class SettingsFieldInventoryTest {
         "defaultRouteOutboundTag",
         "enableAccessLog",
         "enableAllProxyGroup",
+        "enableBroadcastControl",
         "enableCustomColors",
         "enableDeletionConfirmation",
         "enableDynamicLocalProxyPort",
@@ -109,9 +112,14 @@ class SettingsFieldInventoryTest {
         "tunTcpKeepAliveInterval",
         "tunTcpUserTimeout",
         "tunVpnDns",
+        "multilink",
+        "updateAppViaProxy",
     )
 
     private val carriedByPersistedSettingsOnDesktop = setOf(
+        "allowExternalControl",
+        "appUpdateChannelId",
+        "multilink",
         "autoCheckAppUpdates",
         "autoConnectOnAppOpen",
         "backgroundPhotoDimPercent",
@@ -199,8 +207,6 @@ class SettingsFieldInventoryTest {
 
     /** On both clients, but PersistedSettings has no section for them yet: the routing rule counter, which waits for the routing stage. */
     private val onBothClientsNotYetShared = setOf(
-        // Link merging: the settings are one type, each client keeps them in its own store.
-        "multilink",
         "nextRouteRuleId",
     )
 
@@ -208,14 +214,12 @@ class SettingsFieldInventoryTest {
     private val androidOnly = setOf(
         "appIcon",
         "appUpdateApkFilePath",
-        "appUpdateChannel",
         "appUpdateDownloadError",
         "appUpdateDownloadIsAutomatic",
         "appUpdateDownloadStatus",
         "appUpdateDownloadedBytes",
         "appUpdateTotalBytes",
         "autoConnectOnBoot",
-        "autoInstallAppUpdatesAtNight",
         "availableAppUpdate",
         "customResourceFileDirectCidrIpv4Url",
         "customResourceFileDirectCidrIpv6Url",
@@ -226,7 +230,6 @@ class SettingsFieldInventoryTest {
         "directDnsDomains",
         "dismissedUpdateVersion",
         "dnsHosts",
-        "enableBroadcastControl",
         "enableDirectDnsForProxyServerDomains",
         "enableFakeDns",
         "enableIpv6",
@@ -254,13 +257,10 @@ class SettingsFieldInventoryTest {
         "trafficConfigs",
         "trafficStatsNotificationRefreshIntervalSeconds",
         "unappliedRoutingRules",
-        "updateAppViaProxy",
     )
 
     /** Desktop window, autostart and system-proxy settings, and the library-backed state. */
     private val desktopOnly = setOf(
-        "allowExternalControl",
-        "appUpdateChannelId",
         "closeToBackground",
         "defaultRouteOutboundTag",
         "enableTunMode",

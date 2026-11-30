@@ -16,8 +16,9 @@ import app.collectAppState
 import app.navigation.Route
 import app.skipi.ui.settings.SkipiSubscriptionSettingsScreen
 import app.skipi.ui.settings.rememberSubscriptionSettingsLabels
-import app.skipi.ui.settings.SubscriptionSettingsState
 import app.skipi.ui.settings.subscriptionPingSettingsSummary
+import app.skipi.ui.settings.toSubscriptionSettingsState
+import data.repository.toPersistedSettings
 
 @Composable
 fun SettingsSubscriptionsPage(padding: PaddingValues) {
@@ -30,12 +31,8 @@ fun SettingsSubscriptionsPage(padding: PaddingValues) {
     val labels = rememberSubscriptionSettingsLabels(appState.subscriptionUserAgents.size)
 
     SkipiSubscriptionSettingsScreen(
-        state = SubscriptionSettingsState(
-            fetchTimeoutSeconds = appState.subscriptionFetchTimeoutSeconds,
-            deviceHeadersEnabled = appState.enableSubscriptionDeviceHeaders,
-            expiryNotificationsEnabled = appState.enableSubscriptionExpiryNotifications,
-            expiryReminders = appState.subscriptionExpiryReminders,
-            pingSummary = subscriptionPingSettingsSummary(
+        state = checkNotNull(appState.toPersistedSettings().subscriptions).toSubscriptionSettingsState(
+            subscriptionPingSettingsSummary(
                 url = appState.subscriptionPingUrl,
                 timeoutMillis = appState.subscriptionPingTimeoutMillis,
             ),
