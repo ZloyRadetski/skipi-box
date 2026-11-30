@@ -269,6 +269,7 @@ class SettingsFieldInventoryTest {
         "launchOnLogin",
         "routeDomainStrategy",
         "routeRules",
+        "settingsDefaultsVersion",
         "sidebarCollapsed",
         "useSystemProxy",
         "useWindowsSystemProxy",

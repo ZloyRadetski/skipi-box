@@ -28,6 +28,7 @@ internal fun DesktopAppSettings.toOnboardingState(serverCount: Int, subscription
         DesktopThemeMode.Light -> OnboardingAppearance.Light
         DesktopThemeMode.Dark -> OnboardingAppearance.Dark
         DesktopThemeMode.Amoled -> OnboardingAppearance.Amoled
+        DesktopThemeMode.System -> OnboardingAppearance.System
         else -> OnboardingAppearance.Other
     },
     bottomBarSize = when (bottomBarSize ?: 1) {
@@ -39,7 +40,7 @@ internal fun DesktopAppSettings.toOnboardingState(serverCount: Int, subscription
     subscriptionGroupCount = subscriptionCount,
     showPermissionsStep = false,
     qrScanAvailable = false,
-    showSystemAppearance = false,
+    showSystemAppearance = true,
     showAccentColors = false,
 )
 
@@ -48,7 +49,8 @@ internal fun DesktopAppSettings.withOnboardingAppearance(appearance: OnboardingA
         themeMode = when (appearance) {
             OnboardingAppearance.Light -> DesktopThemeMode.Light
             OnboardingAppearance.Amoled -> DesktopThemeMode.Amoled
-            OnboardingAppearance.Dark, OnboardingAppearance.System, OnboardingAppearance.Other -> DesktopThemeMode.Dark
+            OnboardingAppearance.System -> DesktopThemeMode.System
+            OnboardingAppearance.Dark, OnboardingAppearance.Other -> DesktopThemeMode.Dark
         },
     )
 

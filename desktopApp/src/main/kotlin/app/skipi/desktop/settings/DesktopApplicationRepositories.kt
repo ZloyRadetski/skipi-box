@@ -450,6 +450,7 @@ internal fun DesktopAppSettings.toSharedAppearanceSettings() = AppearanceSetting
         themeMode = when (themeMode) {
             DesktopThemeMode.Dark, DesktopThemeMode.Amoled -> ThemeMode.Dark
             DesktopThemeMode.Light -> ThemeMode.Light
+            DesktopThemeMode.System -> ThemeMode.System
             DesktopThemeMode.Aurora, DesktopThemeMode.Sakura, DesktopThemeMode.Forest, DesktopThemeMode.Sunset -> ThemeMode.Named
         },
         dynamicColors = dynamicColors,
@@ -636,9 +637,6 @@ internal fun DesktopAppSettings.withAppearanceState(state: AppearanceSettingsSta
 }
 
 private fun DesktopAppSettings.withAppearance(appearance: AppearanceSettings): DesktopAppSettings {
-    require(appearance.themeMode != ThemeMode.System) {
-        "System theme mode is not supported by Desktop settings"
-    }
     val nextTheme = when (appearance.themeMode) {
         ThemeMode.Named -> when (appearance.themeVariant) {
             "aurora" -> DesktopThemeMode.Aurora
@@ -650,7 +648,7 @@ private fun DesktopAppSettings.withAppearance(appearance: AppearanceSettings): D
         }
         ThemeMode.Light -> if (appearance.amoledBlack) DesktopThemeMode.Amoled else DesktopThemeMode.Light
         ThemeMode.Dark -> if (appearance.amoledBlack) DesktopThemeMode.Amoled else DesktopThemeMode.Dark
-        ThemeMode.System -> error("System theme mode was rejected above")
+        ThemeMode.System -> if (appearance.amoledBlack) DesktopThemeMode.Amoled else DesktopThemeMode.System
     }
     return copy(
         themeMode = nextTheme,
@@ -780,7 +778,7 @@ private fun DesktopAppSettings.withSubscriptionPreferences(preferences: Subscrip
 
 private fun DesktopThemeMode.isNamedDesktopTheme(): Boolean = when (this) {
     DesktopThemeMode.Aurora, DesktopThemeMode.Sakura, DesktopThemeMode.Forest, DesktopThemeMode.Sunset -> true
-    DesktopThemeMode.Dark, DesktopThemeMode.Amoled, DesktopThemeMode.Light -> false
+    DesktopThemeMode.Dark, DesktopThemeMode.Amoled, DesktopThemeMode.Light, DesktopThemeMode.System -> false
 }
 
 private fun DesktopConfigLibrary.toTrafficRecords(): List<TrafficConfigRecord> = configs.map { profile ->

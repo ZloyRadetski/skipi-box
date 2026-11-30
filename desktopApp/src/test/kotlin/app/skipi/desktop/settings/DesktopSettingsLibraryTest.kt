@@ -155,6 +155,11 @@ class DesktopSettingsLibraryTest {
                     localProxyListenAddress = "127.0.0.1",
                     coreLogLevel = "info",
                     subscriptionFetchTimeoutSeconds = 10,
+                    // The file predates the change of these defaults, so it keeps the old ones.
+                    showTunnelMemory = true,
+                    fontFamilyMode = null,
+                    bottomBarSize = null,
+                    themeMode = DesktopThemeMode.Dark,
                 ),
                 DesktopSettingsLibraries.load(path).getOrThrow(),
             )

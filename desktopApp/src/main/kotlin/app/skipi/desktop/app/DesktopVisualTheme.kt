@@ -2,6 +2,7 @@
 
 package app.skipi.desktop
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -41,8 +42,9 @@ internal fun DesktopAppTheme(content: @Composable () -> Unit) {
     val themeMode = LocalDesktopThemeMode.current
     val appearance = LocalDesktopAppearanceSettings.current
     val systemAccent = rememberDesktopSystemAccent(enabled = appearance.dynamicColors)
-    val appColors = remember(themeMode, appearance, systemAccent) {
-        desktopAppearanceColors(themeMode, appearance, systemAccent)
+    val systemDark = isSystemInDarkTheme()
+    val appColors = remember(themeMode, appearance, systemAccent, systemDark) {
+        desktopAppearanceColors(themeMode, appearance, systemAccent, systemDark)
     }
 
     val fontFamilyMode = appearance.fontFamilyMode ?: FontFamilyModeDefault
@@ -67,10 +69,12 @@ internal fun desktopAppearanceColors(
     appearance: AppearanceSettings,
     /** The operating system's accent, used while the dynamic colors switch is on. */
     systemAccent: androidx.compose.ui.graphics.Color? = null,
+    /** Whether the operating system is dark; only the system theme follows it. */
+    systemDark: Boolean = true,
 ): AppColors {
     val namedPalette = desktopNamedThemePalette(themeMode)
     val base = resolveBaseAppearanceColors(
-        isDark = desktopThemeIsDark(themeMode),
+        isDark = desktopThemeIsDark(themeMode, systemDark),
         amoledBlack = themeMode == DesktopThemeMode.Amoled,
         namedPalette = namedPalette,
         dynamicAccent = systemAccent.takeIf { appearance.dynamicColors },
@@ -81,8 +85,9 @@ internal fun desktopAppearanceColors(
     return applyAppearanceSettings(base, resolvedAppearance)
 }
 
-private fun desktopThemeIsDark(themeMode: DesktopThemeMode): Boolean = when (themeMode) {
+private fun desktopThemeIsDark(themeMode: DesktopThemeMode, systemDark: Boolean): Boolean = when (themeMode) {
     DesktopThemeMode.Light, DesktopThemeMode.Sakura -> false
+    DesktopThemeMode.System -> systemDark
     else -> true
 }
 

@@ -62,6 +62,7 @@ class DesktopEverySettingBackupTest {
         "onboardingCompleted" to "this install keeps its own onboarding state",
         "autoConnectOnAppOpen" to "connecting at start is per machine",
         "nextRouteRuleId" to "counted again from the restored rules",
+        "settingsDefaultsVersion" to "describes the settings file, not a choice",
     )
 
     /**

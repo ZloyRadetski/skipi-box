@@ -767,7 +767,7 @@ class DesktopApplicationRepositoriesTest {
 
         val subscriptions = original.toSubscriptionSettingsState(pingSummary = "ping")
         assertEquals("HTTP · ping", subscriptions.pingSummary)
-        assertEquals(30, subscriptions.fetchTimeoutSeconds)
+        assertEquals(10, subscriptions.fetchTimeoutSeconds)
         assertTrue(subscriptions.deviceHeadersEnabled)
         // The deletion confirmation lives on the General page only; the subscription page must not touch it.
         assertFalse(original.withSubscriptionSettingsState(subscriptions).confirmDeletion)

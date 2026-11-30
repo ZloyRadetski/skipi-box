@@ -26,11 +26,21 @@ import engine.network.NetworkDefaults
 import engine.vpn.VpnDefaults
 import features.subscription.SubscriptionExpiryReminder
 import features.updater.AppUpdateChannel
+import app.modes.BottomBarSizeLarge
+import app.modes.FontFamilyModeUnbounded
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import platform.LocalProxyAuthMode
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 import features.routing.model.DefaultRouteOutboundTag
 import features.routing.model.RouteRule
 import platform.DefaultLocalHttpProxyPort
@@ -44,7 +54,7 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 @Serializable
 /** Enum names are persisted in settings.json; keep existing values stable. */
-enum class DesktopThemeMode { Dark, Amoled, Light, Aurora, Sakura, Forest, Sunset }
+enum class DesktopThemeMode { Dark, Amoled, Light, Aurora, Sakura, Forest, Sunset, System }
 
 /** Portable desktop equivalents of the Android settings that affect SKIPI's desktop adapters. */
 @Serializable
@@ -71,7 +81,7 @@ data class DesktopAppSettings(
     val localHttpProxyUsername: String = "",
     val localHttpProxyPassword: String = "",
     val coreLogLevel: String = "error",
-    val subscriptionFetchTimeoutSeconds: Int = 30,
+    val subscriptionFetchTimeoutSeconds: Int = 10,
     val subscriptionPingMode: Int = SubscriptionPingModeHttp,
     val subscriptionPingUrl: String = NetworkDefaults.CONNECTIVITY_CHECK_URL,
     val subscriptionPingTimeoutMillis: String = "5000",
@@ -79,9 +89,9 @@ data class DesktopAppSettings(
     val subscriptionUserAgents: List<String> = DefaultSubscriptionUserAgents,
     val enableSubscriptionExpiryNotifications: Boolean = false,
     val subscriptionExpiryReminders: List<SubscriptionExpiryReminder> = emptyList(),
-    val themeMode: DesktopThemeMode = DesktopThemeMode.Dark,
+    val themeMode: DesktopThemeMode = DesktopThemeMode.System,
     val compactHome: Boolean = false,
-    val showTunnelMemory: Boolean = true,
+    val showTunnelMemory: Boolean = false,
     val showTunnelIp: Boolean = true,
     /** Desktop-only, like the TUN switch: not part of the Android-shaped backup. */
     val showConnectionLog: Boolean = true,
@@ -134,13 +144,13 @@ data class DesktopAppSettings(
     val customProtocolChainColor: Long? = null,
     val customProtocolJsonColor: Long? = null,
     val customProtocolMasqueColor: Long? = null,
-    val fontFamilyMode: Int? = null,
+    val fontFamilyMode: Int? = FontFamilyModeUnbounded,
     val fontSizeMode: Int? = null,
     val fontWeightMode: Int? = null,
     val backgroundStyle: Int? = null,
     val backgroundPhotoDimPercent: Int? = null,
     val backgroundPhotoBlurPercent: Int? = null,
-    val bottomBarSize: Int? = null,
+    val bottomBarSize: Int? = BottomBarSizeLarge,
     val classicButtonSize: Int? = null,
     val enableSeasonalEvents: Boolean = true,
     val customThemes: String = "",
@@ -205,9 +215,27 @@ data class DesktopAppSettings(
      * so it is not backed up.
      */
     val multilink: MultilinkSettings = MultilinkSettings(),
+    /** Which defaults the file was written under; always written, so a file without it is an older one. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault
+    val settingsDefaultsVersion: Int = DesktopSettingsDefaultsVersion,
 ) {
     val appUpdateChannel: AppUpdateChannel get() = AppUpdateChannel.fromId(appUpdateChannelId)
 }
+
+/** Raised whenever a default changes; the values it replaced go into a table like [DefaultsBeforeVersion1]. */
+const val DesktopSettingsDefaultsVersion = 1
+
+private const val SettingsDefaultsVersionKey = "settingsDefaultsVersion"
+
+/** What Desktop used where it now follows Android's defaults. */
+private val DefaultsBeforeVersion1: Map<String, JsonElement> = mapOf(
+    "subscriptionFetchTimeoutSeconds" to JsonPrimitive(30),
+    "showTunnelMemory" to JsonPrimitive(true),
+    "fontFamilyMode" to JsonNull,
+    "bottomBarSize" to JsonNull,
+    "themeMode" to JsonPrimitive(DesktopThemeMode.Dark.name),
+)
 
 object DesktopSettingsLibraries {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; coerceInputValues = true }
@@ -225,9 +253,19 @@ object DesktopSettingsLibraries {
         if (!Files.exists(path)) DesktopAppSettings()
         else Files.readString(path, StandardCharsets.UTF_8)
             .takeIf(String::isNotBlank)
-            ?.let { content -> json.decodeFromString<DesktopAppSettings>(content) }
+            ?.let { content -> json.decodeFromJsonElement<DesktopAppSettings>(keepingOlderDefaults(content)) }
             ?.normalized()
             ?: DesktopAppSettings()
+    }
+
+    /**
+     * A file leaves out every value equal to the default it was written under. Where a default has changed since, an
+     * older file gets the old one filled in, so its user keeps what they have been seeing.
+     */
+    private fun keepingOlderDefaults(content: String): JsonObject {
+        val stored = json.parseToJsonElement(content).jsonObject
+        if (SettingsDefaultsVersionKey in stored) return stored
+        return JsonObject(DefaultsBeforeVersion1 + stored)
     }
 
     fun save(path: Path, settings: DesktopAppSettings): Result<Unit> = runCatching {

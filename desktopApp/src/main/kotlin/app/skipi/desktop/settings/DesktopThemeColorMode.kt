@@ -3,7 +3,7 @@
 
 package app.skipi.desktop
 
-/** The Desktop theme of a color mode; null for the system theme, which Desktop does not have. */
+/** The Desktop theme of a color mode. */
 internal fun desktopThemeModeOfColorMode(colorMode: Int): DesktopThemeMode? = when (app.modes.normalizeColorMode(colorMode)) {
     app.modes.ColorModeLight -> DesktopThemeMode.Light
     app.modes.ColorModeDark -> DesktopThemeMode.Dark
@@ -12,5 +12,6 @@ internal fun desktopThemeModeOfColorMode(colorMode: Int): DesktopThemeMode? = wh
     app.modes.ColorModeSakura -> DesktopThemeMode.Sakura
     app.modes.ColorModeForest -> DesktopThemeMode.Forest
     app.modes.ColorModeSunset -> DesktopThemeMode.Sunset
+    app.modes.ColorModeSystem -> DesktopThemeMode.System
     else -> null
 }

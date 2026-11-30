@@ -50,7 +50,7 @@ class DesktopBackupThemeTest {
     }
 
     @Test
-    fun theSystemThemeOfAnAndroidBackupKeepsTheDesktopTheme() {
+    fun theSystemThemeOfAnAndroidBackupIsRestoredOnDesktop() {
         val android = encodeAppBackup(
             DesktopUserData().toAppBackupFile(createdAtMillis = 1L, appVersionName = "1", appVersionCode = 1).let { file ->
                 file.copy(data = file.data.copy(settings = file.data.settings.copy(colorMode = app.modes.ColorModeSystem)))
@@ -61,7 +61,7 @@ class DesktopBackupThemeTest {
             .toDesktopRestorePreview(DesktopUserData(settings = DesktopAppSettings(themeMode = DesktopThemeMode.Light)))
             .userData.settings
 
-        assertEquals(DesktopThemeMode.Light, restored.themeMode)
+        assertEquals(DesktopThemeMode.System, restored.themeMode)
     }
 
     @Test

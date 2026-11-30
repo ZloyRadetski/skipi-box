@@ -164,7 +164,7 @@ internal fun DesktopSettingsOverview(
 }
 
 internal fun desktopAppearanceSettingsCapabilities() = AppearanceSettingsCapabilities(
-    systemTheme = false,
+    systemTheme = true,
     appIcon = false,
     wallpaper = true,
     dynamicColors = true,

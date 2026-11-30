@@ -29,7 +29,7 @@ class DesktopOnboardingTest {
         assertEquals(2, state.subscriptionGroupCount)
         assertFalse(state.showPermissionsStep)
         assertFalse(state.qrScanAvailable)
-        assertFalse(state.showSystemAppearance)
+        assertTrue(state.showSystemAppearance)
         assertFalse(state.showAccentColors)
     }
 
