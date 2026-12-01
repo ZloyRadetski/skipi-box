@@ -40,6 +40,8 @@ import app.skipi.app.model.TrafficSelectionSettings
 import app.skipi.app.repository.AppRepositories
 import app.skipi.app.repository.RuntimeStateRepository
 import app.skipi.app.repository.SettingsRepository
+import app.skipi.app.repository.CatalogSubscriptionRepository
+import app.skipi.app.repository.SubscriptionCatalogStorage
 import app.skipi.app.repository.SubscriptionRepository
 import app.skipi.app.repository.TrafficConfigRepository
 import app.skipi.app.runtime.AppRuntimeState
@@ -51,7 +53,6 @@ import features.subscription.StoredSubscription
 import features.subscription.StoredSubscriptionMetadata
 import features.subscription.SubscriptionEmbeddedConfig
 import features.subscription.SubscriptionMetadata
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -210,69 +211,80 @@ class DesktopTrafficConfigRepository(
 }
 
 /** Maps providers.json records; network refresh remains a Desktop host operation. */
-class DesktopSubscriptionRepository(
+class DesktopSubscriptionRepository private constructor(
+    private val storage: DesktopSubscriptionStorage,
+    removeLinkedServers: suspend (Int) -> Unit,
+    refreshSubscription: suspend (Int) -> Result<SubscriptionRecord>,
+) : SubscriptionRepository by CatalogSubscriptionRepository(
+    storage = storage,
+    removeSubscription = { subscriptionId -> storage.remove(subscriptionId, removeLinkedServers) },
+    refreshSubscription = refreshSubscription,
+) {
+    constructor(
+        initialLibrary: DesktopSubscriptionLibrary,
+        readLibrary: () -> DesktopSubscriptionLibrary,
+        saveLibrary: (DesktopSubscriptionLibrary) -> Result<Unit>,
+        publishLibrary: (DesktopSubscriptionLibrary) -> Unit,
+        removeLinkedServers: suspend (Int) -> Unit = {
+            throw UnsupportedOperationException("Desktop linked-server removal callback is required")
+        },
+        refreshSubscription: suspend (Int) -> Result<SubscriptionRecord> = {
+            Result.failure(UnsupportedOperationException("Subscription refresh is owned by the Desktop host"))
+        },
+    ) : this(
+        DesktopSubscriptionStorage(initialLibrary, readLibrary, saveLibrary, publishLibrary),
+        removeLinkedServers,
+        refreshSubscription,
+    )
+
+    /** Keeps the observable view aligned with writes made outside this repository. */
+    fun refresh(library: DesktopSubscriptionLibrary? = null) {
+        storage.refreshSnapshot(library)
+    }
+}
+
+/** The subscription catalogue in the existing providers.json library. */
+private class DesktopSubscriptionStorage(
     initialLibrary: DesktopSubscriptionLibrary,
     private val readLibrary: () -> DesktopSubscriptionLibrary,
     private val saveLibrary: (DesktopSubscriptionLibrary) -> Result<Unit>,
     private val publishLibrary: (DesktopSubscriptionLibrary) -> Unit,
-    private val removeLinkedServers: suspend (Int) -> Unit = {
-        throw UnsupportedOperationException("Desktop linked-server removal callback is required")
-    },
-    private val refreshSubscription: suspend (Int) -> Result<SubscriptionRecord> = {
-        Result.failure(UnsupportedOperationException("Subscription refresh is owned by the Desktop host"))
-    },
-) : SubscriptionRepository {
+) : SubscriptionCatalogStorage {
     private val lock = Any()
     private val mutableCatalog = MutableStateFlow(initialLibrary.toSubscriptionCatalog())
     private val mutableSubscriptions = MutableStateFlow(mutableCatalog.value.subscriptions)
     override val catalog: StateFlow<SubscriptionCatalog> = mutableCatalog.asStateFlow()
     override val subscriptions: StateFlow<List<SubscriptionRecord>> = mutableSubscriptions.asStateFlow()
 
-    fun refresh(library: DesktopSubscriptionLibrary = readLibrary()) {
+    fun refreshSnapshot(library: DesktopSubscriptionLibrary? = null) {
         synchronized(lock) {
-            refreshSnapshot(library)
+            publishSnapshot(library ?: readLibrary())
         }
     }
 
-    override suspend fun upsert(subscription: SubscriptionRecord) {
-        updateCatalog { current -> SubscriptionCatalogOperations.upsert(current, subscription) }
-    }
-
-    override suspend fun updateCatalog(transform: (SubscriptionCatalog) -> SubscriptionCatalog) {
+    override fun update(transform: (SubscriptionCatalog) -> SubscriptionCatalog) {
         synchronized(lock) {
             val current = readLibrary()
             val currentCatalog = current.toSubscriptionCatalog()
-            val requestedCatalog = transform(currentCatalog)
-            val minimumNextId = maxOf(
-                currentCatalog.nextSubscriptionId,
-                saturatedIncrement(requestedCatalog.subscriptions.maxOfOrNull(SubscriptionRecord::id) ?: 0),
-            )
-            val updatedCatalog = requestedCatalog.copy(
-                nextSubscriptionId = maxOf(requestedCatalog.nextSubscriptionId, minimumNextId),
-            )
-            require(updatedCatalog.nextSubscriptionId > 0) { "Next subscription ID must be positive" }
-            require(updatedCatalog.subscriptions.all { it.id > 0 }) { "Subscription IDs must be positive" }
-            require(updatedCatalog.subscriptions.map { it.id }.distinct().size == updatedCatalog.subscriptions.size) {
-                "Subscription IDs must be unique"
-            }
-
+            val updatedCatalog = transform(currentCatalog)
             if (updatedCatalog == currentCatalog) {
-                refreshSnapshot(current)
+                publishSnapshot(current)
                 return@synchronized
             }
-
             val existingById = current.subscriptions.associateBy(StoredSubscription::id)
-            val updatedLibrary = current.copy(
-                subscriptions = updatedCatalog.subscriptions.map { record ->
-                    record.toStoredSubscription(existingById[record.id])
-                },
-                nextSubscriptionId = updatedCatalog.nextSubscriptionId,
+            commit(
+                current.copy(
+                    subscriptions = updatedCatalog.subscriptions.map { record ->
+                        record.toStoredSubscription(existingById[record.id])
+                    },
+                    nextSubscriptionId = updatedCatalog.nextSubscriptionId,
+                ),
             )
-            commit(updatedLibrary)
         }
     }
 
-    override suspend fun remove(subscriptionId: Int) {
+    /** The servers go first, through their own repository, so the row is removed from the latest library. */
+    suspend fun remove(subscriptionId: Int, removeLinkedServers: suspend (Int) -> Unit) {
         synchronized(lock) {
             val current = readLibrary()
             require(current.subscriptions.any { it.id == subscriptionId }) {
@@ -288,7 +300,7 @@ class DesktopSubscriptionRepository(
         synchronized(lock) {
             val current = readLibrary()
             if (current.subscriptions.none { it.id == subscriptionId }) {
-                refreshSnapshot(current)
+                publishSnapshot(current)
                 return@synchronized
             }
             val operation = SubscriptionCatalogOperations.remove(
@@ -301,36 +313,17 @@ class DesktopSubscriptionRepository(
                 subscriptions = operation.catalog.subscriptions.mapNotNull { record -> existingById[record.id] },
                 nextSubscriptionId = operation.catalog.nextSubscriptionId,
             )
-            if (updated == current) refreshSnapshot(current) else commit(updated)
-        }
-    }
-
-    override suspend fun refresh(subscriptionId: Int): Result<SubscriptionRecord> {
-        val refreshed = refreshSubscription(subscriptionId).getOrElse { return Result.failure(it) }
-        if (refreshed.id != subscriptionId) {
-            return Result.failure(
-                IllegalArgumentException(
-                    "Subscription refresh returned ID ${refreshed.id} for requested ID $subscriptionId",
-                ),
-            )
-        }
-        return try {
-            upsert(refreshed)
-            Result.success(refreshed)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            Result.failure(failure)
+            if (updated == current) publishSnapshot(current) else commit(updated)
         }
     }
 
     private fun commit(library: DesktopSubscriptionLibrary) {
         saveLibrary(library).getOrThrow()
         publishLibrary(library)
-        refreshSnapshot(library)
+        publishSnapshot(library)
     }
 
-    private fun refreshSnapshot(library: DesktopSubscriptionLibrary) {
+    private fun publishSnapshot(library: DesktopSubscriptionLibrary) {
         val current = library.toSubscriptionCatalog()
         mutableCatalog.value = current
         mutableSubscriptions.value = current.subscriptions

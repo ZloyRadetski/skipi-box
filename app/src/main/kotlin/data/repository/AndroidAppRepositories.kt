@@ -4,23 +4,13 @@
 package data.repository
 
 import app.AppState
-import app.SubscriptionGroupState
-import app.skipi.app.model.ApplicationPreferences
-import app.skipi.app.model.AppearanceSettings
-import app.skipi.app.model.HomeDisplaySettings
-import app.skipi.app.model.LocalProxyPreferences
-import app.skipi.app.model.ProxySelectionSettings
 import app.skipi.app.model.ProxyServerCatalog
 import app.skipi.app.model.ProxyServerRecord
 import app.skipi.app.model.ResourceCatalogRecord
 import app.skipi.app.model.ResourceDefinition
 import app.skipi.app.model.RoutingConfigRecord
-import app.skipi.app.model.SubscriptionCatalog
-import app.skipi.app.model.SubscriptionPreferences
 import app.skipi.app.model.SubscriptionRecord
-import app.skipi.app.model.ThemeMode
 import app.skipi.app.model.TrafficConfigRecord
-import app.skipi.app.model.TrafficSelectionSettings
 import app.skipi.app.repository.AppRepositories
 import app.skipi.app.repository.ResourceRepository
 import app.skipi.app.repository.RoutingRepository
@@ -28,7 +18,7 @@ import app.skipi.app.repository.RuntimeStateRepository
 import app.skipi.app.repository.SettingsRepository
 import app.skipi.app.repository.SubscriptionRepository
 import app.skipi.app.repository.TrafficConfigRepository
-import app.skipi.app.subscription.SubscriptionCatalogOperations
+import app.skipi.app.repository.appStateSubscriptionRepository
 import data.AndroidAppStateStore
 import features.config.TrafficConfigState
 import features.config.newAndroidTrafficConfig
@@ -37,7 +27,6 @@ import features.config.withConfigProxyGroupsReflected
 import features.config.withUpdatedTrafficConfigProfile
 import features.config.withSkipiSettingsInRawConfig
 import features.config.withSkipiSettingsReadFromRawConfig
-import features.subscription.SubscriptionMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -53,11 +42,8 @@ class AndroidAppRepositories(
 ) {
     val settings: SettingsRepository = AndroidSettingsRepository(stateStore, scope)
     val proxyServers: AndroidProxyServerRepository = stateStore.proxyServerRepository
-    val subscriptions: SubscriptionRepository = AndroidSubscriptionRepository(
-        stateStore = stateStore,
-        scope = scope,
-        subscriptionRefresh = subscriptionRefresh,
-    )
+    val subscriptions: SubscriptionRepository =
+        appStateSubscriptionRepository(stateStore, scope, subscriptionRefresh)
     val trafficConfigs: TrafficConfigRepository = AndroidTrafficConfigRepository(stateStore, scope)
     val routing: RoutingRepository = AndroidRoutingRepository(stateStore, scope)
     val resources: ResourceRepository = AndroidResourceRepository(stateStore, scope)
@@ -98,85 +84,6 @@ private class AndroidSettingsRepository(
                 current.toProxyServerCatalog().copy(selectedServerId = updated.selectedProxyServerId),
             )
         }
-    }
-}
-
-private class AndroidSubscriptionRepository(
-    private val stateStore: AndroidAppStateStore,
-    scope: CoroutineScope,
-    private val subscriptionRefresh: (suspend (Int) -> Result<SubscriptionRecord>)?,
-) : SubscriptionRepository {
-    override val catalog: StateFlow<SubscriptionCatalog> = stateStore.state
-        .map(AppState::toSubscriptionCatalog)
-        .stateIn(
-            scope,
-            SharingStarted.Eagerly,
-            stateStore.currentState.toSubscriptionCatalog(),
-        )
-    override val subscriptions: StateFlow<List<SubscriptionRecord>> = catalog
-        .map { it.subscriptions }
-        .stateIn(scope, SharingStarted.Eagerly, catalog.value.subscriptions)
-
-    override suspend fun upsert(subscription: SubscriptionRecord) {
-        updateCatalog { current -> SubscriptionCatalogOperations.upsert(current, subscription) }
-    }
-
-    override suspend fun updateCatalog(transform: (SubscriptionCatalog) -> SubscriptionCatalog) {
-        stateStore.update { state ->
-            val current = state.toSubscriptionCatalog()
-            val requested = transform(current)
-            require(requested.subscriptions.all { it.id > 0 }) { "Subscription IDs must be positive" }
-            require(requested.subscriptions.map { it.id }.distinct().size == requested.subscriptions.size) {
-                "Subscription IDs must be unique"
-            }
-            require(requested.nextSubscriptionId > 0) { "Next subscription ID must be positive" }
-            val nextSubscriptionGroupId = maxOf(
-                current.nextSubscriptionId,
-                requested.nextSubscriptionId,
-                requested.subscriptions.maxOfOrNull(SubscriptionRecord::id)?.saturatedIncrement() ?: 1,
-            )
-            state.copy(
-                subscriptionGroups = requested.subscriptions.map { record ->
-                    record.toAndroidGroup(state.subscriptionGroups.firstOrNull { it.id == record.id })
-                },
-                nextSubscriptionGroupId = nextSubscriptionGroupId,
-            )
-        }
-    }
-
-    override suspend fun remove(subscriptionId: Int) {
-        stateStore.update { state ->
-            val currentCatalog = state.toSubscriptionCatalog()
-            val result = SubscriptionCatalogOperations.remove(
-                catalog = currentCatalog,
-                proxyCatalog = state.toProxyServerCatalog(),
-                subscriptionId = subscriptionId,
-            )
-            if (result.catalog == currentCatalog) return@update state
-
-            state.withProxyServerCatalog(result.proxyCatalog).copy(
-                subscriptionGroups = result.catalog.subscriptions.map { record ->
-                    record.toAndroidGroup(state.subscriptionGroups.firstOrNull { it.id == record.id })
-                },
-                nextSubscriptionGroupId = maxOf(state.nextSubscriptionGroupId, result.catalog.nextSubscriptionId),
-                proxyRunning = if (result.shouldStopProxy) false else state.proxyRunning,
-            )
-        }
-    }
-
-    override suspend fun refresh(subscriptionId: Int): Result<SubscriptionRecord> {
-        val refresh = subscriptionRefresh
-            ?: return Result.failure(UnsupportedOperationException("Android subscription refresh is not wired"))
-        val refreshed = refresh(subscriptionId).getOrElse { return Result.failure(it) }
-        if (refreshed.id != subscriptionId) {
-            return Result.failure(
-                IllegalArgumentException(
-                    "Subscription refresh for ID $subscriptionId returned ID ${refreshed.id}",
-                ),
-            )
-        }
-        upsert(refreshed)
-        return Result.success(refreshed)
     }
 }
 
