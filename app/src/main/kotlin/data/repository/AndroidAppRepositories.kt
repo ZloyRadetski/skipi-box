@@ -8,7 +8,6 @@ import app.skipi.app.model.ProxyServerCatalog
 import app.skipi.app.model.ProxyServerRecord
 import app.skipi.app.model.ResourceCatalogRecord
 import app.skipi.app.model.ResourceDefinition
-import app.skipi.app.model.RoutingConfigRecord
 import app.skipi.app.model.SubscriptionRecord
 import app.skipi.app.model.TrafficConfigRecord
 import app.skipi.app.repository.AppRepositories
@@ -18,6 +17,7 @@ import app.skipi.app.repository.RuntimeStateRepository
 import app.skipi.app.repository.SettingsRepository
 import app.skipi.app.repository.SubscriptionRepository
 import app.skipi.app.repository.TrafficConfigRepository
+import app.skipi.app.repository.appStateRoutingRepository
 import app.skipi.app.repository.appStateSubscriptionRepository
 import data.AndroidAppStateStore
 import features.config.TrafficConfigState
@@ -45,7 +45,7 @@ class AndroidAppRepositories(
     val subscriptions: SubscriptionRepository =
         appStateSubscriptionRepository(stateStore, scope, subscriptionRefresh)
     val trafficConfigs: TrafficConfigRepository = AndroidTrafficConfigRepository(stateStore, scope)
-    val routing: RoutingRepository = AndroidRoutingRepository(stateStore, scope)
+    val routing: RoutingRepository = appStateRoutingRepository(stateStore, scope)
     val resources: ResourceRepository = AndroidResourceRepository(stateStore, scope)
     /** Required process-owned runtime bridge; there is no inert Android fallback. */
     val runtime: RuntimeStateRepository = hostRuntime
@@ -129,27 +129,6 @@ private class AndroidTrafficConfigRepository(
         }
         store.proxyServerRepository.updateCatalog { current ->
             store.currentState.withConfigProxyGroupsReflected(current)
-        }
-    }
-}
-
-private class AndroidRoutingRepository(
-    private val store: AndroidAppStateStore,
-    scope: CoroutineScope,
-) : RoutingRepository {
-    override val state: StateFlow<RoutingConfigRecord> = store.state
-        .map(AppState::toRoutingConfigRecord)
-        .stateIn(scope, SharingStarted.Eagerly, store.currentState.toRoutingConfigRecord())
-
-    override suspend fun update(transform: (RoutingConfigRecord) -> RoutingConfigRecord) {
-        store.update { current ->
-            val updated = transform(current.toRoutingConfigRecord())
-            current.copy(
-                routeDomainStrategy = updated.domainStrategy,
-                defaultRouteOutboundTag = updated.defaultOutboundTag,
-                routeRules = updated.rules,
-                nextRouteRuleId = maxOf(current.nextRouteRuleId, (updated.rules.maxOfOrNull { it.id } ?: 0) + 1),
-            )
         }
     }
 }
