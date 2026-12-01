@@ -169,7 +169,8 @@ fun ConfigProfile.toTrafficConfigState(resourceUserAgentFallback: String = ""): 
     )
 }
 
-private fun TrafficConfigState.toConfigProfile(): ConfigProfile = ConfigProfile(
+/** The stored form of a profile. */
+fun TrafficConfigState.toConfigProfile(): ConfigProfile = ConfigProfile(
     id = id,
     name = name,
     content = rawConfig,

@@ -643,6 +643,8 @@ private fun runDesktopApplication(
                         readLibrary = { configLibrary },
                         saveLibrary = DesktopConfigLibraries::saveDefault,
                         publishLibrary = { configLibrary = it },
+                        reconcileProxyGroups = configProxyGroupReconciler::reconcile,
+                        resourceUserAgentFallback = desktopResourceProfileFallbackUserAgent(),
                     )
                     val runtimeRepository = DesktopRuntimeStateRepository {
                         desktopRuntimeState(

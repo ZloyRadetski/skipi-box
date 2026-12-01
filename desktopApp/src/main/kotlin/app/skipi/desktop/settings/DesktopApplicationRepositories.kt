@@ -4,7 +4,6 @@
 package app.skipi.desktop
 
 import app.skipi.app.config.TrafficConfigLibraryOperations
-import app.modes.FontSizeModeSmall
 import app.skipi.app.model.AppUpdatePreferences
 import app.skipi.app.model.ApplicationPreferences
 import app.skipi.ui.settings.GeneralHostSettings
@@ -27,7 +26,6 @@ import app.skipi.ui.settings.toAppearanceSettingsState
 import app.skipi.ui.settings.AppearanceHostSettings
 import app.skipi.ui.settings.LocalProxySettingsState
 import app.skipi.ui.settings.SubscriptionSettingsState
-import features.subscription.SubscriptionExpiryReminder
 import app.skipi.app.model.HomeDisplaySettings
 import app.skipi.app.model.PersistedSettings
 import app.skipi.app.model.ProxySelectionSettings
@@ -41,6 +39,11 @@ import app.skipi.app.repository.AppRepositories
 import app.skipi.app.repository.RuntimeStateRepository
 import app.skipi.app.repository.SettingsRepository
 import app.skipi.app.repository.CatalogSubscriptionRepository
+import app.skipi.app.repository.CatalogTrafficConfigRepository
+import app.skipi.app.repository.TrafficConfigCatalog
+import app.skipi.app.repository.TrafficConfigStorage
+import app.skipi.app.config.toConfigProfile
+import app.skipi.app.config.toTrafficConfigState
 import app.skipi.app.repository.SubscriptionCatalogStorage
 import app.skipi.app.repository.SubscriptionRepository
 import app.skipi.app.repository.TrafficConfigRepository
@@ -48,7 +51,6 @@ import app.skipi.app.runtime.AppRuntimeState
 import app.skipi.app.runtime.RuntimeMessage
 import app.skipi.app.store.SharedApplicationStore
 import app.skipi.app.subscription.SubscriptionCatalogOperations
-import features.config.ConfigProfile
 import features.subscription.StoredSubscription
 import features.subscription.StoredSubscriptionMetadata
 import features.subscription.SubscriptionEmbeddedConfig
@@ -155,25 +157,51 @@ data class DesktopConfigLibraryTransformResult(
     val updated: DesktopConfigLibrary,
 )
 
-class DesktopTrafficConfigRepository(
+class DesktopTrafficConfigRepository private constructor(
+    private val storage: DesktopTrafficConfigStorage,
+    reconcileProxyGroups: suspend () -> Unit,
+) : TrafficConfigRepository by CatalogTrafficConfigRepository(storage, reconcileProxyGroups) {
+    constructor(
+        initialLibrary: DesktopConfigLibrary,
+        readLibrary: () -> DesktopConfigLibrary,
+        saveLibrary: (DesktopConfigLibrary) -> Result<Unit>,
+        publishLibrary: (DesktopConfigLibrary) -> Unit,
+        reconcileProxyGroups: suspend () -> Unit = {},
+        resourceUserAgentFallback: String = "",
+    ) : this(
+        DesktopTrafficConfigStorage(initialLibrary, readLibrary, saveLibrary, publishLibrary, resourceUserAgentFallback),
+        reconcileProxyGroups,
+    )
+
+    /** Keeps the observable view aligned with writes made outside this repository. */
+    fun refresh(library: DesktopConfigLibrary? = null) = storage.refresh(library)
+
+    fun transformLatest(
+        transform: (DesktopConfigLibrary) -> DesktopConfigLibrary,
+    ): DesktopConfigLibrary = storage.transformLatestWithPrevious(transform).updated
+
+    fun transformLatestWithPrevious(
+        transform: (DesktopConfigLibrary) -> DesktopConfigLibrary,
+    ): DesktopConfigLibraryTransformResult = storage.transformLatestWithPrevious(transform)
+}
+
+/** The traffic profiles in the existing configs.json library. */
+private class DesktopTrafficConfigStorage(
     initialLibrary: DesktopConfigLibrary,
     private val readLibrary: () -> DesktopConfigLibrary,
     private val saveLibrary: (DesktopConfigLibrary) -> Result<Unit>,
     private val publishLibrary: (DesktopConfigLibrary) -> Unit,
-) : TrafficConfigRepository {
+    private val resourceUserAgentFallback: String,
+) : TrafficConfigStorage {
     private val lock = Any()
     private val mutableConfigs = MutableStateFlow(initialLibrary.toTrafficRecords())
     override val configs: StateFlow<List<TrafficConfigRecord>> = mutableConfigs.asStateFlow()
 
-    fun refresh(library: DesktopConfigLibrary = readLibrary()) {
+    fun refresh(library: DesktopConfigLibrary? = null) {
         synchronized(lock) {
-            mutableConfigs.value = library.toTrafficRecords()
+            mutableConfigs.value = (library ?: readLibrary()).toTrafficRecords()
         }
     }
-
-    fun transformLatest(
-        transform: (DesktopConfigLibrary) -> DesktopConfigLibrary,
-    ): DesktopConfigLibrary = transformLatestWithPrevious(transform).updated
 
     fun transformLatestWithPrevious(
         transform: (DesktopConfigLibrary) -> DesktopConfigLibrary,
@@ -184,23 +212,27 @@ class DesktopTrafficConfigRepository(
         DesktopConfigLibraryTransformResult(previous = previous, updated = updated)
     }
 
-    override suspend fun upsert(config: TrafficConfigRecord) {
-        require(config.enabled) { "Disabled traffic configs are not supported by Desktop storage" }
-        transformLatest { current ->
-            val profile = ConfigProfile(
-                id = config.id,
-                name = config.name,
-                content = config.rawDocument,
-                sourceUrl = config.sourceUrl.orEmpty(),
-                updateLocked = config.locked,
-                lastUpdatedAtMillis = current.configs.firstOrNull { it.id == config.id }?.lastUpdatedAtMillis ?: 0L,
+    /** A profile the change leaves alone is written back exactly as it was stored. */
+    override fun update(transform: (TrafficConfigCatalog) -> TrafficConfigCatalog) {
+        transformLatestWithPrevious { library ->
+            val states = library.configs.map { profile -> profile.toTrafficConfigState(resourceUserAgentFallback) }
+            val stored = states.zip(library.configs).toMap()
+            val current = TrafficConfigCatalog(
+                profiles = states,
+                nextId = library.nextConfigId,
+                activeId = library.selectedConfigId ?: 0,
             )
-            TrafficConfigLibraryOperations.upsert(current, profile)
+            val updated = transform(current)
+            library.copy(
+                configs = updated.profiles.map { state -> stored[state] ?: state.toConfigProfile() },
+                nextConfigId = updated.nextId,
+                selectedConfigId = if (updated.activeId == current.activeId) {
+                    library.selectedConfigId
+                } else {
+                    updated.activeId
+                },
+            )
         }
-    }
-
-    override suspend fun remove(configId: Int) {
-        transformLatest { current -> TrafficConfigLibraryOperations.remove(current, configId) }
     }
 
     private fun commit(library: DesktopConfigLibrary) {

@@ -207,7 +207,11 @@ class DesktopApplicationRepositoriesTest {
         )
         repository.upsert(TrafficConfigRecord(7, "Edited", "new document", locked = false))
         assertEquals(7, library.selectedConfigId)
-        assertEquals(ConfigProfile(7, "Edited", "new document", "", false, 42), library.configs.single())
+        // As on Android, the saved document carries the profile's settings.
+        val edited = library.configs.single()
+        assertEquals(ConfigProfile(7, "Edited", edited.content, "", false, 42), edited)
+        assertTrue(edited.content.startsWith("new document"))
+        assertTrue("[SKIPI]" in edited.content)
 
         repository.upsert(TrafficConfigRecord(12, "Additional", "another document"))
         assertEquals(7, library.selectedConfigId)
@@ -224,7 +228,7 @@ class DesktopApplicationRepositoriesTest {
     }
 
     @Test
-    fun trafficConfigUpsertRetainsLegacyAppendOrderAndActiveId(): Unit = runBlocking {
+    fun trafficConfigUpsertKeepsTheOrderTheSiblingsAndTheActiveIdAndReconcilesGroups(): Unit = runBlocking {
         var library = DesktopConfigLibrary(
             selectedConfigId = 7,
             configs = listOf(
@@ -232,6 +236,26 @@ class DesktopApplicationRepositoriesTest {
                 ConfigProfile(9, "Other", "other"),
             ),
         )
+        var reconciled = 0
+        val repository = DesktopTrafficConfigRepository(
+            initialLibrary = library,
+            readLibrary = { library },
+            saveLibrary = { library = it; Result.success(Unit) },
+            publishLibrary = { library = it },
+            reconcileProxyGroups = { reconciled++ },
+        )
+
+        repository.upsert(TrafficConfigRecord(7, "Active edited", "updated"))
+
+        assertEquals(listOf(7, 9), library.configs.map { it.id })
+        assertEquals(ConfigProfile(9, "Other", "other"), library.configs.last())
+        assertEquals(7, library.selectedConfigId)
+        assertEquals(1, reconciled)
+    }
+
+    @Test
+    fun trafficConfigUpsertSelectsNothingWhenNothingWasSelected(): Unit = runBlocking {
+        var library = DesktopConfigLibrary()
         val repository = DesktopTrafficConfigRepository(
             initialLibrary = library,
             readLibrary = { library },
@@ -239,10 +263,11 @@ class DesktopApplicationRepositoriesTest {
             publishLibrary = { library = it },
         )
 
-        repository.upsert(TrafficConfigRecord(7, "Active edited", "updated"))
+        repository.upsert(TrafficConfigRecord(3, "First", ""))
 
-        assertEquals(listOf(9, 7), library.configs.map { it.id })
-        assertEquals(7, library.selectedConfigId)
+        assertEquals(null, library.selectedConfigId)
+        assertEquals(4, library.nextConfigId)
+        assertTrue(library.configs.single().content.isNotBlank())
     }
 
     @Test
