@@ -43,6 +43,7 @@ internal suspend fun runDesktopNetworkAutomation(
     plan: NetworkObservationPlan,
     readSettings: () -> DesktopAppSettings,
     readServers: () -> DesktopServerLibrary,
+    readConfigs: () -> DesktopConfigLibrary,
     tunnel: DesktopTunnelSession,
     proxyServerRepository: DesktopProxyServerRepository,
     toggleTunnel: () -> Unit,
@@ -65,6 +66,7 @@ internal suspend fun runDesktopNetworkAutomation(
             vpnRunning = tunnel.coreState.isRunning,
             previousNetworkId = previousNetworkId,
             observed = observed,
+            configs = readConfigs(),
         )
         previousNetworkId = step.networkId
         when (val action = step.action) {

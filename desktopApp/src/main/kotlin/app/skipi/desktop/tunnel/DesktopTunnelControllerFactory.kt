@@ -20,6 +20,8 @@ internal fun createDesktopTunnelController(
     readServers: () -> DesktopServerLibrary,
     readConfigs: () -> DesktopConfigLibrary,
     readLatency: () -> Map<Int, DesktopServerLatencyResult>,
+    /** Selects the profile the current network asks for, as Android does before a start; returns the result. */
+    activateNetworkProfile: (DesktopConfigLibrary) -> DesktopConfigLibrary = { it },
     tunHost: DesktopTunHost,
     /** Receives the rules the running configuration does not apply, and an empty list once it is gone. */
     onUnappliedRulesChanged: (List<String>) -> Unit = {},
@@ -191,7 +193,8 @@ internal fun createDesktopTunnelController(
         },
         // No silent fallback: with TUN mode on, a machine that cannot run it fails the connect and says why.
         tunMode = {
-            val inputs = DesktopConnectInputs(readSettings(), readServers(), readConfigs(), readLatency().toMap())
+            val configs = activateNetworkProfile(readConfigs())
+            val inputs = DesktopConnectInputs(readSettings(), readServers(), configs, readLatency().toMap())
             pinned = inputs
             inputs.settings.enableTunMode
         },

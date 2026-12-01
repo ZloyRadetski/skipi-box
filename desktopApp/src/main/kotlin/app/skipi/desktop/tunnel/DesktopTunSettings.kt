@@ -71,12 +71,24 @@ private fun macInterfaceListerOrNull(): (() -> List<String>)? =
     if (System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true)) ::macInterfaceNames else null
 
 /**
- * Whether a start resolves through the tunnel: TUN mode with "Local VPN DNS" on in the application
- * and not turned off by the active profile. Either switch off keeps the system's own resolvers.
+ * Whether a start resolves through the tunnel: TUN mode with "Local VPN DNS" on. The active profile
+ * decides it, as on Android; the application's switch applies only without a profile.
  */
 internal fun desktopAnswersTunDns(settings: DesktopAppSettings, configLibrary: DesktopConfigLibrary): Boolean =
-    settings.enableTunMode && settings.enableVpnLocalDns &&
-        configLibrary.activeProfileRuntime()?.settings?.enableVpnLocalDns != false
+    settings.enableTunMode &&
+        desktopLocalDnsSwitch(settings, configLibrary.activeProfileLocalDns()).checked
+
+/** "Local VPN DNS" of the active profile; null without one. */
+internal fun DesktopConfigLibrary.activeProfileLocalDns(): Boolean? =
+    activeProfileRuntime()?.settings?.enableVpnLocalDns
+
+/** The application's switch as shown: while a profile is active it shows the profile's value and is locked. */
+internal data class DesktopLocalDnsSwitch(val checked: Boolean, val editable: Boolean)
+
+internal fun desktopLocalDnsSwitch(settings: DesktopAppSettings, profileLocalDns: Boolean?) = DesktopLocalDnsSwitch(
+    checked = profileLocalDns ?: settings.enableVpnLocalDns,
+    editable = profileLocalDns == null,
+)
 
 /** The inbound whose port-53 traffic Core's DNS answers in TUN mode: hev's SOCKS one, as on Android with hev. */
 internal fun desktopTunDnsHijackInboundTags(answerTunDns: Boolean): List<String> =

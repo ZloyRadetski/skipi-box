@@ -7,21 +7,19 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import app.AppState
-import features.config.TrafficConfigNetworkTransportCellular
-import features.config.TrafficConfigNetworkTransportWifi
+import features.config.networkActivatedProfileId
 import features.config.withActiveTrafficConfigProfile
 import features.config.withConfigProxyGroupsReflected
+import features.networkautomation.policy.ObservedNetwork
+import features.networkautomation.policy.ObservedNetworkTransport
 
 /** Chooses the first explicitly configured profile for the currently active transport. */
 internal fun AppState.matchingNetworkConfigId(capabilities: NetworkCapabilities): Int? {
-    return trafficConfigs.firstOrNull { config ->
-        val activation = config.networkActivation
-        activation.enabled && when (activation.transport) {
-            TrafficConfigNetworkTransportWifi -> capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-            TrafficConfigNetworkTransportCellular -> capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
-            else -> false
-        }
-    }?.id
+    val transports = buildSet {
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) add(ObservedNetworkTransport.WIFI)
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) add(ObservedNetworkTransport.CELLULAR)
+    }
+    return networkActivatedProfileId(trafficConfigs, ObservedNetwork(transports))
 }
 
 /** Resolves and switches to the network-activated traffic profile matching current connectivity before starting VPN. */

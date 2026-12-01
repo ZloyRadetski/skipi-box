@@ -3,6 +3,8 @@
 
 package app.skipi.desktop
 
+import features.config.networkActivatedProfileId
+import app.skipi.app.config.toTrafficConfigState
 import features.networkautomation.policy.NetworkAutomationAction
 import features.networkautomation.policy.NetworkAutomationDecision
 import features.networkautomation.policy.NetworkAutomationPolicy
@@ -151,6 +153,16 @@ internal fun desktopNetworkObservationPlan(settings: DesktopAppSettings): Networ
         rules = settings.networkAutomationRules,
     )
 
+/** The library with the profile [network] asks for selected; the same instance when nothing changes. */
+internal fun DesktopConfigLibrary.withNetworkActivatedProfile(network: ObservedNetwork?): DesktopConfigLibrary {
+    val id = networkActivatedProfileId(configs.map { config -> config.toTrafficConfigState() }, network)
+    return if (id == null || id == selectedConfigId) this else DesktopConfigLibraries.select(this, id)
+}
+
+/** The network as it is now, without the Wi-Fi name, which choosing a profile does not need. */
+internal fun currentDesktopNetwork(): ObservedNetwork? =
+    observeDesktopNetwork(readDesktopNetworkInterfaces(), ssidProvider = { null })
+
 internal data class DesktopNetworkAutomationStep(val networkId: String, val action: NetworkAutomationAction)
 
 /** One poll of Android's automation: policy picks the rule action, the reconciler turns it into a VPN command. */
@@ -161,6 +173,7 @@ internal fun evaluateDesktopNetworkAutomation(
     vpnRunning: Boolean,
     previousNetworkId: String?,
     observed: ObservedNetwork?,
+    configs: DesktopConfigLibrary = DesktopConfigLibrary(),
 ): DesktopNetworkAutomationStep {
     val networkId = NetworkAutomationPolicy.networkIdentifier(observed)
     val decision = NetworkAutomationPolicy.evaluate(
@@ -181,7 +194,9 @@ internal fun evaluateDesktopNetworkAutomation(
             vpnRunning = vpnRunning,
             decision = decision,
             selectedServerId = selectedServerId,
-            activeProfileChangeNeeded = false,
+            // As on Android, only a rule that names a server brings the network's profile along.
+            activeProfileChangeNeeded = decision is NetworkAutomationDecision.SwitchServer &&
+                configs.withNetworkActivatedProfile(observed) !== configs,
         ),
     )
     return DesktopNetworkAutomationStep(networkId, action)

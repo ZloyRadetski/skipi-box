@@ -9,6 +9,7 @@ import features.multilink.MultilinkSettings
 import features.multilink.MultilinkSync
 import app.skipi.ui.settings.rememberMultilinkStatus
 import features.multilink.trayEntries
+import utils.runCatchingCancellable
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import app.skipi.ui.resources.desktop_active_group_server_changed
@@ -1151,6 +1152,29 @@ private fun runDesktopApplication(
                         readServers = { latestServerLibrary },
                         readConfigs = { latestConfigLibrary },
                         readLatency = { latencyByServerIdState.value },
+                        activateNetworkProfile = { current ->
+                            val activated = current.withNetworkActivatedProfile(currentDesktopNetwork())
+                            val id = activated.selectedConfigId
+                            if (activated === current || id == null) {
+                                current
+                            } else {
+                                // Called inside a connect, so no reconnect is requested for this change.
+                                runCatching {
+                                    desktopSharedApplication.trafficConfigs
+                                        .transformLatest { latest -> DesktopConfigLibraries.select(latest, id) }
+                                }.onSuccess { saved ->
+                                    configLibrary = saved
+                                    subscriptionScope.launch {
+                                        runCatchingCancellable { configProxyGroupReconciler.reconcile() }.onFailure { error ->
+                                            serverLibraryMessage =
+                                                desktopText(Res.string.desktop_groups_sync_failed, error.message.orEmpty())
+                                        }
+                                    }
+                                }.onFailure { error ->
+                                    DesktopLogger.error("NetworkProfile", "Could not save the network's profile", error)
+                                }.getOrDefault(activated)
+                            }
+                        },
                         tunHost = desktopTunHost,
                         onUnappliedRulesChanged = { rules -> unappliedRoutingRules = rules },
                     ).also(tunnel::attach)
@@ -1642,6 +1666,7 @@ private fun runDesktopApplication(
                             plan = automationPlan,
                             readSettings = { desktopSettings },
                             readServers = { serverLibrary },
+                            readConfigs = { configLibrary },
                             tunnel = tunnel,
                             proxyServerRepository = proxyServerRepository,
                             toggleTunnel = desktopToggleTunnel,
@@ -2315,6 +2340,7 @@ private fun runDesktopApplication(
                             settingsStore = settingsStore,
                             latestSettings = { desktopSettings },
                             initialDestination = settingsStart,
+                            profileLocalDns = remember(configLibrary) { configLibrary.activeProfileLocalDns() },
                             appUpdateState = appUpdateState,
                             onCheckForAppUpdate = ::checkForAppUpdate,
                             onAppUpdateAction = ::runAppUpdateAction,

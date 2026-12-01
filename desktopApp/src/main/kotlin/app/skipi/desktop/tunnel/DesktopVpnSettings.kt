@@ -82,6 +82,8 @@ internal fun DesktopVpnSettings(
     onApplyLaunchOnLogin: (Boolean) -> Result<Unit>,
     onOpenNetworkAutomation: () -> Unit,
     contentPadding: PaddingValues,
+    /** "Local VPN DNS" of the active profile, which replaces the application's; null without a profile. */
+    profileLocalDns: Boolean? = null,
 ) {
     var showTunSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -177,8 +179,9 @@ internal fun DesktopVpnSettings(
                     title = localDnsTitle,
                     icon = Icons.Rounded.Dns,
                     summary = stringResource(Res.string.configs_local_dns_summary),
-                    checked = settings.enableVpnLocalDns,
-                    enabled = tunSwitchChecked(tunAvailable, settings.enableTunMode, tunNeedsElevation),
+                    checked = desktopLocalDnsSwitch(settings, profileLocalDns).checked,
+                    enabled = desktopLocalDnsSwitch(settings, profileLocalDns).editable &&
+                        tunSwitchChecked(tunAvailable, settings.enableTunMode, tunNeedsElevation),
                     onCheckedChange = { enabled -> onPersist(settings.copy(enableVpnLocalDns = enabled), saved) },
                 )
             }
