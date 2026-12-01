@@ -164,6 +164,8 @@ internal fun DesktopConfigsScreen(
     resourceFileStatusMessage: String,
     /** What the running Core's configuration did not apply; shown as a badge on the rules. */
     unappliedRules: List<String> = emptyList(),
+    /** Off on Desktop: no tunnel here reads the per-app choice. The profile keeps it for Android. */
+    showPerAppEditor: Boolean = false,
     readPerAppClipboardText: suspend () -> String? = {
         Toolkit.getDefaultToolkit().systemClipboard
             .getData(DataFlavor.stringFlavor) as? String
@@ -451,7 +453,7 @@ internal fun DesktopConfigsScreen(
                 DesktopVisualEditorSection.Basics -> SkipiTrafficConfigBasicsEditorScreen(
                     title = stringResource(Res.string.configs_edit),
                     sectionsTitle = stringResource(Res.string.configs_editor_sections),
-                    sections = listOf(
+                    sections = listOfNotNull(
                         SkipiTrafficConfigEditorSectionAction(
                             key = "general",
                             title = stringResource(Res.string.configs_general_title),
@@ -499,7 +501,7 @@ internal fun DesktopConfigsScreen(
                             onNavigate = {
                                 visualEditor = session.copy(section = DesktopVisualEditorSection.PerApp)
                             },
-                        ),
+                        ).takeIf { showPerAppEditor },
                     ),
                     profile = profile,
                     controller = editorController,

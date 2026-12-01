@@ -17,6 +17,7 @@ import app.modes.ProxyAppListModeGlobal
 import app.modes.ProxyAppListModeWhitelist
 import app.skipi.app.config.toTrafficConfigState
 import app.skipi.app.model.SubscriptionCatalog
+import app.skipi.ui.resources.configs_network_title
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_export_to_clipboard
 import app.skipi.ui.resources.common_import_from_clipboard
@@ -543,6 +544,21 @@ class DesktopTrafficConfigPerAppScreenIntegrationTest {
                     expectedSelectedApps = fixture.target.toTrafficConfigState(ResourceUserAgent).proxyAppListSelectedApps,
                 )
             }
+        }
+    }
+
+    /** No Desktop tunnel reads the per-app choice, so the screen does not offer to edit it. */
+    @Test
+    fun perAppSectionIsNotOfferedOnDesktop() = runBlocking {
+        val labels = labels()
+        val fixture = fixture()
+        val network = desktopText(Res.string.configs_network_title)
+        withScreen(fixture, labels, 1100, 2400, showPerAppEditor = false) { screen ->
+            clickRowContentDescriptionAction(screen.scene, labels.targetName, ProfileEditButtonDescription)
+            clickTextAction(screen.scene, labels.uiEdit)
+            assertNotNull(awaitVisibleText(screen.scene, network, screen.width, screen.height))
+
+            assertFalse(hasText(screen.scene, labels.perAppSection))
         }
     }
 
@@ -1222,6 +1238,7 @@ vendor-option = $vendorValue
         height: Int,
         readClipboard: suspend () -> String? = { error("Unexpected clipboard read") },
         writeClipboard: (String) -> Unit = { error("Unexpected clipboard write") },
+        showPerAppEditor: Boolean = true,
         block: suspend (PerAppScreen) -> Unit,
     ) {
         val root = Files.createTempDirectory("desktop-per-app-screen-").toFile()
@@ -1232,6 +1249,7 @@ vendor-option = $vendorValue
             height = height,
             readClipboard = readClipboard,
             writeClipboard = writeClipboard,
+            showPerAppEditor = showPerAppEditor,
         )
         try {
             block(screen)
@@ -1250,6 +1268,7 @@ vendor-option = $vendorValue
         val height: Int,
         readClipboard: suspend () -> String?,
         writeClipboard: (String) -> Unit,
+        showPerAppEditor: Boolean,
     ) : AutoCloseable {
         private val configPath: Path = root.toPath().resolve("configs.json")
         private val resourceFiles = DesktopProfileResourceFiles(File(root, "resources"))
@@ -1328,6 +1347,7 @@ vendor-option = $vendorValue
                         onApplyGlobalProxyGroupResult = { _, _ -> error("Unexpected global group apply in Per-App test") },
                         copyTextToClipboard = writeClipboard,
                         readPerAppClipboardText = readClipboard,
+                        showPerAppEditor = showPerAppEditor,
                         proxyServers = emptyList(),
                         subscriptionCatalog = SubscriptionCatalog(),
                         resourceFiles = resourceFiles,

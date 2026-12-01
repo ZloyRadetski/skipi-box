@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
 import app.skipi.app.config.toTrafficConfigState
+import app.skipi.ui.resources.settings_resolve_proxy_server_domain
+import app.skipi.ui.resources.configs_dns_direct_fallback_proxy
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_save
 import app.skipi.ui.resources.configs_android_title
@@ -136,6 +138,24 @@ class DesktopTrafficConfigProfileFormsScreenIntegrationTest {
                     "${form.key} Back should return to Basics after saving",
                 )
             }
+        }
+    }
+
+    /** Neither platform reads these two profile values, so the DNS form does not offer to change them. */
+    @Test
+    fun dnsFormShowsNoSwitchThatNothingApplies() = runBlocking {
+        val labels = labels()
+        val fixture = fixture()
+        withScreen(fixture, width = 1100, height = 2400) { screen ->
+            openVisualEditor(screen, fixture.target.name, labels)
+            openSection(screen.scene, desktopText(Res.string.configs_dns_title), 1100, 2400)
+            assertNotNull(awaitVisibleText(screen.scene, desktopText(Res.string.configs_local_dns), 1100, 2400))
+
+            listOf(Res.string.settings_resolve_proxy_server_domain, Res.string.configs_dns_direct_fallback_proxy)
+                .map { resource -> desktopText(resource) }
+                .forEach { label ->
+                    assertTrue(allNodes(screen.scene).none { node -> node.hasText(label) }, label)
+                }
         }
     }
 

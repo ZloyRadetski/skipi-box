@@ -49,7 +49,6 @@ import app.skipi.ui.resources.configs_dns_add_server
 import app.skipi.ui.resources.configs_dns_direct_domains_empty
 import app.skipi.ui.resources.configs_dns_direct_domains_title
 import app.skipi.ui.resources.configs_dns_direct_domains_summary
-import app.skipi.ui.resources.configs_dns_direct_fallback_proxy
 import app.skipi.ui.resources.configs_dns_direct_section
 import app.skipi.ui.resources.configs_dns_custom
 import app.skipi.ui.resources.configs_dns_empty_servers
@@ -80,8 +79,6 @@ import app.skipi.ui.resources.configs_mux_concurrency
 import app.skipi.ui.resources.configs_mux_concurrency_summary
 import app.skipi.ui.resources.configs_fragment
 import app.skipi.ui.resources.configs_fragment_summary
-import app.skipi.ui.resources.settings_resolve_proxy_server_domain
-import app.skipi.ui.resources.settings_resolve_proxy_server_domain_summary
 import engine.network.isIpv4Address
 import engine.xray.isSupportedXrayDnsServer
 import features.config.TrafficConfigAndroidSettings
@@ -165,8 +162,6 @@ fun SkipiTrafficConfigDnsEditor(
             Text(stringResource(Res.string.configs_dns_master_switches), modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MiuixTheme.textStyles.title3)
             SwitchPreference(title = stringResource(Res.string.configs_local_dns), summary = stringResource(Res.string.configs_local_dns_summary), checked = settings.enableVpnLocalDns, onCheckedChange = { onSettingsChange(settings.copy(enableVpnLocalDns = it)) })
             SwitchPreference(title = stringResource(Res.string.configs_fake_dns), summary = stringResource(Res.string.configs_fake_dns_summary), checked = settings.enableFakeDns, enabled = settings.enableVpnLocalDns, onCheckedChange = { onSettingsChange(settings.copy(enableFakeDns = it)) })
-            SwitchPreference(title = stringResource(Res.string.settings_resolve_proxy_server_domain), summary = stringResource(Res.string.settings_resolve_proxy_server_domain_summary), checked = settings.enableResolveProxyServerDomain, onCheckedChange = { onSettingsChange(settings.copy(enableResolveProxyServerDomain = it)) })
-            SwitchPreference(title = stringResource(Res.string.configs_dns_direct_fallback_proxy), checked = settings.enableDirectDnsForProxyServerDomains, onCheckedChange = { onSettingsChange(settings.copy(enableDirectDnsForProxyServerDomains = it)) })
             ArrowPreference(stringResource(Res.string.configs_dns_tun_dns), summary = settings.tunVpnDns, onClick = { tunDnsDialog = true })
         }
         DnsServerListCard(
