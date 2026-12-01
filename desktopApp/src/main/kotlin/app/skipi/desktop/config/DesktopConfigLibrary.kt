@@ -3,6 +3,7 @@
 
 package app.skipi.desktop
 
+import app.AppState
 import app.skipi.app.config.TrafficConfigLibraryOperations
 import features.config.ConfigProfile
 import features.config.ConfigProfileLibrary
@@ -34,6 +35,7 @@ fun DesktopConfigLibrary.activeProfileChangedFrom(previous: DesktopConfigLibrary
 /** Desktop filesystem/JSON adapter; config transformations live in shared core. */
 object DesktopConfigLibraries {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val OtherDataFiles = listOf("settings.json", "servers.json", "subscriptions.json")
 
     fun defaultPath(): Path = Path.of(
         System.getenv("APPDATA")?.takeIf(String::isNotBlank) ?: System.getProperty("user.home"),
@@ -41,7 +43,7 @@ object DesktopConfigLibraries {
         "configs.json",
     )
 
-    fun loadDefault(): Result<DesktopConfigLibrary> = load(defaultPath())
+    fun loadDefault(): Result<DesktopConfigLibrary> = loadFromDataFolder(defaultPath().parent)
     fun saveDefault(value: DesktopConfigLibrary): Result<Unit> = save(defaultPath(), value)
 
     fun load(path: Path): Result<DesktopConfigLibrary> = runCatching {
@@ -52,6 +54,35 @@ object DesktopConfigLibraries {
                 json.decodeFromString<ConfigProfileLibrary>(Files.readString(path, StandardCharsets.UTF_8)),
             )
         }
+    }
+
+    /**
+     * The profiles kept in [dataFolder]. A new install, one that has none of the other data files either, gets the
+     * profile a new Android install starts with. It is written at once, because by the next start the other files
+     * exist. An install that merely never had a profile stays without one: adding it would change its routing.
+     */
+    fun loadFromDataFolder(dataFolder: Path): Result<DesktopConfigLibrary> {
+        val path = dataFolder.resolve("configs.json")
+        val isNewInstall = (listOf(path) + OtherDataFiles.map(dataFolder::resolve)).none { Files.exists(it) }
+        if (!isNewInstall) return load(path)
+        val library = newInstallLibrary()
+        save(path, library).onFailure { error ->
+            DesktopLogger.error("Library", "Could not save the default profile to $path", error)
+        }
+        return Result.success(library)
+    }
+
+    private fun newInstallLibrary(): DesktopConfigLibrary {
+        val android = AppState()
+        return TrafficConfigLibraryOperations.normalize(
+            DesktopConfigLibrary(
+                selectedConfigId = android.activeTrafficConfigId,
+                configs = android.trafficConfigs.map { profile ->
+                    ConfigProfile(id = profile.id, name = profile.name, content = profile.rawConfig)
+                },
+                nextConfigId = android.nextTrafficConfigId,
+            ),
+        )
     }
 
     fun save(path: Path, value: DesktopConfigLibrary): Result<Unit> = runCatching {
