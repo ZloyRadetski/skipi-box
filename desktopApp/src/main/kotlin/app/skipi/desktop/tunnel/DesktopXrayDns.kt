@@ -22,16 +22,20 @@ internal data class DesktopDnsInputs(
     val enableIpv6Prefer: Boolean = false,
     /** Android's TUN DNS: the resolver the plan falls back to when no proxy DNS is configured. */
     val tunDns: String = VpnDefaults.IPV4_DNS,
+    val enableFakeDns: Boolean = false,
+    val fakeDnsIpPool: String = XrayFakeDnsIpv4Pool,
+    val fakeDnsPoolSize: Int = XrayFakeDnsIpv4OnlyPoolSize,
 )
 
 /**
- * Builds Android's DNS plan for the local SOCKS runtime. FakeDNS stays off because Android only
- * enables it together with the VPN local DNS, which Desktop's SOCKS listener does not provide.
+ * Builds Android's DNS plan. As on Android, FakeDNS works only together with the local DNS, which on
+ * Desktop means Core answering the TUN's queries ([answerTunDns]).
  */
 internal fun planDesktopXrayDns(
     inputs: DesktopDnsInputs,
     startupProxyServerDomains: List<String>,
     ruleValidator: XrayRoutingRuleValidator,
+    answerTunDns: Boolean,
 ): XrayDnsPlan = planXrayDns(
     XrayDnsPlanRequest(
         proxyDnsServers = inputs.proxyDns,
@@ -42,9 +46,9 @@ internal fun planDesktopXrayDns(
         dnsHosts = inputs.dnsHosts,
         startupProxyServerDomains = startupProxyServerDomains,
         enableIpv6 = inputs.enableIpv6,
-        enableFakeDns = false,
-        fakeDnsIpPool = XrayFakeDnsIpv4Pool,
-        fakeDnsPoolSize = XrayFakeDnsIpv4OnlyPoolSize,
+        enableFakeDns = inputs.enableFakeDns && answerTunDns,
+        fakeDnsIpPool = inputs.fakeDnsIpPool,
+        fakeDnsPoolSize = inputs.fakeDnsPoolSize,
         tunDns = inputs.tunDns,
         fallbackDnsServer = VpnDefaults.IPV4_DNS,
     ),

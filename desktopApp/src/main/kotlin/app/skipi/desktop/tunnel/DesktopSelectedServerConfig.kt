@@ -127,7 +127,7 @@ internal fun buildDesktopSelectedServerConfigWithBridge(
                     server = selectedServer,
                     options = options,
                     dnsInputs = dnsInputs,
-                    sniffing = profileRuntime?.sniffingOptions(),
+                    sniffing = profileRuntime?.sniffingOptions(answerTunDns),
                     strictFullTunnel = strictFullTunnel,
                     answerTunDns = answerTunDns,
                     skipiRouting = customServerSkipiRouting(
@@ -273,6 +273,7 @@ internal fun buildDesktopCustomXrayConfigResult(
                     inputs = dnsInputs,
                     startupProxyServerDomains = startupProxyServerDomains,
                     ruleValidator = XrayResourceRoutingRuleValidator(hasResourceTag = null),
+                    answerTunDns = answerTunDns,
                 )
             },
             directOutbound = buildFreedomOutbound(

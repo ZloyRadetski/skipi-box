@@ -149,6 +149,7 @@ object DesktopSelectedServerXrayConfigFactory {
                 inputs = dnsInputs,
                 startupProxyServerDomains = plan.proxyOutbounds.startupProxyServerDnsDomains(),
                 ruleValidator = ruleValidator,
+                answerTunDns = answerTunDns,
             )
             plan.proxyOutbounds.forEach { outbound -> outbound.server?.let(::validateServer) }
 
@@ -164,7 +165,7 @@ object DesktopSelectedServerXrayConfigFactory {
                     interval = it.fragmentInterval,
                 )
             }
-            val effectiveOptions = if (profile == null) options else options.copy(sniffing = profile.sniffingOptions(), mux = null, fragment = null)
+            val effectiveOptions = if (profile == null) options else options.copy(sniffing = profile.sniffingOptions(answerTunDns), mux = null, fragment = null)
             val generated = buildGeneratedXrayConfig(
                 XrayGeneratedConfigInput(
                     outboundPlan = plan,

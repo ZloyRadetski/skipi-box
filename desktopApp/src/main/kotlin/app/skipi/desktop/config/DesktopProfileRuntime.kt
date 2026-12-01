@@ -74,15 +74,20 @@ internal fun DesktopProfileRuntime.toDnsInputs(): DesktopDnsInputs = DesktopDnsI
     enableIpv6 = plan.enableIpv6,
     enableIpv6Prefer = plan.enableIpv6Prefer,
     tunDns = settings.tunVpnDns,
+    enableFakeDns = settings.enableFakeDns,
+    fakeDnsIpPool = settings.fakeDnsIpPool,
+    fakeDnsPoolSize = settings.fakeDnsPoolSize,
 )
 
 /** Android's TUN DNS: the active profile's value replaces the global one, even when the profile leaves it at the default. */
 internal fun DesktopProfileRuntime?.tunVpnDnsOr(globalTunVpnDns: String): String =
     this?.settings?.tunVpnDns ?: globalTunVpnDns
 
-internal fun DesktopProfileRuntime.sniffingOptions() = XraySniffingOptions(
+/** The listener's sniffing; it restores the names behind FakeDNS addresses whenever FakeDNS is on. */
+internal fun DesktopProfileRuntime.sniffingOptions(answerTunDns: Boolean) = XraySniffingOptions(
     enabled = settings.enableSniffing,
     routeOnly = settings.enableSniffingRouteOnly,
+    enableFakeDns = settings.enableFakeDns && answerTunDns,
 )
 
 /** The profile's rules, final policy and domain strategy as the routing record the shared planner reads. */
