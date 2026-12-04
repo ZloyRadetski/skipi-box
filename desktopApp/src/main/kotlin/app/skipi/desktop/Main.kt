@@ -2342,7 +2342,6 @@ private fun runDesktopApplication(
                             settingsStore = settingsStore,
                             latestSettings = { desktopSettings },
                             initialDestination = settingsStart,
-                            profileLocalDns = remember(configLibrary) { configLibrary.activeProfileLocalDns() },
                             appUpdateState = appUpdateState,
                             onCheckForAppUpdate = ::checkForAppUpdate,
                             onAppUpdateAction = ::runAppUpdateAction,

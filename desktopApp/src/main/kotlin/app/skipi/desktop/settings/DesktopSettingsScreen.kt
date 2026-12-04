@@ -74,8 +74,6 @@ internal fun DesktopSettingsScreen(
     latestSettings: () -> DesktopAppSettings,
     /** The page the screen opens on; a pinned tool opens Settings straight on its page. */
     initialDestination: DesktopSettingsDestination = DesktopSettingsDestination.Overview,
-    /** "Local VPN DNS" of the active profile; null without a profile. */
-    profileLocalDns: Boolean? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var message by remember { mutableStateOf("") }
@@ -146,7 +144,6 @@ internal fun DesktopSettingsScreen(
             }
             DesktopVpnSettings(
                 settings = currentSettings,
-                profileLocalDns = profileLocalDns,
                 tunUnavailableReason = tunUnavailableReason,
                 tunNeedsElevation = tunHost?.needsElevation() == true,
                 onRequestTunElevation = {

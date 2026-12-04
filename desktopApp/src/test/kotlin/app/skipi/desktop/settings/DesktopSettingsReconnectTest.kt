@@ -33,7 +33,6 @@ class DesktopSettingsReconnectTest {
             "tunIpv4Cidr" to base.copy(tunIpv4Cidr = "10.20.30.1/24"),
             "tunIpv6Cidr" to base.copy(tunIpv6Cidr = "fd00::1/64"),
             "tunVpnDns" to base.copy(tunVpnDns = "1.1.1.1"),
-            "enableVpnLocalDns" to base.copy(enableVpnLocalDns = !base.enableVpnLocalDns),
             "tunTcpKeepAliveInterval" to base.copy(tunTcpKeepAliveInterval = "30"),
             "tunTcpUserTimeout" to base.copy(tunTcpUserTimeout = "20000"),
             "enableSniffing" to base.copy(enableSniffing = !base.enableSniffing),
@@ -61,6 +60,8 @@ class DesktopSettingsReconnectTest {
         assertFalse(desktopSettingsNeedReconnect(base, base.copy(compactHome = true)))
         assertFalse(desktopSettingsNeedReconnect(base, base.copy(confirmDeletion = false, languageTag = "ru")))
         assertFalse(desktopSettingsNeedReconnect(base, base.copy(autoConnectOnAppOpen = true, launchOnLogin = true)))
+        // Local VPN DNS is the profile's; the stored value only travels with backups.
+        assertFalse(desktopSettingsNeedReconnect(base, base.copy(enableVpnLocalDns = !base.enableVpnLocalDns)))
         assertFalse(desktopSettingsNeedReconnect(base, base))
     }
 

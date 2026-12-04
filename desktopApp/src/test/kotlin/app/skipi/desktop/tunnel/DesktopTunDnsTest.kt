@@ -187,8 +187,8 @@ class DesktopTunDnsTest {
         assertTrue(desktopAnswersTunDns(tun, DesktopConfigLibrary()))
         assertTrue(desktopAnswersTunDns(tun, profile(localDns = null)))
         assertTrue(desktopAnswersTunDns(tun, profile(localDns = true)))
-        // The active profile decides, as on Android; the application's switch applies only without a profile.
-        assertFalse(desktopAnswersTunDns(tun.copy(enableVpnLocalDns = false), DesktopConfigLibrary()))
+        // Only the active profile decides: the value stored in the application's settings has no switch any more.
+        assertTrue(desktopAnswersTunDns(tun.copy(enableVpnLocalDns = false), DesktopConfigLibrary()))
         assertTrue(desktopAnswersTunDns(tun.copy(enableVpnLocalDns = false), profile(localDns = true)))
         assertFalse(desktopAnswersTunDns(tun, profile(localDns = false)))
         // Outside TUN mode nothing reaches Core through a tunnel.
@@ -197,25 +197,19 @@ class DesktopTunDnsTest {
 
     @Test
     fun withLocalVpnDnsOffTheTunStartLeavesTheSystemResolverAlone() {
-        val settings = DesktopAppSettings(enableTunMode = true, enableVpnLocalDns = false)
-        val answers = desktopAnswersTunDns(settings, DesktopConfigLibrary())
+        val settings = DesktopAppSettings(enableTunMode = true)
+        val configs = DesktopConfigLibrary(
+            selectedConfigId = 1,
+            configs = listOf(
+                DesktopStoredConfig(id = 1, name = "P", content = "[SKIPI]\nvpn-local-dns = false\n[Rule]\nFINAL,PROXY\n"),
+            ),
+        )
+        val answers = desktopAnswersTunDns(settings, configs)
 
         assertLeavesDnsAlone(generated(socks, answerTunDns = answers))
         assertEquals(
             emptyList(),
-            desktopTunInterfacePlan(settings, DesktopConfigLibrary(), coreAnswersDns = answers, macInterfaces = null).dnsServers,
-        )
-    }
-
-    @Test
-    fun theLocalDnsSwitchShowsTheProfileValueAndLocksWhileAProfileIsActive() {
-        val off = DesktopAppSettings(enableVpnLocalDns = false)
-
-        assertEquals(DesktopLocalDnsSwitch(checked = false, editable = true), desktopLocalDnsSwitch(off, profileLocalDns = null))
-        assertEquals(DesktopLocalDnsSwitch(checked = true, editable = false), desktopLocalDnsSwitch(off, profileLocalDns = true))
-        assertEquals(
-            DesktopLocalDnsSwitch(checked = false, editable = false),
-            desktopLocalDnsSwitch(DesktopAppSettings(), profileLocalDns = false),
+            desktopTunInterfacePlan(settings, configs, coreAnswersDns = answers, macInterfaces = null).dnsServers,
         )
     }
 

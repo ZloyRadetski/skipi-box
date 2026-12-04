@@ -4,7 +4,6 @@
 package app.skipi.desktop
 
 import app.skipi.ui.settings.search.SettingsSearchAnchor
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,8 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.skipi.ui.resources.Res
-import app.skipi.ui.resources.configs_local_dns
-import app.skipi.ui.resources.configs_local_dns_summary
 import app.skipi.ui.resources.desktop_settings_vpn_saved
 import app.skipi.ui.resources.desktop_vpn_autostart_failed
 import app.skipi.ui.resources.desktop_vpn_elevation_required
@@ -82,8 +79,6 @@ internal fun DesktopVpnSettings(
     onApplyLaunchOnLogin: (Boolean) -> Result<Unit>,
     onOpenNetworkAutomation: () -> Unit,
     contentPadding: PaddingValues,
-    /** "Local VPN DNS" of the active profile, which replaces the application's; null without a profile. */
-    profileLocalDns: Boolean? = null,
 ) {
     var showTunSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -169,20 +164,6 @@ internal fun DesktopVpnSettings(
                             TunSwitchChange.Save -> onPersist(settings.copy(enableTunMode = enabled), saved)
                         }
                     },
-                )
-            }
-            // Only TUN mode routes the system's DNS, so the switch follows the TUN one.
-            val localDnsTitle = stringResource(Res.string.configs_local_dns)
-            SettingsSearchAnchor("configs_local_dns") {
-                SkipiHostSwitchSection(
-                    sectionTitle = localDnsTitle,
-                    title = localDnsTitle,
-                    icon = Icons.Rounded.Dns,
-                    summary = stringResource(Res.string.configs_local_dns_summary),
-                    checked = desktopLocalDnsSwitch(settings, profileLocalDns).checked,
-                    enabled = desktopLocalDnsSwitch(settings, profileLocalDns).editable &&
-                        tunSwitchChecked(tunAvailable, settings.enableTunMode, tunNeedsElevation),
-                    onCheckedChange = { enabled -> onPersist(settings.copy(enableVpnLocalDns = enabled), saved) },
                 )
             }
         },

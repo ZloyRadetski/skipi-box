@@ -88,7 +88,7 @@ class SettingsSearchCatalogTest {
         val ids = ids(android)
         for (id in listOf(
             "settings_close_to_background", "settings_graphics_acceleration", "settings_external_control",
-            "settings_navigation_style", "settings_tun_mode_title", "configs_local_dns",
+            "settings_navigation_style", "settings_tun_mode_title",
             "settings_launch_on_login_title", "desktop_settings_use_system_proxy", "desktop_settings_data_dir",
         )) assertFalse(id in ids, id)
         for (id in listOf(
@@ -105,11 +105,12 @@ class SettingsSearchCatalogTest {
             "settings_broadcast_control", "settings_wake_lock", "configs_hevtun",
             "subscription_expiry_notifications_enable", "settings_auto_connect_on_boot_title",
             "settings_auto_install_night_title",
+            // Local VPN DNS is set in the profile only.
+            "configs_local_dns",
         )) assertFalse(id in ids, id)
         for (id in listOf(
             "settings_close_to_background", "settings_navigation_style", "settings_tun_mode_title",
-            "configs_local_dns", "settings_launch_on_login_title", "desktop_settings_use_system_proxy",
-            "desktop_settings_data_dir",
+            "settings_launch_on_login_title", "desktop_settings_use_system_proxy", "desktop_settings_data_dir",
         )) assertTrue(id in ids, id)
     }
 

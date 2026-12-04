@@ -222,8 +222,6 @@ private fun MutableList<SettingsSearchEntry>.vpn(host: SettingsSearchHost) = pag
     val can = host.vpn
     row("settings_tun_mode_title", Res.string.settings_tun_mode_title, Res.string.settings_tun_mode_summary,
         keywords = "tun adapter режим адаптер весь трафик", shown = host.desktopVpnRows)
-    row("configs_local_dns", Res.string.configs_local_dns, Res.string.configs_local_dns_summary,
-        keywords = "dns resolver локальный днс", parent = "settings_tun_mode_title", shown = host.desktopVpnRows)
     row("settings_tun", Res.string.settings_tun,
         keywords = "tun mtu dns ipv4 ipv6 cidr keepalive адрес интерфейс пакет туннель")
     row("configs_hevtun", Res.string.configs_hevtun, Res.string.configs_hevtun_summary,
