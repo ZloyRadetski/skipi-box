@@ -18,20 +18,25 @@ sealed interface TrafficConfigImportInput {
 }
 
 /**
- * Reads a pasted text: a `skipi://conf` or `skipi://routing` link is decoded the same way as an opened one,
- * an http(s) address is to be downloaded and anything else is the document.
+ * Reads a pasted text: a `skipi://conf` or `skipi://routing` link is decoded the same way as an opened one, and so
+ * is a config exported as Base64; an http(s) address is to be downloaded and anything else is the document.
  *
  * @throws IllegalArgumentException for a SKIPI link that carries no config
  */
 fun parseTrafficConfigImportInput(text: String): TrafficConfigImportInput {
     val trimmed = text.trim()
     var activate = false
-    var content = trimmed
+    val content: String
     if (trimmed.startsWith("skipi://", ignoreCase = true)) {
         val link = parseSkipiDeepLinkOrNull(trimmed) as? SkipiDeepLink.TrafficConfig
         requireNotNull(link) { "The SKIPI link does not carry a configuration" }
         activate = link.activate
         content = link.content
+    } else {
+        // Ordinary words are valid Base64 too, so the decoded text has to be a config or an address.
+        content = trimmed.decodeSkipiConfigPayloadOrNull()
+            ?.takeIf { decoded -> decoded.isSingleHttpUrl() || decoded.analyzeShadowrocketConfig().sections.isNotEmpty() }
+            ?: trimmed
     }
     return if (content.isSingleHttpUrl()) {
         TrafficConfigImportInput.Url(content, activate)

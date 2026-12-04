@@ -5,8 +5,10 @@ package app.skipi.desktop
 
 import app.AppState
 import app.skipi.app.config.TrafficConfigLibraryOperations
+import app.skipi.app.config.toTrafficConfigState
 import features.config.ConfigProfile
 import features.config.ConfigProfileLibrary
+import features.config.withSkipiSettingsInRawConfig
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -19,6 +21,10 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /** Compatibility aliases preserve Desktop call sites and the existing JSON shape. */
 typealias DesktopStoredConfig = ConfigProfile
+
+/** The document an export hands out: the profile's text with its current settings, as on Android. */
+internal fun DesktopStoredConfig.exportedDocument(): String =
+    toTrafficConfigState(desktopResourceProfileFallbackUserAgent()).withSkipiSettingsInRawConfig().rawConfig
 typealias DesktopConfigLibrary = ConfigProfileLibrary
 
 /** The selected profile, if the selection points at an existing one. */

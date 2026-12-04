@@ -47,7 +47,6 @@ import app.skipi.ui.resources.desktop_config_source_url_empty
 import app.skipi.ui.resources.desktop_config_update_failed
 import app.skipi.ui.resources.desktop_config_updated
 import app.skipi.ui.resources.desktop_configs_save_failed
-import java.util.Base64
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -131,6 +130,7 @@ import java.time.Duration
 import java.util.Date
 import features.config.ConfigProfile
 import app.skipi.ui.theme.SkipiTheme
+import utils.encodeBase64
 import utils.runCatchingCancellable
 import app.skipi.ui.components.AppEntriesMenu
 
@@ -875,14 +875,14 @@ internal fun DesktopConfigsScreen(
                     contextMenuConfig = null
                     scope.launch {
                         val path = DesktopProfileFiles.chooseProfileToSave() ?: return@launch
-                        withContext(Dispatchers.IO) { DesktopProfileFiles.write(path, config.content) }.onSuccess {
+                        withContext(Dispatchers.IO) { DesktopProfileFiles.write(path, config.exportedDocument()) }.onSuccess {
                             message = desktopText(Res.string.desktop_config_exported_to, path.fileName)
                         }.onFailure { error -> message = desktopText(Res.string.desktop_config_export_failed, error.message.orEmpty()) }
                     }
                 },
                 onExportBase64 = {
                     contextMenuConfig = null
-                    val encoded = Base64.getEncoder().encodeToString(config.content.toByteArray(Charsets.UTF_8))
+                    val encoded = config.exportedDocument().encodeBase64()
                     runCatching {
                         Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(encoded), null)
                     }.onSuccess {
