@@ -68,7 +68,8 @@ fun Any?.toMihomoProxyDocument(): MihomoProxyDocument {
                 type = provider.string("type").orEmpty().lowercase(),
                 url = provider.string("url"),
                 proxyNodes = payload.mihomoProxyNodes(),
-                inlinePayloadTexts = payload.mihomoInlinePayloadTexts(),
+                // A provider's payload is a list; a lone string is not one and is ignored, as on Android.
+                inlinePayloadTexts = payload.asList().mihomoInlinePayloadTexts(),
             )
         }
     }

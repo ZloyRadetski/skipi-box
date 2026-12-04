@@ -409,6 +409,24 @@ class MihomoYamlPayloadParserTest {
     }
 
     @Test
+    fun aSingleStringProviderPayloadIsNotReadAsAProxyUrl() {
+        val parser = parser(
+            trees = mapOf(
+                "root" to mapOf(
+                    "proxy-providers" to mapOf(
+                        "inline" to mapOf("type" to "inline", "payload" to "socks5://one.example.test:1080#One"),
+                    ),
+                ),
+            ),
+        )
+
+        val result = runSynchronously { parser("root", ProxyServerImportContext(source = ProxyServerImportSource.Clipboard)) }
+
+        assertEquals(emptyList(), result.servers)
+        assertEquals(1, result.urlCount)
+    }
+
+    @Test
     fun anInlineProviderPayloadOfProxyUrlsImportsTheServers() {
         val parser = parser(
             trees = mapOf(
