@@ -3,6 +3,7 @@
 
 package engine.xray
 
+import engine.network.isCidrAddress
 import engine.network.isIpAddress
 import engine.network.isIpv4Address
 import features.proxy.server.model.normalizedServerHost
@@ -213,7 +214,8 @@ private fun buildXrayFakeDnsConfig(
     ipPool: String,
     poolSize: Int,
 ): JsonElement = buildJsonObject {
-    put("ipPool", ipPool.trim().takeIf(String::isNotEmpty) ?: XrayFakeDnsIpv4Pool)
+    // Core refuses to start with a pool it cannot parse, and the profile text may hold any value.
+    put("ipPool", ipPool.trim().takeIf(::isCidrAddress) ?: XrayFakeDnsIpv4Pool)
     put("poolSize", poolSize.takeIf { it > 0 } ?: XrayFakeDnsIpv4OnlyPoolSize)
 }
 

@@ -96,4 +96,38 @@ class XrayDnsPlanningTest {
             fakeDns.getValue("poolSize").jsonPrimitive.content,
         )
     }
+
+    @Test
+    fun fakeDnsReplacesAnUnusablePoolWithTheDefaultOne() {
+        listOf("198.18.0.0/15\u044c\u0431\u0442\u0431", "198.18.0.0", "198.18.0.0/33", "pool").forEach { pool ->
+            assertEquals(XrayFakeDnsIpv4Pool, plannedFakeDnsPool(pool), pool)
+        }
+    }
+
+    @Test
+    fun fakeDnsKeepsAValidPool() {
+        assertEquals("198.19.0.0/16", plannedFakeDnsPool(" 198.19.0.0/16 "))
+        assertEquals("fc00::/18", plannedFakeDnsPool("fc00::/18"))
+    }
+
+    private fun plannedFakeDnsPool(pool: String): String {
+        val plan = planXrayDns(
+            XrayDnsPlanRequest(
+                proxyDnsServers = emptyList(),
+                directDnsServers = emptyList(),
+                appDirectDnsServers = emptyList(),
+                defaultDirectDnsServers = emptyList(),
+                directDnsDomains = emptyList(),
+                dnsHosts = emptyList(),
+                startupProxyServerDomains = emptyList(),
+                enableIpv6 = true,
+                enableFakeDns = true,
+                fakeDnsIpPool = pool,
+                fakeDnsPoolSize = 0,
+                tunDns = "",
+                fallbackDnsServer = "8.8.8.8",
+            ),
+        )
+        return requireNotNull(plan.fakeDns).jsonObject.getValue("ipPool").jsonPrimitive.content
+    }
 }
