@@ -48,6 +48,14 @@
         "skipFallback": true,
         "tag": "dns-direct"
       },
+      {
+        "address": "1.1.1.1",
+        "domains": [
+          "geosite:steam"
+        ],
+        "skipFallback": true,
+        "tag": "dns-direct"
+      },
       "1.1.1.1"
     ],
     "tag": "dns-proxy"

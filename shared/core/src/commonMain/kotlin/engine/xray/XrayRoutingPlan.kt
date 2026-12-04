@@ -179,7 +179,7 @@ fun buildXrayDnsHijackRule(inboundTags: List<String>): JsonObject? {
     }
 }
 
-private fun buildDnsUpstreamRoute(
+internal fun buildDnsUpstreamRoute(
     inboundTag: String,
     target: XrayRouteTarget,
 ): JsonObject = buildJsonObject {

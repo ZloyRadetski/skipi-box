@@ -62,6 +62,31 @@
         "skipFallback": true,
         "tag": "dns-direct"
       },
+      {
+        "address": "https://8.8.8.8/dns-query",
+        "domains": [
+          "geosite:steam",
+          "geosite:google"
+        ],
+        "finalQuery": true,
+        "skipFallback": true
+      },
+      {
+        "address": "https://1.1.1.1/dns-query",
+        "domains": [
+          "domain:ru"
+        ],
+        "skipFallback": true,
+        "tag": "dns-direct"
+      },
+      {
+        "address": "https://8.8.8.8/dns-query",
+        "domains": [
+          "domain:ru"
+        ],
+        "skipFallback": true,
+        "tag": "dns-direct"
+      },
       "https://8.8.8.8/dns-query"
     ],
     "tag": "dns-proxy"

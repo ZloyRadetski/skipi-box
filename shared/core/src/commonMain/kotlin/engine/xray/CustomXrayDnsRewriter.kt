@@ -18,6 +18,8 @@ data class CustomXrayDnsRewriteRequest(
     val directOutbound: JsonObject,
     /** SKIPI's own rules for the raw server; without them its original user routing stays. */
     val skipiRouting: CustomSkipiRouting? = null,
+    /** False when the Direct rules of [skipiRouting] will not apply, as in a strict tunnel. */
+    val dnsFollowsRules: Boolean = true,
 )
 
 /**
@@ -65,7 +67,7 @@ fun rewriteCustomXrayDnsConfigWithReport(request: CustomXrayDnsRewriteRequest): 
         enableLocalDns = request.enableLocalDns,
         dnsPlan = request.dnsPlan,
     )
-    val routing = request.config.rewriteCustomDnsRouting(
+    val plannedRouting = request.config.rewriteCustomDnsRouting(
         CustomDnsRoutingPlan(
             dnsHijackInboundTags = request.dnsHijackInboundTags,
             enableLocalDns = request.enableLocalDns,
@@ -75,6 +77,15 @@ fun rewriteCustomXrayDnsConfigWithReport(request: CustomXrayDnsRewriteRequest): 
             skipiRouting = request.skipiRouting,
         ),
     )
+    // Only SKIPI's own rules decide; the JSON's are not parsed for it.
+    val routedDns = if (
+        request.dnsFollowsRules && request.skipiRouting != null && !outboundsRewrite.proxyOutboundTag.isNullOrBlank()
+    ) {
+        request.dnsPlan.followingRoutes(plannedRouting.arrayValue("rules") ?: buildJsonArray {})
+    } else {
+        null
+    }
+    val routing = if (routedDns == null) plannedRouting else plannedRouting.updated { put("rules", routedDns.rules) }
     // SKIPI's rules may send traffic to "block"; a raw server does not always carry that outbound.
     val skipiRulesNeedBlock = request.skipiRouting != null && outboundsRewrite.proxyOutboundTag != null &&
         outboundsRewrite.outbounds.none { (it as? JsonObject)?.stringValue("tag") == XrayTags.BLOCK }
@@ -102,7 +113,7 @@ fun rewriteCustomXrayDnsConfigWithReport(request: CustomXrayDnsRewriteRequest): 
         .lastOrNull { (key, _) -> key.equals("observatory", ignoreCase = true) }?.value as? JsonObject
     val config = request.config.updatedWithoutIgnoreCase(replacedKeys) {
         put("inbounds", request.inbounds.toJsonObjectArray())
-        put("dns", buildXrayDnsConfig(request.dnsPlan))
+        put("dns", buildXrayDnsConfig(routedDns?.plan ?: request.dnsPlan))
         putIfNotNull("fakeDns", request.dnsPlan.fakeDns)
         put("outbounds", outbounds)
         put("routing", if (extras == null || extras.balancers.isEmpty()) routing else routing.withBalancers(extras.balancers))

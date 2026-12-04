@@ -75,6 +75,7 @@ fun buildRawServerConfig(input: RawServerConfigInput): RawServerConfigResult {
                 dnsHijackInboundTags = input.dnsHijackInboundTags,
                 directOutbound = input.directOutbound,
                 skipiRouting = input.skipiRouting,
+                dnsFollowsRules = !input.strictFullTunnel,
             ),
         )
         unapplied = result.unappliedRules

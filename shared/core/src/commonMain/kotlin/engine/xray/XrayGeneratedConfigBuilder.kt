@@ -66,6 +66,11 @@ fun buildGeneratedXrayConfig(input: XrayGeneratedConfigInput): XrayGeneratedConf
         ),
         ruleValidator = input.ruleValidator,
     )
+    val routedDns = if (input.dnsOverride == null) {
+        dnsPlan.followingRoutes(routingPlan.rules)
+    } else {
+        XrayRoutedDns(dnsPlan, routingPlan.rules)
+    }
     val outbounds = renderXrayOutbounds(
         proxyOutbounds = plan.proxyOutbounds,
         options = XrayOutboundRenderingOptions(
@@ -80,10 +85,10 @@ fun buildGeneratedXrayConfig(input: XrayGeneratedConfigInput): XrayGeneratedConf
     )
     val generated = GeneratedXrayConfig(
         log = input.log,
-        dns = input.dnsOverride ?: buildXrayDnsConfig(dnsPlan),
+        dns = input.dnsOverride ?: buildXrayDnsConfig(routedDns.plan),
         inbounds = input.inbounds.toJsonObjectArray(),
         outbounds = outbounds,
-        routing = buildXrayRouting(routingPlan),
+        routing = buildXrayRouting(routingPlan.copy(rules = routedDns.rules)),
         fakeDns = dnsPlan.fakeDns,
         observatory = buildXrayObservatory(
             selectors = plan.observatorySelectors,

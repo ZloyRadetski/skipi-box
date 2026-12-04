@@ -30,6 +30,10 @@ data class XrayDnsPlan(
      */
     val nonIpQueryFallback: XrayDnsTcpFallback,
     val routingOptions: XrayDnsRoutingOptions,
+    /** The upstreams behind the proxy; the last entries of [servers]. */
+    val proxyServers: List<String> = emptyList(),
+    /** The upstreams reached directly, whether or not [servers] already uses them. */
+    val directServers: List<String> = emptyList(),
 )
 
 data class XrayDnsRoutingOptions(
@@ -116,6 +120,8 @@ fun planXrayDns(request: XrayDnsPlanRequest): XrayDnsPlan {
             routeDirectDns = systemBootstrapDnsDomains.isNotEmpty() ||
                 (effectiveDirectDnsDomains.isNotEmpty() && effectiveDirectDnsServers.isNotEmpty()),
         ),
+        proxyServers = effectiveProxyDnsServers,
+        directServers = effectiveDirectDnsServers,
     )
 }
 
