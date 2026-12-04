@@ -3,29 +3,40 @@
 
 package features.proxy.server.usecase.importer
 
-import app.skipi.yaml.loadMihomoYamlDocument
-import app.skipi.yaml.mihomoProviderUrlLogHost
-import app.skipi.yaml.normalizeMihomoProviderUrl
+import app.skipi.app.proxy.ProxyServerImportListener
 import features.logs.AppLog
 import features.proxy.server.usecase.ProxyServerImportContext
-import features.proxy.server.usecase.ProxyServerImportResult
-import features.proxy.server.usecase.ProxyServerPayloadParser
 
 private const val LogTag = "ProxyServerMihomoYamlImport"
 
-/** Keeps the existing direct test seam while delegating all parsing and traversal to shared/core. */
-suspend fun parseProxyServersFromMihomoYamlConfig(
-    text: String,
-    context: ProxyServerImportContext,
-): ProxyServerImportResult = AndroidMihomoYamlPayloadParser(text, context)
+/** Writes what an import leaves out to the application log. */
+internal object AndroidProxyServerImportLogger : ProxyServerImportListener {
+    override fun onMihomoDiagnostic(diagnostic: MihomoYamlImportDiagnostic) {
+        logMihomoYamlImportDiagnostic(diagnostic)
+    }
 
-private val AndroidMihomoYamlPayloadParser: ProxyServerPayloadParser = mihomoYamlPayloadParser(
-    loadYamlTree = ::loadMihomoYamlDocument,
-    normalizeProviderUrl = ::normalizeMihomoProviderUrl,
-    parseProviderPayload = ::parseProxyServersFromMihomoProviderText,
-    providerLogHost = ::mihomoProviderUrlLogHost,
-    diagnosticSink = ::logMihomoYamlImportDiagnostic,
-)
+    override fun onRejectedCustomJson(context: ProxyServerImportContext, result: CustomXrayConfigImportResult.Imported) {
+        AppLog.warn(
+            "ProxyServerJsonImport",
+            "Imported ${result.servers.size} ${context.source.logName} custom JSON configs, " +
+                "skipped ${result.rejectedConfigCount}/${result.configCount} failed configs",
+        )
+    }
+
+    override fun onInvalidWireguard(context: ProxyServerImportContext, error: Throwable) {
+        AppLog.warn("WireguardConfImport", "Failed to parse WireGuard / AmneziaWG conf", error)
+    }
+
+    override fun onUrlFailure(context: ProxyServerImportContext, failure: ProxyServerUrlImportFailure) {
+        val protocol = failure.url.substringBefore("://", missingDelimiterValue = "").ifBlank { "<blank>" }
+        AppLog.warn(
+            "ProxyServerImport",
+            "Failed to import proxy server URL source=${context.source.logName} " +
+                "index=${failure.index} protocol=$protocol length=${failure.url.length}",
+            failure.error,
+        )
+    }
+}
 
 private fun logMihomoYamlImportDiagnostic(diagnostic: MihomoYamlImportDiagnostic) {
     when (diagnostic) {

@@ -44,6 +44,10 @@ kotlin {
             // outbound JSON as part of its portable planning behavior.
             implementation(libs.kotlinx.serialization.json)
         }
+        sharedJvmMain.dependencies {
+            // The import pipeline of both JVM hosts reads Mihomo YAML.
+            implementation(project(":shared:yaml-jvm"))
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")

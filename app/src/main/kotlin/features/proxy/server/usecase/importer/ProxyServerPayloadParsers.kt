@@ -3,63 +3,31 @@
 
 package features.proxy.server.usecase.importer
 
-import app.skipi.app.proxy.importProxyServerPayload
-import app.skipi.app.proxy.importProxyServerProviderPayload
-import features.logs.AppLog
+import app.skipi.app.proxy.JvmProxyServerImportPipeline
 import features.proxy.server.usecase.ProxyServerImportContext
 import features.proxy.server.usecase.ProxyServerImportResult
-import features.proxy.server.usecase.ProxyServerPayloadParser
-import features.proxy.server.usecase.importer.standardProxyServerPayloadParsers
 
-/** Android supplies the SnakeYAML parser and logging adapters to the shared pipeline. */
+/** Android parses with the shared pipeline and logs what it leaves out. */
+private val AndroidProxyServerImportPipeline = JvmProxyServerImportPipeline(AndroidProxyServerImportLogger)
+
 suspend fun parseProxyServersFromPayloads(
     payloads: List<String>,
     context: ProxyServerImportContext,
-): ProxyServerImportResult = parseProxyServerPayloads(
-    payloads = payloads,
-    context = context,
-    parsers = AndroidProxyServerImportParsers,
-)
+): ProxyServerImportResult = AndroidProxyServerImportPipeline.importPayloads(payloads, context)
 
 suspend fun importProxyServersFromPayloadText(
     text: String,
     context: ProxyServerImportContext,
-): ProxyServerImportResult = importProxyServerPayload(
-    text = text,
-    context = context,
-    parsers = AndroidProxyServerImportParsers,
-)
+): ProxyServerImportResult = AndroidProxyServerImportPipeline.import(text, context)
 
 suspend fun parseProxyServersFromMihomoProviderText(
     text: String,
     parentContext: ProxyServerImportContext,
     providerUrl: String,
-): ProxyServerImportResult = importProxyServerProviderPayload(
-    text = text,
-    parentContext = parentContext,
-    providerUrl = providerUrl,
-    parsers = AndroidProxyServerImportParsers,
-)
+): ProxyServerImportResult = AndroidProxyServerImportPipeline.importProviderPayload(text, parentContext, providerUrl)
 
-private val AndroidProxyServerImportParsers: List<ProxyServerPayloadParser> = standardProxyServerPayloadParsers(
-    mihomoYamlParser = ::parseProxyServersFromMihomoYamlConfig,
-    onRejectedCustomJson = { context, imported ->
-        AppLog.warn(
-            "ProxyServerJsonImport",
-            "Imported ${imported.servers.size} ${context.source.logName} custom JSON configs, " +
-                "skipped ${imported.rejectedConfigCount}/${imported.configCount} failed configs",
-        )
-    },
-    onInvalidWireguard = { _, error ->
-        AppLog.warn("WireguardConfImport", "Failed to parse WireGuard / AmneziaWG conf", error)
-    },
-    onUrlFailure = { context, failure ->
-        val protocol = failure.url.substringBefore("://", missingDelimiterValue = "").ifBlank { "<blank>" }
-        AppLog.warn(
-            "ProxyServerImport",
-            "Failed to import proxy server URL source=${context.source.logName} " +
-                "index=${failure.index} protocol=$protocol length=${failure.url.length}",
-            failure.error,
-        )
-    },
-)
+/** Keeps the direct test seam of the Mihomo YAML parser. */
+suspend fun parseProxyServersFromMihomoYamlConfig(
+    text: String,
+    context: ProxyServerImportContext,
+): ProxyServerImportResult = AndroidProxyServerImportPipeline.parseMihomoYaml(text, context)

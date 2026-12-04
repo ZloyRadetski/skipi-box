@@ -2,9 +2,10 @@
 
 package app.skipi.desktop
 
-import app.skipi.yaml.loadMihomoYamlDocument
-import app.skipi.yaml.mihomoProviderUrlLogHost
-import app.skipi.yaml.normalizeMihomoProviderUrl
+import app.skipi.app.proxy.JvmProxyServerImportPipeline
+import app.skipi.app.proxy.ProxyServerImportListener
+import features.proxy.server.usecase.importer.CustomXrayConfigImportResult
+import features.proxy.server.usecase.importer.ProxyServerUrlImportFailure
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.usecase.ProxyServerImportContext
 import features.proxy.server.usecase.ProxyServerImportSource
@@ -14,10 +15,6 @@ import features.proxy.server.usecase.ProxyServerProviderUrlFetcher
 import features.proxy.server.usecase.importer.DefaultMihomoProviderMaxDepth
 import features.proxy.server.usecase.importer.MihomoProviderSkipReason
 import features.proxy.server.usecase.importer.MihomoYamlImportDiagnostic
-import features.proxy.server.usecase.importer.importProxyServerPayloadText
-import features.proxy.server.usecase.importer.importProxyServersFromProviderPayload
-import features.proxy.server.usecase.importer.mihomoYamlPayloadParser
-import features.proxy.server.usecase.importer.standardProxyServerPayloadParsers
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -79,21 +76,12 @@ internal object DesktopMihomoPayloadImporter {
         var rejectedProxyCount = 0
         var recognizedYaml = false
 
-        lateinit var parsers: List<ProxyServerPayloadParser>
-        val mihomoParser = mihomoYamlPayloadParser(
-            loadYamlTree = ::loadMihomoYamlDocument,
-            normalizeProviderUrl = ::normalizeMihomoProviderUrl,
-            parseProviderPayload = { providerText, parentContext, providerUrl ->
-                importProxyServersFromProviderPayload(
-                    text = providerText,
-                    parentContext = parentContext,
-                    providerUrl = providerUrl,
-                    parsers = parsers,
-                    maxProviderDepth = maxProviderDepth,
-                )
-            },
-            providerLogHost = ::mihomoProviderUrlLogHost,
-            diagnosticSink = { diagnostic ->
+        val listener = object : ProxyServerImportListener {
+            override fun onMihomoDocument() {
+                recognizedYaml = true
+            }
+
+            override fun onMihomoDiagnostic(diagnostic: MihomoYamlImportDiagnostic) {
                 when (diagnostic) {
                     is MihomoYamlImportDiagnostic.NodeRejected -> {
                         rejectedProxyCount += 1
@@ -117,35 +105,32 @@ internal object DesktopMihomoPayloadImporter {
                     is MihomoYamlImportDiagnostic.YamlLoadFailed,
                     is MihomoYamlImportDiagnostic.Summary -> Unit
                 }
-            },
-        )
-        val trackedMihomoParser: ProxyServerPayloadParser = { payload, context ->
-            mihomoParser(payload, context).also { result ->
-                if (result.urlCount > 0) recognizedYaml = true
             }
-        }
 
-        parsers = standardProxyServerPayloadParsers(
-            mihomoYamlParser = trackedMihomoParser,
-            onRejectedCustomJson = { context, imported ->
-                rejectedProxyCount += imported.rejectedConfigCount
-                diagnostics += "Imported ${imported.servers.size} ${context.source.logName} custom JSON configs, " +
-                    "skipped ${imported.rejectedConfigCount}/${imported.configCount} failed configs"
-            },
-            onInvalidWireguard = { _, _ ->
+            override fun onRejectedCustomJson(
+                context: ProxyServerImportContext,
+                result: CustomXrayConfigImportResult.Imported,
+            ) {
+                rejectedProxyCount += result.rejectedConfigCount
+                diagnostics += "Imported ${result.servers.size} ${context.source.logName} custom JSON configs, " +
+                    "skipped ${result.rejectedConfigCount}/${result.configCount} failed configs"
+            }
+
+            override fun onInvalidWireguard(context: ProxyServerImportContext, error: Throwable) {
                 rejectedProxyCount += 1
                 diagnostics += "Failed to parse WireGuard / AmneziaWG conf"
-            },
-            onUrlFailure = { context, failure ->
+            }
+
+            override fun onUrlFailure(context: ProxyServerImportContext, failure: ProxyServerUrlImportFailure) {
                 rejectedProxyCount += 1
                 val protocol = failure.url.substringBefore("://", missingDelimiterValue = "").ifBlank { "<blank>" }
                 diagnostics += "Failed to import proxy server URL source=${context.source.logName} " +
                     "index=${failure.index} protocol=$protocol length=${failure.url.length}"
-            },
-        )
+            }
+        }
 
         val context = ProxyServerImportContext(source = source, providerUrlFetcher = providerUrlFetcher)
-        val imported = importProxyServerPayloadText(text = text, context = context, parsers = parsers)
+        val imported = JvmProxyServerImportPipeline(listener, maxProviderDepth).import(text, context)
 
         return DesktopMihomoPayloadImportResult(
             recognizedYaml = recognizedYaml,
