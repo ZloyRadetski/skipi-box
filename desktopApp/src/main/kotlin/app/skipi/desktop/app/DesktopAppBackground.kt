@@ -5,11 +5,11 @@ package app.skipi.desktop
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import app.seasonal.activeSeasonalEvent
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import app.skipi.ui.background.CalendarDay
 import app.skipi.ui.background.SkipiAppBackground
+import app.skipi.ui.background.rememberSeasonalEvent
 import app.skipi.ui.settings.AppearanceSettingValues
 import app.skipi.ui.theme.SkipiTheme
 import javax.imageio.ImageIO
@@ -37,9 +37,9 @@ internal fun DesktopAppBackground(
     } else {
         null
     }
-    val seasonalEvent = remember(settings.enableSeasonalEvents) {
+    val seasonalEvent = rememberSeasonalEvent(settings.enableSeasonalEvents) {
         val today = java.time.LocalDate.now()
-        activeSeasonalEvent(today.monthValue, today.dayOfMonth, settings.enableSeasonalEvents)
+        CalendarDay(today.monthValue, today.dayOfMonth)
     }
     SkipiAppBackground(
         style = style,

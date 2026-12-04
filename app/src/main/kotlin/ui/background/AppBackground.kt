@@ -3,7 +3,10 @@
 
 package ui.background
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -37,14 +40,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import app.LocalAppStateStore
 import app.collectAppState
 import app.modes.BackgroundStyleAurora
-import app.seasonal.activeSeasonalEvent
 import app.modes.BackgroundStyleClassic
 import app.modes.BackgroundStyleConnection
 import app.modes.BackgroundStylePhoto
+import app.skipi.ui.background.CalendarDay
 import app.skipi.ui.background.SkipiAppBackground
+import app.skipi.ui.background.rememberSeasonalEvent
 import app.skipi.ui.anim.rememberInfinitePulse
 import java.io.File
 import java.io.FileOutputStream
@@ -236,6 +241,31 @@ fun clearCustomBackgroundPhoto(context: Context): Boolean {
     return deleted
 }
 
+/** Reports whether power saving is on, now and after every switch, until the returned handle is closed. */
+internal fun listenForPowerSaveMode(context: Context, onChange: (Boolean) -> Unit): AutoCloseable {
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) = onChange(powerManager?.isPowerSaveMode == true)
+    }
+    ContextCompat.registerReceiver(
+        context,
+        receiver,
+        IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+        ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
+    onChange(powerManager?.isPowerSaveMode == true)
+    return AutoCloseable { context.unregisterReceiver(receiver) }
+}
+
+@Composable
+private fun rememberPowerSaveMode(context: Context): Boolean {
+    val enabled by produceState(initialValue = false, context) {
+        val listener = listenForPowerSaveMode(context) { value = it }
+        awaitDispose { listener.close() }
+    }
+    return enabled
+}
+
 private data class BackgroundSettings(
     val style: Int,
     val dimPercent: Int,
@@ -283,17 +313,13 @@ fun AppBackground(
         }
     }
     val photo: ImageBitmap? = if (isPhotoStyle) photoState.value else null
-    val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+    val powerSaveMode = rememberPowerSaveMode(context)
 
-    val seasonalEvent = remember(settings.seasonalEvents) {
+    val seasonalEvent = rememberSeasonalEvent(settings.seasonalEvents) {
         // java.time needs API 26; the app supports 24.
         val today = java.util.Calendar.getInstance()
         // Calendar.MONTH counts from 0.
-        activeSeasonalEvent(
-            today.get(java.util.Calendar.MONTH) + 1,
-            today.get(java.util.Calendar.DAY_OF_MONTH),
-            settings.seasonalEvents,
-        )
+        CalendarDay(today.get(java.util.Calendar.MONTH) + 1, today.get(java.util.Calendar.DAY_OF_MONTH))
     }
 
     SkipiAppBackground(
@@ -304,7 +330,7 @@ fun AppBackground(
         dimPercent = settings.dimPercent,
         blurPercent = if (nativeBlur) settings.blurPercent else 0,
         photo = photo,
-        reduceMotion = powerManager?.isPowerSaveMode == true,
+        reduceMotion = powerSaveMode,
         modifier = modifier,
         seasonalEvent = seasonalEvent,
         content = content,

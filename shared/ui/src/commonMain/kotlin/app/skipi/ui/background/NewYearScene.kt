@@ -4,12 +4,9 @@
 package app.skipi.ui.background
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -22,12 +19,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import kotlinx.coroutines.delay
+import app.skipi.ui.anim.rememberDecorativeClock
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
-import kotlin.time.TimeSource
 
 /** One falling snowflake; positions are fractions of the canvas, sizes are in dp-like pixels at 1x. */
 data class SnowflakeSpec(
@@ -50,7 +47,6 @@ val NewYearBulbColors: List<Color> = listOf(
 )
 
 private const val GarlandSpanWidth = 250f
-private const val GarlandFrameMillis = 40L
 
 /** Steps of bulb brightness that get a gradient of their own; finer ones are not told apart by eye. */
 private const val BulbBrightnessSteps = 64
@@ -111,21 +107,12 @@ fun twinkleAlpha(bulbIndex: Int, elapsedMillis: Long): Float {
 @Composable
 fun NewYearOverlay(reduceMotion: Boolean, modifier: Modifier = Modifier) {
     val flakes = remember { newYearSnowflakes(count = 38, seed = 2027) }
-    val elapsed = remember { mutableLongStateOf(0L) }
-    if (!reduceMotion) {
-        LaunchedEffect(Unit) {
-            val started = TimeSource.Monotonic.markNow()
-            while (true) {
-                // Waiting for a frame means a stopped or covered window costs nothing.
-                withFrameNanos { elapsed.longValue = started.elapsedNow().inWholeMilliseconds }
-                delay(GarlandFrameMillis)
-            }
-        }
-    }
+    // Read only while drawing, so a tick redraws this canvas without recomposing it.
+    val elapsed = rememberDecorativeClock(enabled = !reduceMotion)
     val cache = remember { NewYearDrawCache() }
     Canvas(modifier.fillMaxSize().graphicsLayer { }) {
-        drawSnow(flakes, elapsed.longValue, cache)
-        drawGarland(elapsed.longValue, cache)
+        drawSnow(flakes, elapsed.value, cache)
+        drawGarland(elapsed.value, cache)
     }
 }
 
@@ -136,20 +123,21 @@ fun NewYearOverlay(reduceMotion: Boolean, modifier: Modifier = Modifier) {
  */
 private class NewYearDrawCache {
     private var snowDensity = Float.NaN
-    private val snowGlow = HashMap<Float, Brush>()
+    private var snowGlows: List<Brush> = emptyList()
 
-    fun snowGlow(density: Float, radius: Float): Brush {
-        if (density != snowDensity) {
-            snowGlow.clear()
+    /** One glow per flake, in the order of [flakes]; rebuilt only when the drawing density changes. */
+    fun snowGlows(flakes: List<SnowflakeSpec>, density: Float): List<Brush> {
+        if (density != snowDensity || snowGlows.size != flakes.size) {
+            snowGlows = flakes.map { flake ->
+                Brush.radialGradient(
+                    colors = listOf(Color.White, Color.White.copy(alpha = 0.35f), Color.Transparent),
+                    center = Offset.Zero,
+                    radius = snowflakeRadius(flake, density) * 2f,
+                )
+            }
             snowDensity = density
         }
-        return snowGlow.getOrPut(radius) {
-            Brush.radialGradient(
-                colors = listOf(Color.White, Color.White.copy(alpha = 0.35f), Color.Transparent),
-                center = Offset.Zero,
-                radius = radius,
-            )
-        }
+        return snowGlows
     }
 
     class Garland(
@@ -235,9 +223,13 @@ private fun bulbBodyBrush(color: Color, alpha: Float, r: Float): Brush {
 private val WireDark = Color(0xFF0A2417)
 private val WireLight = Color(0xFF2F7D4F)
 
+private fun snowflakeRadius(flake: SnowflakeSpec, density: Float): Float = flake.radius * 0.7f * density
+
 private fun DrawScope.drawSnow(flakes: List<SnowflakeSpec>, elapsedMillis: Long, cache: NewYearDrawCache) {
     val density = (size.minDimension / 400f).coerceIn(0.8f, 1.6f)
-    for (flake in flakes) {
+    val glows = cache.snowGlows(flakes, density)
+    for (index in flakes.indices) {
+        val flake = flakes[index]
         val progress = snowfallProgress(flake, elapsedMillis)
         val sway = sin((progress * 2f * PI.toFloat()) + flake.phase * 6f) * flake.swayAmplitude
         // Depth: small flakes are far (faint), big ones near (brighter, with a star shape).
@@ -246,10 +238,10 @@ private fun DrawScope.drawSnow(flakes: List<SnowflakeSpec>, elapsedMillis: Long,
         val edge = (minOf(progress, 1f - progress) * 12f).coerceIn(0f, 1f)
         val alpha = (0.28f + 0.42f * depth) * edge
         val center = Offset((flake.x + sway) * size.width, progress * size.height)
-        val radius = flake.radius * 0.7f * density
+        val radius = snowflakeRadius(flake, density)
         translate(left = center.x, top = center.y) {
             drawCircle(
-                brush = cache.snowGlow(density, radius * 2f),
+                brush = glows[index],
                 radius = radius * 2f,
                 center = Offset.Zero,
                 alpha = alpha,
@@ -258,16 +250,17 @@ private fun DrawScope.drawSnow(flakes: List<SnowflakeSpec>, elapsedMillis: Long,
         if (depth > 0.65f) {
             val arm = radius * 1.7f
             val spin = progress * 360f * 1.5f + flake.phase * 90f
+            // The arm ends are computed here: a canvas rotation per arm would save and restore its state each time.
             for (k in 0 until 3) {
-                rotate(degrees = spin + k * 60f, pivot = center) {
-                    drawLine(
-                        Color.White.copy(alpha = alpha * 0.9f),
-                        Offset(center.x, center.y - arm),
-                        Offset(center.x, center.y + arm),
-                        strokeWidth = 0.9f * density,
-                        cap = StrokeCap.Round,
-                    )
-                }
+                val angle = (spin + k * 60f) * (PI.toFloat() / 180f)
+                val half = Offset(arm * sin(angle), -arm * cos(angle))
+                drawLine(
+                    Color.White.copy(alpha = alpha * 0.9f),
+                    center + half,
+                    center - half,
+                    strokeWidth = 0.9f * density,
+                    cap = StrokeCap.Round,
+                )
             }
         }
     }
