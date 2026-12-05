@@ -44,6 +44,14 @@ class SkipiToolHeaderActionIdTest {
     }
 }
 
+class SkipiToolCheckerTest {
+    @Test
+    fun theCheckerIsAPinnableToolWithItsOwnKey() {
+        assertEquals(SkipiTool.Checker, SkipiTool.fromKey("site_checker"))
+        assertEquals(true, SkipiTool.Checker in SkipiTool.defaultPinned)
+    }
+}
+
 class SkipiToolRoutingRulesTest {
     @Test
     fun theRoutingRulesAreAPinnableToolWithTheirOwnKey() {

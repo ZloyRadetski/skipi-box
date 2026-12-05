@@ -69,12 +69,22 @@ class ProxyHomeStore(
         } else {
             currentPresentation.selectedGroupId
         }
+        val remainingMarks = if (nextSelectedGroupId != currentPresentation.selectedGroupId) {
+            emptySet()
+        } else if (currentPresentation.markedServerIds.isEmpty()) {
+            currentPresentation.markedServerIds
+        } else {
+            val serverIds = value.servers.mapTo(hashSetOf()) { it.id }
+            currentPresentation.markedServerIds.filterTo(linkedSetOf()) { it in serverIds }
+        }
         if (nextSelectedGroupId != currentPresentation.selectedGroupId ||
-            prunedCollapsed != currentPresentation.collapsedSubscriptionGroupIds
+            prunedCollapsed != currentPresentation.collapsedSubscriptionGroupIds ||
+            remainingMarks != currentPresentation.markedServerIds
         ) {
             presentation.value = currentPresentation.copy(
                 selectedGroupId = nextSelectedGroupId,
                 collapsedSubscriptionGroupIds = prunedCollapsed,
+                markedServerIds = remainingMarks,
             )
         }
         input.value = value
@@ -95,6 +105,11 @@ class ProxyHomeStore(
             }
             is ProxyHomeAction.ToggleSubscriptionExpanded -> toggleSubscriptionExpanded(action.groupId)
             ProxyHomeAction.DismissMessage -> dismissMessage()
+            is ProxyHomeAction.ToggleServerMark -> toggleServerMark(action.serverId)
+            ProxyHomeAction.MarkAllServers -> updatePresentation { current ->
+                current.copy(markedServerIds = current.markedServerIds + uiState.value.servers.map { it.id })
+            }
+            ProxyHomeAction.ClearServerMarks -> clearServerMarks()
             else -> dispatchEffect(action)
         }
     }
@@ -105,9 +120,23 @@ class ProxyHomeStore(
             updateTransient { it.copy(rejectedAction = null) }
             return
         }
+        // Marks belong to the page they were made on: nothing out of sight may be deleted with them.
+        if (groupId != uiState.value.selectedGroupId) clearServerMarks()
         updatePresentation { current ->
             reduceProxyHomePresentation(current, ProxyHomeAction.SelectGroup(groupId))
         }
+    }
+
+    private fun toggleServerMark(serverId: String) {
+        if (input.value.servers.none { it.id == serverId }) return
+        updatePresentation { current ->
+            val marked = current.markedServerIds
+            current.copy(markedServerIds = if (serverId in marked) marked - serverId else marked + serverId)
+        }
+    }
+
+    private fun clearServerMarks() {
+        updatePresentation { it.copy(markedServerIds = emptySet()) }
     }
 
     private fun toggleSubscriptionExpanded(groupId: String) {
@@ -169,6 +198,8 @@ class ProxyHomeStore(
                 rejectedAction = null,
             )
         }
+
+        if (action is ProxyHomeAction.DeleteServers || action is ProxyHomeAction.SetServersPinned) clearServerMarks()
 
         scope.launch {
             try {
@@ -293,6 +324,7 @@ class ProxyHomeStore(
             availableServerTools = source.availableServerTools,
             busyActions = operations.actionCounts.keys,
             rejectedAction = operations.rejectedAction,
+            markedServerIds = local.markedServerIds,
         )
     }
 

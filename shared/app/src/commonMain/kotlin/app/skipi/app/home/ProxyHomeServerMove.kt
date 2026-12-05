@@ -27,11 +27,14 @@ fun resolveProxyHomeServerStep(
     visibleIds: List<Int>,
     serverId: Int,
     offset: Int,
+    pinnedIds: Set<Int> = emptySet(),
 ): ProxyHomeServerMove {
     if (sortMode != ProxyHomeSortMode.Default) return ProxyHomeServerMove.NotDefaultSort
     val fromIndex = visibleIds.indexOf(serverId)
     val toId = visibleIds.getOrNull(fromIndex + offset)
     if (fromIndex == -1 || toId == null || offset == 0) return ProxyHomeServerMove.OutOfRange
+    // Pinned servers stay above the others, so a swap across that line would change nothing on screen.
+    if ((serverId in pinnedIds) != (toId in pinnedIds)) return ProxyHomeServerMove.OutOfRange
     return ProxyHomeServerMove.Swap(fromId = serverId, toId = toId)
 }
 
@@ -41,9 +44,11 @@ fun resolveProxyHomeServerDrag(
     visibleIds: List<Int>,
     fromId: Int,
     toId: Int,
+    pinnedIds: Set<Int> = emptySet(),
 ): ProxyHomeServerMove = when {
     sortMode != ProxyHomeSortMode.Default -> ProxyHomeServerMove.NotDefaultSort
     fromId == toId -> ProxyHomeServerMove.SameServer
     fromId !in visibleIds || toId !in visibleIds -> ProxyHomeServerMove.NotVisible
+    (fromId in pinnedIds) != (toId in pinnedIds) -> ProxyHomeServerMove.OutOfRange
     else -> ProxyHomeServerMove.Swap(fromId = fromId, toId = toId)
 }

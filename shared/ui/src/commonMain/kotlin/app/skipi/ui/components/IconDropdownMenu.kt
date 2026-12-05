@@ -22,6 +22,8 @@ data class IconDropdownMenuEntry<T>(
     val action: T? = null,
     val selected: Boolean = false,
     val children: List<IconDropdownMenuEntry<T>> = emptyList(),
+    /** Without one the row is drawn as a choice. */
+    val icon: ImageVector? = null,
 )
 
 /** An icon button that opens a [SkipiMenu] of [entries] under it; choosing one reports its action. */
@@ -63,6 +65,7 @@ private fun <T> List<IconDropdownMenuEntry<T>>.toMenuItems(
 ): List<SkipiMenuItem> = map { entry ->
     SkipiMenuItem(
         title = entry.title,
+        icon = entry.icon,
         selected = entry.selected,
         children = entry.children.toMenuItems(hapticFeedback, onAction),
         onClick = entry.action?.let { action ->

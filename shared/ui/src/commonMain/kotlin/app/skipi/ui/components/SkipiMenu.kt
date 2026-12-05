@@ -266,6 +266,8 @@ private fun SkipiMenuRow(
     mutedText: Color,
     onClick: () -> Unit,
 ) {
+    val danger = SkipiTheme.colorScheme.error
+    val rowText = if (item.destructive) danger else text
     SkipiMenuRowItem(
         onClick = onClick,
         modifier = if (item.contentDescription == null) {
@@ -277,9 +279,15 @@ private fun SkipiMenuRow(
             }
         },
         enabled = item.enabled,
-        text = text,
-        leadingIcon = item.icon?.let { icon ->
-            { SkipiContentIcon(imageVector = icon, contentDescription = null, fallbackTint = mutedText, modifier = Modifier.size(20.dp)) }
+        text = rowText,
+        leadingIcon = {
+            SkipiContentIcon(
+                imageVector = item.leadingIcon(),
+                contentDescription = null,
+                tint = if (item.destructive) danger else Color.Unspecified,
+                fallbackTint = if (item.icon == null && item.selected) accent else mutedText,
+                modifier = Modifier.size(20.dp),
+            )
         },
         trailingIcon = when {
             item.hasChildren -> ({
@@ -291,7 +299,7 @@ private fun SkipiMenuRow(
                 )
             })
 
-            item.selected -> ({
+            item.hasTrailingCheck() -> ({
                 SkipiContentIcon(
                     imageVector = Icons.Outlined.Check,
                     contentDescription = null,

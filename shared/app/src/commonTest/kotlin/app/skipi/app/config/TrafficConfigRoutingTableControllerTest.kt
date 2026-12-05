@@ -109,7 +109,7 @@ class TrafficConfigRoutingTableControllerTest {
     @Test
     fun switchingARuleOffAndOnKeepsItsPlace() {
         controller.setRoutingRuleEnabled(7, lineNumber = 7, enabled = false)
-        assertEquals("DST-PORT,22,DIRECT,skipi-disabled", lines()[1])
+        assertEquals("# skipi-disabled: DST-PORT,22,DIRECT", lines()[1])
 
         controller.setRoutingRuleEnabled(7, lineNumber = 7, enabled = true)
         assertEquals("DST-PORT,22,DIRECT", lines()[1])
@@ -118,7 +118,7 @@ class TrafficConfigRoutingTableControllerTest {
     @Test
     fun aRuleThatIsNotARowCanBeSwitchedToo() {
         controller.setRoutingRuleEnabled(7, lineNumber = 8, enabled = false)
-        assertEquals("RULE-SET,https://example.com/list.txt,PROXY,skipi-disabled", lines()[2])
+        assertEquals("# skipi-disabled: RULE-SET,https://example.com/list.txt,PROXY", lines()[2])
     }
 
     @Test
@@ -165,7 +165,7 @@ class TrafficConfigRoutingTableControllerTest {
         val replaced = controller.importRoutingRows(7, import, ClipboardImportMode.Replace)
         assertEquals(2, replaced.added)
         assertEquals(
-            listOf("DOMAIN-SET,geosite:youtube,PROXY // YouTube", "GEOIP,private,DIRECT,skipi-disabled // Local", "FINAL,DIRECT"),
+            listOf("DOMAIN-SET,geosite:youtube,PROXY // YouTube", "# skipi-disabled: GEOIP,private,DIRECT // Local", "FINAL,DIRECT"),
             lines(),
         )
     }

@@ -79,6 +79,7 @@ internal fun desktopProxyHomeAvailableActions(
     if (servers.isNotEmpty()) {
         add(ProxyHomeActionId.EditServer)
         add(ProxyHomeActionId.DeleteServer)
+        add(ProxyHomeActionId.PinServer)
         add(ProxyHomeActionId.CopyServer)
     }
     if (servers.any { server -> ProxyHomeCopyFormat.QrCode in server.availableCopyFormats }) {

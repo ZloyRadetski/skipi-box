@@ -4,6 +4,7 @@
 package app.skipi.app.config
 
 import features.config.TrafficConfigState
+import features.config.profileNameComment
 import features.config.withSkipiSettingsInRawConfig
 import features.config.withSkipiSettingsReadFromRawConfig
 
@@ -93,6 +94,7 @@ object TrafficConfigProfileRefreshOperations {
                 ),
             )
         }
-        return refreshed.withSkipiSettingsInRawConfig()
+        val nameComment = normalizedDocument.profileNameComment()
+        return refreshed.copy(name = nameComment ?: refreshed.name).withSkipiSettingsInRawConfig()
     }
 }

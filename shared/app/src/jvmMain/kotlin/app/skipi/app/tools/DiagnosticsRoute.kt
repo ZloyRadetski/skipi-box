@@ -8,6 +8,7 @@ import java.net.DatagramSocket
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.Socket
 import java.net.URL
 
 /** How a diagnostics request reaches the network; chosen by the host, never by the tool. */
@@ -34,6 +35,9 @@ interface DiagnosticsNetworkBinding {
 
     /** Binds a UDP probe socket to the network; throwing fails the probe instead of using the default route. */
     fun bind(socket: DatagramSocket) = Unit
+
+    /** An unconnected TCP socket on the bound network, or null to use the default network; throwing means binding failed. */
+    fun createSocket(): Socket? = null
 
     companion object {
         val None = object : DiagnosticsNetworkBinding {}

@@ -73,6 +73,8 @@ fun defaultSkipiTrafficConfigRaw(name: String = ""): String =
 fun TrafficConfigState.withSkipiSettingsInRawConfig(): TrafficConfigState = copy(
     rawConfig = rawConfig
         .withoutLegacySkipiPerAppComments()
+        .withDisabledRulesAsComments()
+        .withProfileNameComment(name)
         .withShadowrocketSectionLines(SkipiSection, skipiSettingsSectionLines()),
 )
 

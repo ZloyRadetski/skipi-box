@@ -9,7 +9,10 @@ fun ProxyHomeAction.requiredActionId(): ProxyHomeActionId? = when (this) {
     is ProxyHomeAction.SetSearchQuery,
     is ProxyHomeAction.SetSearchVisible,
     is ProxyHomeAction.ToggleSubscriptionExpanded,
-    ProxyHomeAction.DismissMessage -> null
+    ProxyHomeAction.DismissMessage,
+    is ProxyHomeAction.ToggleServerMark,
+    ProxyHomeAction.MarkAllServers,
+    ProxyHomeAction.ClearServerMarks -> null
     ProxyHomeAction.ToggleTunnel -> ProxyHomeActionId.ToggleTunnel
     is ProxyHomeAction.SelectServer -> ProxyHomeActionId.SelectServer
     is ProxyHomeAction.TestServer -> ProxyHomeActionId.TestServer
@@ -26,7 +29,9 @@ fun ProxyHomeAction.requiredActionId(): ProxyHomeActionId? = when (this) {
     ProxyHomeAction.AddSubscription -> ProxyHomeActionId.AddSubscription
     is ProxyHomeAction.ImportServers -> ProxyHomeActionId.ImportServers
     is ProxyHomeAction.EditServer -> ProxyHomeActionId.EditServer
-    is ProxyHomeAction.DeleteServer -> ProxyHomeActionId.DeleteServer
+    is ProxyHomeAction.DeleteServer,
+    is ProxyHomeAction.DeleteServers -> ProxyHomeActionId.DeleteServer
+    is ProxyHomeAction.SetServersPinned -> ProxyHomeActionId.PinServer
     is ProxyHomeAction.ShowServerQr -> ProxyHomeActionId.ShowServerQr
     is ProxyHomeAction.CopyServer -> ProxyHomeActionId.CopyServer
     is ProxyHomeAction.EditSubscription -> ProxyHomeActionId.EditSubscription

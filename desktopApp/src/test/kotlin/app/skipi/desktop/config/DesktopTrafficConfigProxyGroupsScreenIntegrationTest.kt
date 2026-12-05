@@ -150,6 +150,7 @@ vendor-option = keep-me
             assertEquals(newGroupName, awaitEditableText(screen.scene, newGroupName))
 
             clickTopBarBack(screen.scene) // Save the strategy editor's result into this profile.
+            confirmSave(screen.scene)
             assertNotNull(awaitText(screen.scene, newGroupName), "Saving the strategy editor should return to the profile group list")
             clickTopBarBack(screen.scene) // Save the group-list section and return to Basics.
 
@@ -220,6 +221,7 @@ vendor-option = keep-me
                 "Changing member picks should remain a draft until the strategy editor itself is saved",
             )
             clickTopBarBack(screen.scene) // Confirm the new ordered member list.
+            confirmSave(screen.scene)
             assertEquals(renamedGroup, awaitEditableText(screen.scene, renamedGroup))
             assertEquals(
                 screen.initialLibrary,
@@ -227,6 +229,7 @@ vendor-option = keep-me
                 "Confirming the nested member picker should still leave the profile document untouched",
             )
             clickTopBarBack(screen.scene) // Return the edited group result to the profile list.
+            confirmSave(screen.scene)
             assertNotNull(awaitText(screen.scene, groupsTitle))
             clickTopBarBack(screen.scene) // Save the profile-group list.
 
@@ -749,6 +752,12 @@ Sibling profile group = select, $OldMemberName
                 candidate.config[SemanticsProperties.EditableText].text == expectedValue
         }
         return field?.config?.get(SemanticsProperties.EditableText)?.text
+    }
+
+    /** Answers the "save changes?" dialog that leaving an edited draft opens. */
+    private fun confirmSave(scene: ImageComposeScene) {
+        val label = runBlocking { getString(Res.string.common_save) }
+        clickClickableText(scene, label)
     }
 
     private fun clickTopBarBack(scene: ImageComposeScene) {

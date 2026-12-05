@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.skipi.app.config.TrafficConfigEditorController
+import app.skipi.app.config.TrafficConfigEditorResult
 import app.skipi.app.config.TrafficConfigProfileBasicsDraft
 import app.skipi.app.config.isConfigEditorBoolean
 import app.skipi.ui.layout.pageScrollModifiers
@@ -53,6 +54,8 @@ fun SkipiTrafficConfigBasicsEditorScreen(
     onBack: () -> Unit,
     platformBackHandler: @Composable (onBack: () -> Unit) -> Unit = {},
     statusContent: (@Composable () -> Unit)? = null,
+    /** The profile as it was when the editor was entered; a host that disposes this screen for a section keeps it. */
+    openedProfile: TrafficConfigState? = null,
 ) {
     var draft by remember(profile.id) {
         mutableStateOf(
@@ -67,16 +70,32 @@ fun SkipiTrafficConfigBasicsEditorScreen(
             ),
         )
     }
-    val saveAndBack: () -> Unit = {
-        controller.saveBasicsThenNavigate(profile, draft, onBack)
+    val rememberedProfile = remember(profile.id) { profile }
+    val opened = openedProfile ?: rememberedProfile
+    var confirmLeave by remember(profile.id) { mutableStateOf(false) }
+    val leave: () -> Unit = {
+        if (controller.hasChanges(opened, profile, draft)) confirmLeave = true else onBack()
     }
-    platformBackHandler(saveAndBack)
+    platformBackHandler(leave)
+    if (confirmLeave) {
+        SkipiUnsavedChangesDialog(
+            onSave = {
+                confirmLeave = false
+                controller.saveBasicsThenNavigate(profile, draft, onBack)
+            },
+            onDiscard = {
+                confirmLeave = false
+                if (controller.restore(opened) !is TrafficConfigEditorResult.Failed) onBack()
+            },
+            onDismissRequest = { confirmLeave = false },
+        )
+    }
     val listState = rememberLazyListState()
     SkipiTrafficConfigFullScreenScaffold(
         title = title,
         padding = padding,
         isWideScreen = isWideScreen,
-        onBack = saveAndBack,
+        onBack = leave,
     ) { contentPadding, listPadding, scrollBehavior ->
         Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
@@ -149,15 +168,20 @@ fun SkipiTrafficConfigGeneralEditorScreen(
     var preferIpv6 by remember(profile.id, profile.rawConfig) {
         mutableStateOf(general["prefer-ipv6"].isConfigEditorBoolean())
     }
-    val saveAndBack: () -> Unit = {
-        controller.saveGeneralThenNavigate(profile.id, ipv6, preferIpv6, onBack)
+    // No question here: the editor of the whole profile asks once, when it is left.
+    val leave: () -> Unit = {
+        if (ipv6 != general["ipv6"].isConfigEditorBoolean() || preferIpv6 != general["prefer-ipv6"].isConfigEditorBoolean()) {
+            controller.saveGeneralThenNavigate(profile.id, ipv6, preferIpv6, onBack)
+        } else {
+            onBack()
+        }
     }
-    platformBackHandler(saveAndBack)
+    platformBackHandler(leave)
     SkipiTrafficConfigFullScreenScaffold(
         title = title,
         padding = padding,
         isWideScreen = isWideScreen,
-        onBack = saveAndBack,
+        onBack = leave,
     ) { _, listPadding, scrollBehavior ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().pageScrollModifiers(scrollBehavior),
@@ -193,15 +217,20 @@ fun SkipiTrafficConfigDnsEditorScreen(
     statusContent: (@Composable () -> Unit)? = null,
 ) {
     var settings by remember(profile.id) { mutableStateOf(profile.androidSettings) }
-    val saveAndBack: () -> Unit = {
-        controller.saveDnsThenNavigate(profile.id, settings, onBack)
+    // No question here: the editor of the whole profile asks once, when it is left.
+    val leave: () -> Unit = {
+        if (settings != profile.androidSettings) {
+            controller.saveDnsThenNavigate(profile.id, settings, onBack)
+        } else {
+            onBack()
+        }
     }
-    platformBackHandler(saveAndBack)
+    platformBackHandler(leave)
     SkipiTrafficConfigFullScreenScaffold(
         title = title,
         padding = padding,
         isWideScreen = isWideScreen,
-        onBack = saveAndBack,
+        onBack = leave,
     ) { _, listPadding, scrollBehavior ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().pageScrollModifiers(scrollBehavior),
@@ -235,15 +264,20 @@ fun SkipiTrafficConfigTunnelEditorScreen(
 ) {
     var settings by remember(profile.id) { mutableStateOf(profile.androidSettings) }
     var muxConcurrency by remember(profile.id) { mutableStateOf(settings.muxConcurrency) }
-    val saveAndBack: () -> Unit = {
-        controller.saveTunnelThenNavigate(profile.id, settings, muxConcurrency, onBack)
+    // No question here: the editor of the whole profile asks once, when it is left.
+    val leave: () -> Unit = {
+        if (settings != profile.androidSettings || muxConcurrency != profile.androidSettings.muxConcurrency) {
+            controller.saveTunnelThenNavigate(profile.id, settings, muxConcurrency, onBack)
+        } else {
+            onBack()
+        }
     }
-    platformBackHandler(saveAndBack)
+    platformBackHandler(leave)
     SkipiTrafficConfigFullScreenScaffold(
         title = title,
         padding = padding,
         isWideScreen = isWideScreen,
-        onBack = saveAndBack,
+        onBack = leave,
     ) { _, listPadding, scrollBehavior ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().pageScrollModifiers(scrollBehavior),
@@ -281,15 +315,20 @@ fun SkipiTrafficConfigNetworkActivationEditorScreen(
     var transport by remember(profile.id) {
         mutableIntStateOf(profile.networkActivation.transport.coerceIn(0..1))
     }
-    val saveAndBack: () -> Unit = {
-        controller.saveNetworkActivationThenNavigate(profile.id, enabled, transport, onBack)
+    // No question here: the editor of the whole profile asks once, when it is left.
+    val leave: () -> Unit = {
+        if (enabled != profile.networkActivation.enabled || transport != profile.networkActivation.transport.coerceIn(0..1)) {
+            controller.saveNetworkActivationThenNavigate(profile.id, enabled, transport, onBack)
+        } else {
+            onBack()
+        }
     }
-    platformBackHandler(saveAndBack)
+    platformBackHandler(leave)
     SkipiTrafficConfigFullScreenScaffold(
         title = title,
         padding = padding,
         isWideScreen = isWideScreen,
-        onBack = saveAndBack,
+        onBack = leave,
     ) { _, listPadding, scrollBehavior ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().pageScrollModifiers(scrollBehavior),

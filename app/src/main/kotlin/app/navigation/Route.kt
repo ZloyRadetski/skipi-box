@@ -73,6 +73,24 @@ sealed interface Route : NavKey {
     @Serializable
     data object IpInfo : Route
 
+    /** The site checker of the current connection. */
+    @Serializable
+    data object Checker : Route
+
+    /**
+     * The search for servers a service works through: [serviceId] is chosen already when the user came for one,
+     * and [serverIds] are the servers marked in the list, searched first.
+     */
+    @Serializable
+    data class CheckerSearch(
+        val serviceId: String? = null,
+        val serverIds: List<Int> = emptyList(),
+    ) : Route
+
+    /** What the site checker looks at: services, control sites and the user's own addresses. */
+    @Serializable
+    data object CheckerLists : Route
+
     @Serializable
     data object LogcatLogs : Route
 

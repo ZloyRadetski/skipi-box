@@ -4,6 +4,7 @@
 package app.skipi.ui.subscription
 
 import app.skipi.ui.components.AppWindowDialog
+import app.skipi.ui.config.unsavedChangesBack
 import app.skipi.ui.components.DeleteConfirmationDialog
 import app.skipi.ui.components.WarningConfirmDialog
 import app.skipi.ui.resources.*
@@ -217,10 +218,28 @@ fun SubscriptionGroupEditorDialog(
         else -> if (isManual) stringResource(Res.string.subscription_add) else stringResource(Res.string.subscription_add)
     }
 
+    fun hasChanges(): Boolean =
+        name != (if (builtIn) group.name.ifBlank { defaultGroupName } else group?.name ?: newGroupName) ||
+            url != group?.url.orEmpty() ||
+            ageSecretKey != group?.ageSecretKey.orEmpty() ||
+            resolvedUserAgent != initialUserAgent ||
+            interval != sanitizeSubscriptionIntervalInput(group?.updateInterval.orEmpty()) ||
+            updateViaProxy != (group?.updateViaProxy ?: false) ||
+            deviceHeadersChoice != SubscriptionDeviceHeadersMode.fromSerialized(group?.deviceHeaders) ||
+            autoOverrideRules != (group?.autoOverrideRules ?: true) ||
+            notifyOnExpiry != (group?.notifyOnExpiry ?: true) ||
+            (if (useCustomReminders) customReminders else null) != group?.customExpiryReminders
+
+    val askingDismiss = unsavedChangesBack(
+        hasChanges = ::hasChanges,
+        onSave = { saveGroup() },
+        onDiscard = onDismissRequest,
+    )
+
     AppWindowDialog(
         show = show,
         title = dialogTitle,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = askingDismiss,
         onDismissFinished = onDismissFinished,
     ) {
         key(show, group?.id, builtIn) {

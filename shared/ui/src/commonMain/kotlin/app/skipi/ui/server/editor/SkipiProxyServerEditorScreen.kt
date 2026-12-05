@@ -3,6 +3,7 @@
 
 package app.skipi.ui.server.editor
 
+import app.skipi.ui.components.SkipiMenuIcons
 import app.skipi.ui.layout.fadeUnderTopBar
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
@@ -43,7 +44,6 @@ import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_copy
 import app.skipi.ui.resources.common_delete
 import app.skipi.ui.resources.common_more
-import app.skipi.ui.resources.common_save
 import features.proxy.server.model.Custom
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.StrategyGroup
@@ -56,7 +56,6 @@ import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -86,7 +85,6 @@ fun SkipiProxyServerEditorScreen(
     /** Leaving saves the draft (or asks what to do with it). */
     onRequestBack: () -> Unit,
     /** Explicit save in the top bar; it runs the same save as leaving, so a draft that cannot be saved says why. */
-    onSave: () -> Unit,
     discardReason: String? = null,
     onConfirmDiscard: () -> Unit,
     onDismissDiscard: () -> Unit,
@@ -110,17 +108,13 @@ fun SkipiProxyServerEditorScreen(
                     BackNavigationIcon(onClick = onRequestBack)
                 },
                 actions = {
-                    NavigationIcon(
-                        onClick = onSave,
-                        imageVector = MiuixIcons.Ok,
-                        contentDescription = stringResource(Res.string.common_save),
-                    )
                     if (serverEdit is StrategyGroup) {
                         val menuEntries = buildList {
                             if (onCopy != null) {
                                 add(
                                     IconDropdownMenuEntry(
                                         key = "copy",
+                                        icon = SkipiMenuIcons.Copy,
                                         title = stringResource(Res.string.common_copy),
                                         action = "copy",
                                     ),
@@ -130,6 +124,7 @@ fun SkipiProxyServerEditorScreen(
                                 add(
                                     IconDropdownMenuEntry(
                                         key = "delete",
+                                        icon = SkipiMenuIcons.Delete,
                                         title = stringResource(Res.string.common_delete),
                                         action = "delete",
                                     ),

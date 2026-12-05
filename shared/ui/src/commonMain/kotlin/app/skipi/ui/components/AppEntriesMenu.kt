@@ -4,22 +4,17 @@
 package app.skipi.ui.components
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import top.yukonga.miuix.kmp.basic.DropdownEntry
 
-/**
- * A [SkipiMenu] for menus that are written as the library's [entries]. It opens next to the layout it is
- * composed in, and choosing a row closes it.
- */
+/** A [SkipiMenu] of one list of commands. It opens next to the layout it is composed in, and choosing closes it. */
 @Composable
 fun AppEntriesMenu(
     show: Boolean,
-    entries: List<DropdownEntry>,
+    items: List<SkipiMenuItem>,
     onDismissRequest: () -> Unit = {},
 ) {
-    val sections = remember(entries) { entries.toMenuSections() }
+    val sections = listOf(SkipiMenuSection(items))
     SkipiMenu(
-        expanded = show && sections.isNotEmpty(),
+        expanded = show && items.isNotEmpty(),
         onDismissRequest = onDismissRequest,
         sections = sections,
         closeOnSelection = true,

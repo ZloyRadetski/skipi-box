@@ -165,6 +165,8 @@ internal fun DesktopProxyHome(
     onRestartService: (() -> Unit)? = null,
     onResetTunnel: (() -> Unit)? = null,
     onDeleteAllServers: ((Set<Int>) -> Unit)? = null,
+    onDeleteServers: ((Set<Int>) -> Unit)? = null,
+    onSetServersPinned: ((Set<Int>, Boolean) -> Unit)? = null,
     onCancelLatencyTests: (() -> Unit)? = null,
     onTestConnection: ((Int) -> Unit)? = null,
     onPrepareSubscription: suspend (DesktopSubscriptionInstallUri) -> Result<String>,
@@ -184,6 +186,8 @@ internal fun DesktopProxyHome(
     pinnedTools: List<SkipiTool> = emptyList(),
     onOpenPinnedTool: (SkipiTool) -> Unit = {},
     extraPinnedActions: List<SkipiNavigationAction> = emptyList(),
+    /** Receives the servers and groups shown, for the site checker to name and search them. */
+    onCatalog: (DesktopCheckerCatalog) -> Unit = {},
 ) {
     var addDialogVisible by remember { mutableStateOf(false) }
     var importDialogVisible by remember { mutableStateOf(false) }
@@ -342,6 +346,7 @@ internal fun DesktopProxyHome(
             previous = previousOverlay[0],
         ).also { previousOverlay[0] = it }
     }
+    LaunchedEffect(baseProjection) { onCatalog(DesktopCheckerCatalog(baseProjection.groups, baseProjection.servers)) }
     val proxyGroups = baseProjection.groups
     val allProxyServers = overlaidServers
 
@@ -520,6 +525,7 @@ internal fun DesktopProxyHome(
         onSelectServer = onSelectServer,
         onDeleteServer = onDeleteServer,
         onMeasureServers = onMeasureServers,
+        onTestServer = homeLatencyCoordinator::testServer,
         onTestVisibleServers = homeLatencyCoordinator::testVisibleServers,
         onTestGroup = homeLatencyCoordinator::testGroup,
         onPingSubscription = onPingSubscriptionServers,
@@ -530,6 +536,9 @@ internal fun DesktopProxyHome(
         onRestartService = onRestartService,
         onResetTunnel = onResetTunnel,
         onDeleteAllServers = onDeleteAllServers,
+        onDeleteServers = onDeleteServers,
+        onSetServersPinned = onSetServersPinned,
+        pinnedServerIds = serverLibrary.pinnedServerIds,
         onCancelLatencyTests = { homeLatencyCoordinator.cancel() },
         onTestConnection = onTestConnection,
         onConfirmToolDeletion = { tool -> pendingToolDeletion = tool },

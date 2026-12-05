@@ -61,6 +61,9 @@ import kotlinx.coroutines.launch
 import app.modes.BottomBarSizeMedium
 import app.modes.BottomBarSizeSmall
 import app.navigation.NavigationBackStackSaver
+import app.navigation.BackGuards
+import app.navigation.LocalBackGuards
+import app.navigation.LocalPageKey
 import app.navigation.Navigator
 import app.navigation.Route
 import androidx.compose.ui.res.stringResource
@@ -144,8 +147,10 @@ private inline fun <reified T : NavKey> NavEntryBuilder.appEntry(
     crossinline content: @Composable (T) -> Unit,
 ) {
     entry<T> { route ->
-        AppBackground {
-            content(route)
+        CompositionLocalProvider(LocalPageKey provides route) {
+            AppBackground {
+                content(route)
+            }
         }
     }
 }
@@ -169,6 +174,7 @@ fun AppContent(
         mutableStateListOf<NavKey>().apply { add(initialRoute) }
     }
     val navigator = remember { Navigator(backStack) }
+    val backGuards = remember { BackGuards() }
 
     MainScreenBackHandler(mainPagerState, navigator)
 
@@ -176,6 +182,7 @@ fun AppContent(
 
     CompositionLocalProvider(
         LocalNavigator provides navigator,
+        LocalBackGuards provides backGuards,
         LocalIsWideScreen provides isWideScreen,
     ) {
         // The background reads its own style; keying the entries on it would rebuild the open page on every change.
@@ -189,7 +196,7 @@ fun AppContent(
 
         NavDisplay(
             backStack = backStack,
-            onBack = { navigator.pop() },
+            onBack = { backGuards.back(backStack.lastOrNull()) { navigator.pop() } },
             effects = transitionEffects,
         ) {
             appEntry<Route.Onboarding> {
@@ -293,6 +300,21 @@ fun AppContent(
             appEntry<Route.IpInfo> {
                 key(languageMode) {
                     features.tools.IpInfoPage(padding = padding)
+                }
+            }
+            appEntry<Route.Checker> {
+                key(languageMode) {
+                    features.tools.CheckerPage(padding = padding)
+                }
+            }
+            appEntry<Route.CheckerSearch> { route ->
+                key(languageMode) {
+                    features.tools.CheckerSearchPage(padding = padding, route = route)
+                }
+            }
+            appEntry<Route.CheckerLists> {
+                key(languageMode) {
+                    features.tools.CheckerListsPage(padding = padding)
                 }
             }
             appEntry<Route.ResourceManagement> { route ->

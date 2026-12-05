@@ -60,6 +60,9 @@ class AppStateBackupCoverageTest {
         "runMode",
     )
 
+    /** Not in the backup yet: a restore starts with nothing pinned. */
+    private val notBackedUpYet = setOf("pinnedProxyServerIds")
+
     /** Backup settings that are not plain state fields: the state derives them (the category icon colours). */
     private val backupOnly = setOf(
         "customCategoryAboutColor",
@@ -83,7 +86,7 @@ class AppStateBackupCoverageTest {
 
     @Test
     fun everyStateFieldIsBackedUpOrNamedWithItsReason() {
-        val declared = runtimeOnly + derivedOnRestore + ownSection + deviceBound
+        val declared = runtimeOnly + derivedOnRestore + ownSection + deviceBound + notBackedUpYet
 
         assertEquals(
             emptyList(),
@@ -95,7 +98,7 @@ class AppStateBackupCoverageTest {
 
     @Test
     fun theListsHoldNoFieldThatNoLongerExistsOrIsAlreadyBackedUp() {
-        val declared = runtimeOnly + derivedOnRestore + ownSection + deviceBound
+        val declared = runtimeOnly + derivedOnRestore + ownSection + deviceBound + notBackedUpYet
 
         assertEquals(emptyList(), (declared - stateFields).sorted(), "named here but gone from AppState")
         assertEquals(emptyList(), declared.intersect(backupFields).sorted(), "named here but stored by the backup")

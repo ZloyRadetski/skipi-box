@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "country": "ru",
+  "local": ["ya.ru", "vk.com", "gosuslugi.ru", "mail.ru", "ozon.ru", "sberbank.ru"],
+  "foreign": ["example.com", "github.com", "apple.com", "microsoft.com", "cloudflare.com", "stackoverflow.com"],
+  "blocked": ["instagram.com", "facebook.com", "x.com", "linkedin.com", "discord.com", "rutracker.org"]
+}

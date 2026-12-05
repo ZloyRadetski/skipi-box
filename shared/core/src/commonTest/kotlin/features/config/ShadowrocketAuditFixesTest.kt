@@ -20,7 +20,7 @@ class ShadowrocketAuditFixesTest {
 
         val disabled = rule.withDisabled(true)
 
-        assertEquals("FINAL,PROXY,skipi-disabled", disabled)
+        assertEquals("# skipi-disabled: FINAL,PROXY", disabled)
     }
 
     @Test

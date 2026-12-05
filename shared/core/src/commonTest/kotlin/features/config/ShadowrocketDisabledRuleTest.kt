@@ -57,15 +57,15 @@ class ShadowrocketDisabledRuleTest {
     }
 
     @Test
-    fun theLineKeepsTheOptionWhenItIsWrittenBack() {
+    fun theOldOptionIsWrittenBackAsAMarkedComment() {
         val line = "DOMAIN-SUFFIX,a.com,DIRECT,skipi-disabled"
-        assertEquals(line, rule(line).toShadowrocketLine())
+        assertEquals("# skipi-disabled: DOMAIN-SUFFIX,a.com,DIRECT", rule(line).toShadowrocketLine())
     }
 
     @Test
     fun switchingTheOptionKeepsOtherOptionsAndTheName() {
         val off = rule("IP-CIDR,10.0.0.0/8,DIRECT,no-resolve // Local").withDisabled(true)
-        assertEquals("IP-CIDR,10.0.0.0/8,DIRECT,no-resolve, skipi-disabled // Local", off)
+        assertEquals("# skipi-disabled: IP-CIDR,10.0.0.0/8,DIRECT,no-resolve // Local", off)
         val on = rule(off).withDisabled(false)
         assertEquals("IP-CIDR,10.0.0.0/8,DIRECT,no-resolve // Local", on)
     }
@@ -78,7 +78,7 @@ class ShadowrocketDisabledRuleTest {
     @Test
     fun switchingWorksOnLogicalRules() {
         val off = rule("OR,((DOMAIN,a.com),(DST-PORT,443)),DIRECT").withDisabled(true)
-        assertEquals("OR,((DOMAIN,a.com),(DST-PORT,443)),DIRECT,skipi-disabled", off)
+        assertEquals("# skipi-disabled: OR,((DOMAIN,a.com),(DST-PORT,443)),DIRECT", off)
         assertTrue(rule(off).isDisabled)
     }
 }

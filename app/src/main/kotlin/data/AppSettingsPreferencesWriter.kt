@@ -86,6 +86,7 @@ internal fun SharedPreferences.Editor.putAppState(
         .putString(KeyTunTcpUserTimeout, state.tunTcpUserTimeout)
         .putInt(KeyNextProxyServerId, state.nextProxyServerId)
         .putInt(KeySelectedProxyServerId, state.selectedProxyServerId)
+        .putStringSet(KeyPinnedProxyServerIds, state.pinnedProxyServerIds.mapTo(mutableSetOf(), Int::toString))
         .putInt(KeyProxyServerListSort, state.proxyServerListSort)
         .putInt(KeySubscriptionPingMode, state.subscriptionPingMode)
         .putString(KeySubscriptionPingUrl, state.subscriptionPingUrl)

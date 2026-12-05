@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "country": "ir",
+  "local": ["digikala.com", "aparat.com", "divar.ir", "snapp.ir", "bmi.ir"],
+  "foreign": ["example.com", "github.com", "apple.com", "microsoft.com", "cloudflare.com", "stackoverflow.com"],
+  "blocked": ["instagram.com", "youtube.com", "x.com", "facebook.com", "telegram.org", "t.me"]
+}

@@ -87,6 +87,10 @@ internal class DesktopProxyHomeEffectContext(
     val onRestartService: (() -> Unit)? = null,
     val onResetTunnel: (() -> Unit)? = null,
     val onDeleteAllServers: ((Set<Int>) -> Unit)? = null,
+    val onDeleteServers: ((Set<Int>) -> Unit)? = null,
+    val onSetServersPinned: ((Set<Int>, Boolean) -> Unit)? = null,
+    val pinnedServerIds: Set<Int> = emptySet(),
+    val onTestServer: ((String) -> Result<Unit>)? = null,
     val onCancelLatencyTests: (() -> Unit)? = null,
     val onTestConnection: ((Int) -> Unit)? = null,
     val onConfirmToolDeletion: ((ProxyHomeServerTool) -> Unit)? = null,
@@ -115,7 +119,8 @@ internal class DesktopProxyHomeEffectContext(
         is ProxyHomeEffect.SelectServer -> effect.serverId.toIntOrNull()?.let { id ->
             if (id == selectedServerId) Result.success(Unit) else invoke { onSelectServer(id) }
         } ?: unsupported(desktopText(Res.string.desktop_home_invalid_server_id))
-        is ProxyHomeEffect.TestServer -> testVisibleServers(listOf(effect.serverId))
+        is ProxyHomeEffect.TestServer -> onTestServer?.invoke(effect.serverId)
+            ?: testVisibleServers(listOf(effect.serverId))
         is ProxyHomeEffect.TestConnection -> effect.serverId.toIntOrNull()?.let { id ->
             onTestConnection?.let { test -> invoke { test(id) } }
                 ?: unsupported(desktopText(Res.string.desktop_home_connection_test_unavailable))
@@ -163,6 +168,12 @@ internal class DesktopProxyHomeEffectContext(
                 invoke { if (confirmDeletion) onDeleteServerConfirm(id) else onDeleteServer(id) }
             } else unsupported(desktopText(Res.string.desktop_home_server_not_found))
         } ?: unsupported(desktopText(Res.string.desktop_home_invalid_server_id))
+        is ProxyHomeEffect.DeleteServers -> onDeleteServers?.let { delete ->
+            invoke { delete(effect.serverIds.mapNotNullTo(linkedSetOf()) { it.toIntOrNull() }) }
+        } ?: unsupported(desktopText(Res.string.desktop_home_clear_list_not_connected))
+        is ProxyHomeEffect.SetServersPinned -> invoke {
+            onSetServersPinned?.invoke(effect.serverIds.mapNotNullTo(linkedSetOf()) { it.toIntOrNull() }, effect.pinned)
+        }
         is ProxyHomeEffect.ShowServerQr -> showServerQr(effect.id)
         is ProxyHomeEffect.CopyServer -> effect.id.toIntOrNull()?.let { id ->
             if (effect.format == ProxyHomeCopyFormat.QrCode) showServerQr(effect.id)
@@ -214,7 +225,7 @@ internal class DesktopProxyHomeEffectContext(
             }
         }
         is ProxyHomeEffect.MoveServer -> effect.serverId.toIntOrNull()?.let { id ->
-            performMove(resolveProxyHomeServerStep(sortMode, orderedVisibleServerIds, id, effect.offset))
+            performMove(resolveProxyHomeServerStep(sortMode, orderedVisibleServerIds, id, effect.offset, pinnedServerIds))
         } ?: unsupported(desktopText(Res.string.desktop_home_invalid_server_id))
         is ProxyHomeEffect.ReorderServer -> {
             val fromServerId = effect.fromServerId.toIntOrNull()
@@ -227,7 +238,7 @@ internal class DesktopProxyHomeEffectContext(
                     unsupported(desktopText(Res.string.desktop_home_invalid_server_id))
                 }
             } else {
-                performMove(resolveProxyHomeServerDrag(sortMode, orderedVisibleServerIds, fromServerId, toServerId))
+                performMove(resolveProxyHomeServerDrag(sortMode, orderedVisibleServerIds, fromServerId, toServerId, pinnedServerIds))
             }
         }
         is ProxyHomeEffect.OpenStrategyMemberPicker -> effect.serverId.toIntOrNull()?.let { id ->

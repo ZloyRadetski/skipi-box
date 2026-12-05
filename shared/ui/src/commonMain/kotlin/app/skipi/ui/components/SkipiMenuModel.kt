@@ -21,9 +21,18 @@ data class SkipiMenuItem(
     val key: String = title,
     /** Spoken text of the row when it differs from its title (a row with a title and a subtitle). */
     val contentDescription: String? = null,
+    /** A command that removes something; the row is drawn in the error color. */
+    val destructive: Boolean = false,
 ) {
     val hasChildren: Boolean get() = children.isNotEmpty()
 }
+
+/** Drawn left of the title: the row's own icon, and for a plain choice the mark of whether it is chosen. */
+internal fun SkipiMenuItem.leadingIcon(): ImageVector =
+    icon ?: if (selected) SkipiMenuIcons.Chosen else SkipiMenuIcons.NotChosen
+
+/** A selected row whose left side is taken by its own icon marks the selection at the end. */
+internal fun SkipiMenuItem.hasTrailingCheck(): Boolean = selected && icon != null
 
 /** A group of rows; the menu draws a divider between its sections. */
 data class SkipiMenuSection(val items: List<SkipiMenuItem>)

@@ -69,6 +69,8 @@ data class DesktopServerLibrary(
     val servers: List<DesktopStoredProxyServer> = emptyList(),
     /** High-water mark; a missing field in older JSON is derived from all stored IDs. */
     val nextServerId: Int = nextIdAfter(servers),
+    /** Servers kept at the top of their lists. A refreshed server keeps its ID and so its pin. */
+    val pinnedServerIds: Set<Int> = emptySet(),
 )
 
 /** Effective high-water mark, including IDs hidden from shared records because their payloads do not decode. */
@@ -272,6 +274,7 @@ object DesktopServerLibraries {
             selectedServerId = selected,
             servers = distinctServers,
             nextServerId = maxOf(effectiveNextServerId, nextIdAfter(distinctServers)),
+            pinnedServerIds = pinnedServerIds.intersect(distinctServers.mapTo(hashSetOf(), DesktopStoredProxyServer::id)),
         )
     }
 }

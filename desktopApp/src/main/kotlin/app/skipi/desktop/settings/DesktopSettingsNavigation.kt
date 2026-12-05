@@ -17,7 +17,7 @@ import java.awt.Desktop
 internal enum class DesktopSettingsDestination {
     Overview, General, Appearance, Vpn, LocalProxy, Subscriptions, SubscriptionPing, SubscriptionUserAgents,
     NetworkAutomation, BackupReset, SpeedTest, DnsLeakTest, IpInfo, UrlSchemes, Diagnostics, CoreLogs, AccessLogs, About,
-    Multilink,
+    Multilink, Checker, CheckerSearch, CheckerLists,
 }
 
 /** Where Desktop takes a tool of the navigation: a page of the settings, or the rules of the selected profile. */
@@ -32,6 +32,7 @@ internal fun SkipiTool.desktopTarget(): DesktopToolTarget = when (this) {
     SkipiTool.SpeedTest -> DesktopToolTarget.SettingsPage(DesktopSettingsDestination.SpeedTest)
     SkipiTool.DnsLeakTest -> DesktopToolTarget.SettingsPage(DesktopSettingsDestination.DnsLeakTest)
     SkipiTool.IpInfo -> DesktopToolTarget.SettingsPage(DesktopSettingsDestination.IpInfo)
+    SkipiTool.Checker -> DesktopToolTarget.SettingsPage(DesktopSettingsDestination.Checker)
     SkipiTool.CoreLogs -> DesktopToolTarget.SettingsPage(DesktopSettingsDestination.CoreLogs)
     SkipiTool.RoutingRules -> DesktopToolTarget.SelectedProfileRules
 }
@@ -43,6 +44,9 @@ internal fun desktopSettingsParent(destination: DesktopSettingsDestination): Des
     DesktopSettingsDestination.SubscriptionUserAgents,
     -> DesktopSettingsDestination.Subscriptions
     DesktopSettingsDestination.UrlSchemes -> DesktopSettingsDestination.General
+    DesktopSettingsDestination.CheckerSearch,
+    DesktopSettingsDestination.CheckerLists,
+    -> DesktopSettingsDestination.Checker
     DesktopSettingsDestination.CoreLogs,
     DesktopSettingsDestination.AccessLogs,
     -> DesktopSettingsDestination.Diagnostics

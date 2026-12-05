@@ -5,6 +5,8 @@
 
 package features.config
 
+import app.skipi.app.config.TrafficConfigEditorResult
+import app.skipi.ui.config.SkipiUnsavedChangesDialog
 import ui.editor.CodeEditorState
 import androidx.compose.foundation.background
 import app.skipi.ui.text.themedFontWeight
@@ -60,9 +62,7 @@ import app.skipi.ui.config.SkipiTrafficConfigDnsEditorScreen
 import app.skipi.ui.config.SkipiTrafficConfigNetworkActivationEditorScreen
 import app.skipi.ui.config.SkipiTrafficConfigTunnelEditorScreen
 import app.skipi.ui.config.SkipiTrafficConfigRoutingSectionScreen
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
+import app.navigation.PageBackHandler
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -104,8 +104,13 @@ fun TrafficConfigEditorPage(
         return
     }
     val editor = rememberTrafficConfigEditorController(updateAppState)
-    val onBack = { navigator.pop() }
+    val opened = TrafficConfigEditSnapshots.opened(config)
+    val onBack: () -> Unit = {
+        TrafficConfigEditSnapshots.close(config.id)
+        navigator.pop()
+    }
     SkipiTrafficConfigBasicsEditorScreen(
+        openedProfile = opened,
         title = stringResource(R.string.configs_edit),
         sectionsTitle = stringResource(R.string.configs_editor_sections),
         sections = listOf(
@@ -155,32 +160,48 @@ fun TrafficConfigEditorPage(
     )
 }
 
+/** Profiles as their editor was entered, kept while its section pages replace the first one on screen. */
+internal object TrafficConfigEditSnapshots {
+    private val profiles = mutableMapOf<Int, TrafficConfigState>()
+
+    fun opened(profile: TrafficConfigState): TrafficConfigState = profiles.getOrPut(profile.id) { profile }
+
+    fun close(profileId: Int) {
+        profiles.remove(profileId)
+    }
+}
+
 @Composable
 internal fun rememberTrafficConfigEditorController(
     updateAppState: ((AppState) -> AppState) -> Unit,
 ): TrafficConfigEditorController = remember(updateAppState) {
-    TrafficConfigEditorController(
-        TrafficConfigEditorProfileStore { profileId, transform ->
-            var found = false
-            updateAppState { state ->
-                if (state.trafficConfigs.none { it.id == profileId }) {
-                    state
-                } else {
-                    found = true
-                    state.withUpdatedTrafficConfig(profileId, transform)
-                }
+    fun write(profileId: Int, change: (AppState) -> AppState): Boolean {
+        var found = false
+        updateAppState { state ->
+            if (state.trafficConfigs.none { it.id == profileId }) {
+                state
+            } else {
+                found = true
+                change(state)
             }
-            found
+        }
+        return found
+    }
+    TrafficConfigEditorController(
+        object : TrafficConfigEditorProfileStore {
+            override fun update(profileId: Int, transform: (TrafficConfigState) -> TrafficConfigState): Boolean =
+                write(profileId) { state -> state.withUpdatedTrafficConfig(profileId, transform) }
+
+            override fun restore(profile: TrafficConfigState): Boolean = write(profile.id) { state ->
+                state.copy(trafficConfigs = state.trafficConfigs.map { if (it.id == profile.id) profile else it })
+            }
         },
     )
 }
 
 @Composable
 internal fun TrafficConfigEditorBackHandler(onBack: () -> Unit) {
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        onBackCompleted = onBack,
-    )
+    PageBackHandler(onBack)
 }
 
 /** Full-screen raw editor for the complete portable Shadowrocket + SKIPI profile. */
@@ -205,8 +226,29 @@ fun TrafficConfigRawEditorPage(
     }
     val copiedMessage = stringResource(R.string.common_copied)
     val editor = rememberTrafficConfigEditorController(updateAppState)
+    val openedText = remember(config.id) { rawEditorState.snapshotText() }
+    var confirmLeave by remember(config.id) { mutableStateOf(false) }
     val onBack: () -> Unit = {
-        editor.leaveRaw(config.id, rawEditorState.snapshotText()) { navigator.pop() }
+        if (rawEditorState.snapshotText() == openedText) navigator.pop() else confirmLeave = true
+    }
+    if (confirmLeave) {
+        SkipiUnsavedChangesDialog(
+            onSave = {
+                confirmLeave = false
+                // A text that cannot be saved stays open with the reason instead of being lost.
+                when (val result = editor.saveRaw(config.id, rawEditorState.snapshotText())) {
+                    is TrafficConfigEditorResult.Rejected ->
+                        scope.launch { services.tipNotifier.show(result.message) }
+                    is TrafficConfigEditorResult.Failed -> Unit
+                    else -> navigator.pop()
+                }
+            },
+            onDiscard = {
+                confirmLeave = false
+                navigator.pop()
+            },
+            onDismissRequest = { confirmLeave = false },
+        )
     }
 
     TrafficConfigFullScreenScaffold(
@@ -374,10 +416,7 @@ internal fun TrafficConfigFullScreenScaffold(
     topContentInset: androidx.compose.ui.unit.Dp = 8.dp,
     content: @Composable androidx.compose.foundation.layout.BoxScope.(contentPadding: PaddingValues, listPadding: PaddingValues, scrollBehavior: top.yukonga.miuix.kmp.basic.ScrollBehavior) -> Unit,
 ) {
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        onBackCompleted = onBack,
-    )
+    PageBackHandler(onBack)
     app.skipi.ui.config.SkipiTrafficConfigFullScreenScaffold(
         title = title,
         padding = padding,

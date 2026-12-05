@@ -34,7 +34,10 @@ internal class ProxyHomeCatalogProjector {
             source.servers
         }
 
-        val sortedServers = sortServers(filteredServers, source.sortMode)
+        // A stable second sort: pinned servers lead and both parts keep the order of the chosen sort.
+        val sortedServers = sortServers(filteredServers, source.sortMode).let { sorted ->
+            if (sorted.none { it.pinned }) sorted else sorted.sortedBy { !it.pinned }
+        }
         val processedServers = sortedServers.map { server ->
             val selected = server.id == selectedServerId
             // The host already marks the selection, so most rows keep their instance instead of being copied.

@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.Density
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.jetbrains.skia.Bitmap
 
 /** The New Year decoration is decorative animation: it follows the frame clock and rests when asked to. */
 class NewYearOverlayClockTest {
@@ -60,5 +62,25 @@ class NewYearOverlayClockTest {
         } finally {
             scene.close()
         }
+    }
+
+    /** Whether anything is drawn in the rows [rows] of the decoration. */
+    private fun isDrawn(reduceMotion: Boolean, rows: IntRange): Boolean {
+        val scene = scene(reduceMotion)
+        try {
+            val bitmap = scene.render(0L).use { image -> Bitmap.makeFromImage(image) }
+            return rows.any { y -> (0 until bitmap.width).any { x -> bitmap.getColor(x, y) != 0 } }
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun reducedMotionHidesTheSnowAndKeepsTheGarland() {
+        val garland = 0 until 40
+        val belowGarland = 120 until 640
+        assertTrue(isDrawn(reduceMotion = false, belowGarland), "there is no snow to hide")
+        assertFalse(isDrawn(reduceMotion = true, belowGarland), "the snow hangs in the air")
+        assertTrue(isDrawn(reduceMotion = true, garland), "the garland is gone")
     }
 }

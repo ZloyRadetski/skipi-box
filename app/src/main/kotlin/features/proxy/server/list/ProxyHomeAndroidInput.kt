@@ -28,6 +28,7 @@ import app.skipi.app.home.proxyHomeProtocolColors
 import app.skipi.app.home.ProxyServerSummary
 import app.skipi.app.home.ProxySubscriptionSummary
 import app.skipi.app.home.toProxyHomeInput
+import app.skipi.app.home.withPinned
 import app.skipi.app.home.proxyHomeServerHeadline
 import app.skipi.app.home.proxyHomeServerSearchText
 import app.skipi.app.home.proxyHomeServerSortKey
@@ -133,7 +134,7 @@ internal fun AppState.toProxyHomeInput(
         activeProfileName = activeTrafficConfig()?.name?.takeIf(String::isNotBlank),
         tunnelBusy = tunnelBusy,
         groups = groups,
-        servers = serverSummaries,
+        servers = serverSummaries.withPinned(pinnedProxyServerIds),
         hasSubscriptions = subscriptionGroups.any { group -> group.url.isNotBlank() },
         isTestingLatency = isTestingLatency,
         sortMode = proxyHomeSortModeFromAndroidValue(proxyServerListSort),

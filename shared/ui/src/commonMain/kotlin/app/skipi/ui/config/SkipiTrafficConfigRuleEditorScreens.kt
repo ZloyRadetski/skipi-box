@@ -222,6 +222,7 @@ fun SkipiTrafficConfigRuleEditorScreen(
     profileId: Int,
     lineNumber: Int?,
     isFinal: Boolean,
+    initialRule: ShadowrocketRule?,
     editorState: SkipiTrafficConfigRuleEditorState,
     controller: TrafficConfigEditorController,
     onBack: () -> Unit,
@@ -244,25 +245,27 @@ fun SkipiTrafficConfigRuleEditorScreen(
 ) {
     val typeOptions = TrafficConfigRuleTypes
     val selectedType = if (isFinal) "FINAL" else typeOptions[editorState.typeIndex]
-    val saveAndBack: () -> Unit = {
-        controller.saveRuleDraftThenNavigate(
-            profileId = profileId,
-            draft = TrafficConfigRuleDraft(
-                lineNumber = lineNumber,
-                isFinal = isFinal,
-                type = selectedType,
-                value = editorState.value,
-                policy = editorState.selectedPolicy,
-            ),
-            onNavigate = onBack,
-        )
+    val draft = TrafficConfigRuleDraft(
+        lineNumber = lineNumber,
+        isFinal = isFinal,
+        type = selectedType,
+        value = editorState.value,
+        policy = editorState.selectedPolicy,
+    )
+    // No question here: the editor of the whole profile asks once, when it is left.
+    val leave: () -> Unit = {
+        if (controller.hasRuleChanges(initialRule, draft)) {
+            controller.saveRuleDraftThenNavigate(profileId = profileId, draft = draft, onNavigate = onBack)
+        } else {
+            onBack()
+        }
     }
-    platformBackHandler(saveAndBack)
+    platformBackHandler(leave)
     SkipiTrafficConfigFullScreenScaffold(
         title = title,
         padding = padding,
         isWideScreen = isWideScreen,
-        onBack = saveAndBack,
+        onBack = leave,
         actions = actions,
     ) { _, listPadding, scrollBehavior ->
         LazyColumn(

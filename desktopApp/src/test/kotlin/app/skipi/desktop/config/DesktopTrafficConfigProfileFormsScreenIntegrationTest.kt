@@ -23,6 +23,7 @@ import app.skipi.ui.resources.settings_resolve_proxy_server_domain
 import app.skipi.ui.resources.configs_dns_direct_fallback_proxy
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_save
+import app.skipi.ui.resources.unsaved_changes_discard
 import app.skipi.ui.resources.configs_android_title
 import app.skipi.ui.resources.configs_dns_direct_section
 import app.skipi.ui.resources.configs_dns_hosts_title
@@ -72,6 +73,7 @@ class DesktopTrafficConfigProfileFormsScreenIntegrationTest {
     @Test
     fun basicsToolbarBackPersistsTheEditedNameIntoTheTemporaryConfigJson() = runBlocking {
         val labels = labels()
+        val saveLabel = getString(Res.string.common_save)
         val fixture = fixture()
         withScreen(fixture, width = 390, height = 844) { screen ->
             openVisualEditor(screen, fixture.target.name, labels)
@@ -84,6 +86,7 @@ class DesktopTrafficConfigProfileFormsScreenIntegrationTest {
             )
 
             clickTopBarBack(screen.scene, width = 390, height = 844)
+            clickClickableText(screen.scene, saveLabel, 390, 844)
 
             val saved = assertOnlyTargetChanged(screen, fixture) { profile ->
                 assertEquals("Profile saved by Back", profile.name)
@@ -92,6 +95,51 @@ class DesktopTrafficConfigProfileFormsScreenIntegrationTest {
             }
             assertTrue(saved.content.contains("vendor-option = preserve-target"))
             assertNotNull(awaitVisibleText(screen.scene, "Profile saved by Back", 390, 844))
+        }
+    }
+
+    @Test
+    fun basicsMouseBackPersistsTheEditedName() = runBlocking {
+        val labels = labels()
+        val saveLabel = getString(Res.string.common_save)
+        val fixture = fixture()
+        withScreen(fixture, width = 1100, height = 800) { screen ->
+            openVisualEditor(screen, fixture.target.name, labels)
+            setEditableTextByCurrentValue(
+                scene = screen.scene,
+                currentValue = fixture.target.name,
+                nextValue = "Profile saved by mouse Back",
+                width = 1100,
+                height = 800,
+            )
+
+            assertTrue(screen.pressMouseBack(), "The editor should own the mouse's back button")
+            clickClickableText(screen.scene, saveLabel, 1100, 800)
+
+            assertOnlyTargetChanged(screen, fixture) { profile ->
+                assertEquals("Profile saved by mouse Back", profile.name)
+            }
+        }
+    }
+
+    @Test
+    fun eachDetailMouseBackPersistsItsPublicWidgetEditAndReturnsToBasics() = runBlocking {
+        val labels = labels()
+        for (form in detailForms(labels)) {
+            val fixture = fixture()
+            withScreen(fixture, width = 1100, height = 800) { screen ->
+                openVisualEditor(screen, fixture.target.name, labels)
+                openSection(screen.scene, form.sectionTitle, 1100, 800)
+                clickSwitchForLabel(screen.scene, form.controlLabel, 1100, 800)
+
+                assertTrue(screen.pressMouseBack(), "${form.key} should own the mouse's back button")
+
+                assertOnlyTargetChanged(screen, fixture) { profile -> assertFormResult(profile, form, fixture.target.name) }
+                assertNotNull(
+                    awaitVisibleClickableText(screen.scene, labels.generalTitle, 1100, 800),
+                    "${form.key} mouse Back should return to Basics after saving",
+                )
+            }
         }
     }
 
@@ -138,6 +186,46 @@ class DesktopTrafficConfigProfileFormsScreenIntegrationTest {
                     "${form.key} Back should return to Basics after saving",
                 )
             }
+        }
+    }
+
+    @Test
+    fun leavingTheEditorAsksAboutSectionEditsAndDiscardTakesThemBack() = runBlocking {
+        val labels = labels()
+        val discardLabel = getString(Res.string.unsaved_changes_discard)
+        for (form in detailForms(labels)) {
+            val fixture = fixture()
+            withScreen(fixture, width = 1100, height = 800) { screen ->
+                openVisualEditor(screen, fixture.target.name, labels)
+                val before = screen.loadPersistedLibrary()
+                openSection(screen.scene, form.sectionTitle, 1100, 800)
+                clickSwitchForLabel(screen.scene, form.controlLabel, 1100, 800)
+                clickTopBarBack(screen.scene, width = 1100, height = 800)
+                assertNotNull(awaitVisibleClickableText(screen.scene, labels.generalTitle, 1100, 800), form.key)
+
+                clickTopBarBack(screen.scene, width = 1100, height = 800)
+                clickClickableText(screen.scene, discardLabel, 1100, 800)
+
+                assertEquals(before.configs, screen.loadPersistedLibrary().configs, form.key)
+            }
+        }
+    }
+
+    @Test
+    fun mouseBackAfterASectionEditAsksBeforeLeavingTheEditor() = runBlocking {
+        val labels = labels()
+        val discardLabel = getString(Res.string.unsaved_changes_discard)
+        val form = detailForms(labels).first()
+        val fixture = fixture()
+        withScreen(fixture, width = 1100, height = 800) { screen ->
+            openVisualEditor(screen, fixture.target.name, labels)
+            openSection(screen.scene, form.sectionTitle, 1100, 800)
+            clickSwitchForLabel(screen.scene, form.controlLabel, 1100, 800)
+            assertTrue(screen.pressMouseBack())
+            assertNotNull(awaitVisibleClickableText(screen.scene, labels.generalTitle, 1100, 800))
+
+            assertTrue(screen.pressMouseBack())
+            clickClickableText(screen.scene, discardLabel, 1100, 800)
         }
     }
 
@@ -962,6 +1050,12 @@ network-transport = wifi
         private val desktopResourceServices by lazy(LazyThreadSafetyMode.NONE, ::createResourceServices)
         val scene = ImageComposeScene(width = width, height = height)
 
+        /** What the desktop window provides: the mouse's back button and Escape run its newest action. */
+        private val backActions = app.skipi.ui.components.BackActions()
+
+        /** The mouse's back button, as the window's handler sends it. */
+        fun pressMouseBack(): Boolean = backActions.invokeNewest().also { renderScene() }
+
         init {
             DesktopConfigLibraries.save(configPath, initialLibrary).getOrThrow()
             latestLibrary = loadPersistedLibrary()
@@ -973,6 +1067,9 @@ network-transport = wifi
                     fontWeightMode = null,
                     visualProfile = SkipiVisualProfile.Desktop,
                 ) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        app.skipi.ui.components.LocalBackActions provides backActions,
+                    ) {
                     DesktopConfigsScreen(
                         configLibrary = latestLibrary,
                         onTransformConfigLibrary = ::transformLibrary,
@@ -992,6 +1089,7 @@ network-transport = wifi
                         resourceServices = desktopResourceServices,
                         resourceFileStatusMessage = "",
                     )
+                    }
                 }
             }
             renderScene()

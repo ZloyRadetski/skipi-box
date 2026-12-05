@@ -8,11 +8,11 @@ import kotlinx.coroutines.Job
 
 /** Keeps Home latency selection and single-run state in the shared operation. */
 internal class DesktopProxyHomeLatencyCoordinator<Target>(
-    getAllTargets: () -> List<Target>,
-    targetId: (Target) -> String,
+    private val getAllTargets: () -> List<Target>,
+    private val targetId: (Target) -> String,
     getGroupMemberIds: (groupId: String) -> Set<String>?,
     isHostBusy: () -> Boolean,
-    launchTest: (targets: List<Target>, onFinished: () -> Unit) -> Job,
+    private val launchTest: (targets: List<Target>, onFinished: () -> Unit) -> Job,
     onCancel: () -> Unit,
 ) {
     private val operation = ProxyHomeLatencyOperation(
@@ -28,6 +28,15 @@ internal class DesktopProxyHomeLatencyCoordinator<Target>(
     val isBusy: Boolean get() = operation.isBusy
 
     fun testVisibleServers(serverIds: List<String>): Result<Unit> = operation.testVisibleServers(serverIds)
+
+    /**
+     * A ping of one server does not wait for other runs: several rows can be pinged one after another.
+     * The host skips a server that is being measured already and cancels all runs together.
+     */
+    fun testServer(serverId: String): Result<Unit> = runCatching {
+        launchTest(getAllTargets().filter { targetId(it) == serverId }) {}
+        Unit
+    }
 
     fun testGroup(groupId: String): Result<Unit> = operation.testGroup(groupId)
 

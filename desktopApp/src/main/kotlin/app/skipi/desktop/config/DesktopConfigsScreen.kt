@@ -3,6 +3,8 @@
 
 package app.skipi.desktop
 
+import app.skipi.ui.config.SkipiTrafficConfigAddMenu
+import app.skipi.ui.config.SkipiUnsavedChangesDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,8 +49,6 @@ import app.skipi.ui.resources.desktop_config_source_url_empty
 import app.skipi.ui.resources.desktop_config_update_failed
 import app.skipi.ui.resources.desktop_config_updated
 import app.skipi.ui.resources.desktop_configs_save_failed
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -132,7 +132,6 @@ import features.config.ConfigProfile
 import app.skipi.ui.theme.SkipiTheme
 import utils.encodeBase64
 import utils.runCatchingCancellable
-import app.skipi.ui.components.AppEntriesMenu
 
 private val ConfigSurface = Color(0xFF202126)
 private val ConfigBorder = Color(0xFF3C3E45)
@@ -207,14 +206,20 @@ internal fun DesktopConfigsScreen(
         )
     }
     val editorController = remember(desktopEditorProfileStore) {
+        fun reported(saved: Boolean): Boolean {
+            if (saved) {
+                editorSaveError = null
+                message = desktopText(Res.string.desktop_config_saved)
+            }
+            return saved
+        }
         TrafficConfigEditorController(
-            store = TrafficConfigEditorProfileStore { profileId, transform ->
-                val saved = desktopEditorProfileStore.update(profileId, transform)
-                if (saved) {
-                    editorSaveError = null
-                    message = desktopText(Res.string.desktop_config_saved)
-                }
-                saved
+            store = object : TrafficConfigEditorProfileStore {
+                override fun update(profileId: Int, transform: (features.config.TrafficConfigState) -> features.config.TrafficConfigState) =
+                    reported(desktopEditorProfileStore.update(profileId, transform))
+
+                override fun restore(profile: features.config.TrafficConfigState) =
+                    reported(desktopEditorProfileStore.restore(profile))
             },
             onSaveFailure = { error ->
                 val description = desktopText(Res.string.desktop_configs_save_failed, error.message.orEmpty())
@@ -244,7 +249,10 @@ internal fun DesktopConfigsScreen(
     fun openVisualEditor(config: DesktopStoredConfig) {
         editorSaveError = null
         editorDraft = null
-        visualEditor = DesktopVisualEditorSession(configId = config.id)
+        visualEditor = DesktopVisualEditorSession(
+            configId = config.id,
+            opened = config.toTrafficConfigState(resourceUserAgentFallback),
+        )
     }
 
     fun openSourcedProxyGroups(key: String) {
@@ -504,6 +512,7 @@ internal fun DesktopConfigsScreen(
                         ).takeIf { showPerAppEditor },
                     ),
                     profile = profile,
+                    openedProfile = session.opened,
                     controller = editorController,
                     padding = contentPadding,
                     isWideScreen = true,
@@ -715,7 +724,7 @@ internal fun DesktopConfigsScreen(
         visualEditor = null
     }
 
-    var rejectedLeaveSnapshot by remember { mutableStateOf<List<Any>?>(null) }
+    var confirmLeave by remember { mutableStateOf<DesktopConfigEditorLeave?>(null) }
     fun saveEditor(name: String, content: String, sourceUrl: String, updateLocked: Boolean): Boolean {
         val draft = editorDraft ?: return false
         val basics = desktopConfigEditorBasics(
@@ -757,93 +766,86 @@ internal fun DesktopConfigsScreen(
             draft = openDraft,
             contentPadding = contentPadding,
             statusMessage = editorSaveError,
-            // Leaving saves everything Save saves: name, text, source and lock. A draft the save rejects stays open
-            // with the reason shown; leaving again with the same text gives it up.
             onBack = { name, content, sourceUrl, updateLocked ->
                 val draft = editorDraft ?: return@DesktopConfigEditor
-                val snapshot = listOf(name, content, sourceUrl, updateLocked)
-                val unchanged = snapshot == listOf(draft.name, draft.content, draft.sourceUrl, draft.updateLocked)
-                if (unchanged || (editorSaveError != null && snapshot == rejectedLeaveSnapshot)) {
-                    rejectedLeaveSnapshot = null
+                if (listOf(name, content, sourceUrl, updateLocked) ==
+                    listOf(draft.name, draft.content, draft.sourceUrl, draft.updateLocked)
+                ) {
                     editorSaveError = null
                     editorDraft = null
                 } else {
-                    rejectedLeaveSnapshot = snapshot
-                    saveEditor(name, content, sourceUrl, updateLocked)
+                    confirmLeave = DesktopConfigEditorLeave(name, content, sourceUrl, updateLocked)
                 }
             },
             onSave = { name, content, sourceUrl, updateLocked -> saveEditor(name, content, sourceUrl, updateLocked) },
         )
+        confirmLeave?.let { form ->
+            SkipiUnsavedChangesDialog(
+                onSave = {
+                    confirmLeave = null
+                    // A rejected draft stays open with the reason shown.
+                    saveEditor(form.name, form.content, form.sourceUrl, form.updateLocked)
+                },
+                onDiscard = {
+                    confirmLeave = null
+                    editorSaveError = null
+                    editorDraft = null
+                },
+                onDismissRequest = { confirmLeave = null },
+            )
+        }
         return
     }
 
     // The menu of the add button is shown inside a box with the button, so it opens under it.
     val addConfigMenu: @Composable () -> Unit = {
-        AppEntriesMenu(
+        SkipiTrafficConfigAddMenu(
             show = showAddMenu,
-            entries = listOf(
-                DropdownEntry(
-                    items = listOf(
-                        DropdownItem(
-                            text = stringResource(Res.string.configs_add_new),
-                            onClick = {
-                                showAddMenu = false
-                                editorDraft = DesktopConfigDraft(
-                                    id = null,
-                                    name = newProfileName,
-                                    content = defaultShadowrocketConfig(),
-                                    sourceUrl = "",
-                                    updateLocked = false,
-                                    lastUpdatedAtMillis = 0L,
-                                )
-                            },
-                        ),
-                        DropdownItem(
-                            text = stringResource(Res.string.configs_import_file),
-                            onClick = {
-                                showAddMenu = false
-                                scope.launch {
-                                    val path = DesktopProfileFiles.chooseProfileToOpen() ?: return@launch
-                                    withContext(Dispatchers.IO) { DesktopProfileFiles.read(path) }.onSuccess { content ->
-                                        importRawConfig(content, path.fileName.toString().substringBeforeLast('.'))
-                                    }.onFailure { error ->
-                                        message = desktopText(Res.string.desktop_config_open_file_failed, error.message.orEmpty())
-                                    }
-                                }
-                            },
-                        ),
-                        DropdownItem(
-                            text = stringResource(Res.string.configs_import_clipboard),
-                            onClick = {
-                                showAddMenu = false
-                                val text = runCatching {
-                                    Toolkit.getDefaultToolkit().systemClipboard
-                                        .getData(DataFlavor.stringFlavor)
-                                        .toString()
-                                }.getOrDefault("").trim()
-                                if (text.isBlank()) {
-                                    message = clipboardEmptyMessage
-                                } else {
-                                    runCatching { parseTrafficConfigImportInput(text) }.onSuccess { input ->
-                                        when (input) {
-                                            is TrafficConfigImportInput.Url -> importUrlFromClipboard(input.url, input.activate)
-                                            is TrafficConfigImportInput.Document ->
-                                                importRawConfig(input.content, importedProfileName, activate = input.activate)
-                                        }
-                                    }.onFailure { error ->
-                                        message = desktopText(Res.string.desktop_config_import_failed, error.message.orEmpty())
-                                    }
-                                }
-                            },
-                        ),
-                        DropdownItem(
-                            text = stringResource(Res.string.configs_import_url),
-                            onClick = { showAddMenu = false; importUrlDialog = true },
-                        ),
-                    ),
-                ),
-            ),
             onDismissRequest = { showAddMenu = false },
+            onCreate = {
+                showAddMenu = false
+                editorDraft = DesktopConfigDraft(
+                    id = null,
+                    name = newProfileName,
+                    content = defaultShadowrocketConfig(),
+                    sourceUrl = "",
+                    updateLocked = false,
+                    lastUpdatedAtMillis = 0L,
+                )
+            },
+            onImportFile = {
+                showAddMenu = false
+                scope.launch {
+                    val path = DesktopProfileFiles.chooseProfileToOpen() ?: return@launch
+                    withContext(Dispatchers.IO) { DesktopProfileFiles.read(path) }.onSuccess { content ->
+                        importRawConfig(content, path.fileName.toString().substringBeforeLast('.'))
+                    }.onFailure { error ->
+                        message = desktopText(Res.string.desktop_config_open_file_failed, error.message.orEmpty())
+                    }
+                }
+            },
+            onImportClipboard = {
+                showAddMenu = false
+                val text = runCatching {
+                    Toolkit.getDefaultToolkit().systemClipboard
+                        .getData(DataFlavor.stringFlavor)
+                        .toString()
+                }.getOrDefault("").trim()
+                if (text.isBlank()) {
+                    message = clipboardEmptyMessage
+                } else {
+                    runCatching { parseTrafficConfigImportInput(text) }.onSuccess { input ->
+                        when (input) {
+                            is TrafficConfigImportInput.Url -> importUrlFromClipboard(input.url, input.activate)
+                            is TrafficConfigImportInput.Document ->
+                                importRawConfig(input.content, importedProfileName, activate = input.activate)
+                        }
+                    }.onFailure { error ->
+                        message = desktopText(Res.string.desktop_config_import_failed, error.message.orEmpty())
+                    }
+                }
+            },
+            onImportUrl = { showAddMenu = false; importUrlDialog = true },
         )
     }
 
@@ -1033,3 +1035,11 @@ internal fun DesktopConfigsScreen(
         )
     }
 }
+
+/** What the raw editor form held when leaving it was asked for. */
+private data class DesktopConfigEditorLeave(
+    val name: String,
+    val content: String,
+    val sourceUrl: String,
+    val updateLocked: Boolean,
+)

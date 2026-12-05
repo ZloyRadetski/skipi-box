@@ -37,7 +37,7 @@ class ServerRowMenuTest {
     @Test
     fun middleRowOffersCopyOneQrEditDeleteAndBothMoves() {
         assertEquals(
-            listOf("ping", "copy:Url", "show-qr", "edit", "delete", "move-up", "move-down"),
+            listOf("ping", "copy:Url", "show-qr", "edit", "delete", "pin", "select", "move-up", "move-down"),
             serverMenuActionIds(server, context(), serverIndex = 1, totalServers = 3),
         )
     }
@@ -67,5 +67,28 @@ class ServerRowMenuTest {
         val busyDelete = serverMenuActionIds(server, context(busy = setOf(ProxyHomeActionId.DeleteServer)), 1, 3)
         assertEquals(false, "delete" in busyDelete)
         assertEquals(true, "edit" in busyDelete)
+    }
+
+    @Test
+    fun aStrategyGroupsMenuHasNoMemberPicker() {
+        val menu = serverMenuActionIds(server.copy(isStrategyGroup = true), context(), 1, 3)
+        assertEquals(false, "strategy-members" in menu)
+    }
+
+    @Test
+    fun aPinnedServerOffersToBeUnpinned() {
+        val menu = serverMenuActionIds(server.copy(pinned = true), context(), 1, 3)
+        assertEquals(true, "unpin" in menu)
+        assertEquals(false, "pin" in menu)
+    }
+
+    @Test
+    fun selectingSeveralServersIsOfferedWhenTheyCanBeDeletedOrPingedTogether() {
+        fun offered(vararg actions: ProxyHomeActionId) =
+            "select" in serverMenuActionIds(server, context(actions = actions.toSet()), 1, 3)
+        assertEquals(true, offered(ProxyHomeActionId.DeleteServer))
+        assertEquals(true, offered(ProxyHomeActionId.TestVisibleServers))
+        assertEquals(true, offered(ProxyHomeActionId.PinServer))
+        assertEquals(false, offered(ProxyHomeActionId.EditServer))
     }
 }

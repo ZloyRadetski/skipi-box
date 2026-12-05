@@ -8,6 +8,7 @@ import features.config.ConfigProfile
 import features.config.TrafficConfigResourceSettings
 import features.config.TrafficConfigState
 import features.config.analyzeShadowrocketConfig
+import features.config.profileNameComment
 import features.config.skipiSectionValues
 import features.config.withSkipiSettingsReadFromRawConfig
 import features.config.ShadowrocketConfigDiagnosticSeverity
@@ -47,7 +48,9 @@ internal fun desktopConfigEditorBasics(
             form
         }
     return DesktopConfigEditorBasics(
-        name = pick("profile-name", openedBasics.name, formBasics.name, document.name),
+        name = content.profileNameComment()
+            ?.takeIf { formBasics.name == openedBasics.name && it != openedContent.profileNameComment() }
+            ?: pick("profile-name", openedBasics.name, formBasics.name, document.name),
         sourceUrl = pick("profile-update-url", openedBasics.sourceUrl, formBasics.sourceUrl, document.sourceUrl),
         updateLocked = pick(
             "profile-update-locked",

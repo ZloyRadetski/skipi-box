@@ -160,7 +160,7 @@ class DesktopRoutingTableScreenTest {
             listOf(
                 "DOMAIN-SUFFIX,old.com,PROXY // Old",
                 "DOMAIN-SET,geosite:youtube,PROXY // YouTube",
-                "GEOIP,private,DIRECT,skipi-disabled // Local",
+                "# skipi-disabled: GEOIP,private,DIRECT // Local",
                 "FINAL,PROXY",
             ),
             rules,
@@ -173,7 +173,7 @@ class DesktopRoutingTableScreenTest {
         runBlocking { clickText(getString(Res.string.common_replace_existing)) }
 
         assertEquals(
-            listOf("DOMAIN-SET,geosite:youtube,PROXY // YouTube", "GEOIP,private,DIRECT,skipi-disabled // Local", "FINAL,DIRECT"),
+            listOf("DOMAIN-SET,geosite:youtube,PROXY // YouTube", "# skipi-disabled: GEOIP,private,DIRECT // Local", "FINAL,DIRECT"),
             rules,
         )
     }

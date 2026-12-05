@@ -3,6 +3,7 @@
 
 package features.config
 
+import app.skipi.ui.config.SkipiTrafficConfigAddMenu
 import androidx.compose.foundation.background
 import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.components.AppWindowDialog
@@ -89,8 +90,6 @@ import features.subscription.usecase.toSubscriptionFetchOptions
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
 import app.skipi.ui.components.SkipiIcon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -120,7 +119,6 @@ import app.skipi.ui.layout.pageListPadding
 import app.skipi.ui.text.formatTemplate
 import utils.encodeBase64
 import utils.runCatchingCancellable
-import app.skipi.ui.components.AppEntriesMenu
 
 @OptIn(ExperimentalScrollBarApi::class)
 @Composable
@@ -181,7 +179,7 @@ fun TrafficConfigPage(
                 rawDocument = defaultSkipiTrafficConfigRaw(name = localizedName),
             ).also { createdId = it.profileId }.state
         }
-        navigator.push(Route.TrafficConfigEditor(createdId))
+        TrafficConfigEditSnapshots.close(createdId); navigator.push(Route.TrafficConfigEditor(createdId))
     }
 
     fun importConfigFromClipboard() {
@@ -344,7 +342,7 @@ fun TrafficConfigPage(
                 name = context.getString(R.string.configs_copy_name, config.name),
             ).also { duplicateId = it.profileId }.state
         }
-        navigator.push(Route.TrafficConfigEditor(duplicateId))
+        TrafficConfigEditSnapshots.close(duplicateId); navigator.push(Route.TrafficConfigEditor(duplicateId))
     }
 
     fun exportConfig(config: TrafficConfigState) {
@@ -413,7 +411,7 @@ fun TrafficConfigPage(
                 show = true,
                 onDismissRequest = { contextMenuConfig = null },
                 onRawEdit = { contextMenuConfig = null; navigator.push(Route.TrafficConfigRawEditor(config.id)) },
-                onUiEdit = { contextMenuConfig = null; navigator.push(Route.TrafficConfigEditor(config.id)) },
+                onUiEdit = { contextMenuConfig = null; TrafficConfigEditSnapshots.close(config.id); navigator.push(Route.TrafficConfigEditor(config.id)) },
                 onDuplicate = { contextMenuConfig = null; duplicateConfig(config) },
                 onExport = { contextMenuConfig = null; exportConfig(config) },
                 onExportBase64 = { contextMenuConfig = null; exportConfigBase64(config) },
@@ -422,27 +420,12 @@ fun TrafficConfigPage(
     }
 
     val addConfigMenu: @Composable () -> Unit = {
-        AppEntriesMenu(
+        SkipiTrafficConfigAddMenu(
             show = showAddMenu,
-            entries = listOf(
-                DropdownEntry(
-                    items = listOf(
-                        DropdownItem(
-                            text = stringResource(R.string.configs_add_new),
-                            onClick = { showAddMenu = false; createConfig() },
-                        ),
-                        DropdownItem(
-                            text = stringResource(R.string.configs_import_clipboard),
-                            onClick = { showAddMenu = false; importConfigFromClipboard() },
-                        ),
-                        DropdownItem(
-                            text = stringResource(R.string.configs_import_url),
-                            onClick = { showAddMenu = false; showUrlImportDialog = true },
-                        ),
-                    ),
-                ),
-            ),
             onDismissRequest = { showAddMenu = false },
+            onCreate = { showAddMenu = false; createConfig() },
+            onImportClipboard = { showAddMenu = false; importConfigFromClipboard() },
+            onImportUrl = { showAddMenu = false; showUrlImportDialog = true },
         )
     }
 

@@ -48,6 +48,9 @@ private fun parseShadowrocketConfig(rawText: String): ShadowrocketConfigAnalysis
         if (activeSection.isBlank()) return@forEachIndexed
         sections.getOrPut(activeSection.lowercase()) { mutableListOf() }.add(line)
         if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith(";")) {
+            if (activeSection.equals("rule", ignoreCase = true)) {
+                parseDisabledRuleComment(lineNumber, trimmed, line)?.let(rules::add)
+            }
             return@forEachIndexed
         }
 
@@ -125,6 +128,16 @@ internal fun parseGeneralLine(line: String): Pair<String, String>? {
     val key = line.substring(0, separatorIndex).trim()
     val value = line.substring(separatorIndex + 1).trim()
     return key.takeIf(String::isNotEmpty)?.let { it to value }
+}
+
+private val DisabledRuleComment = Regex("""^[#;]\s*$DisabledRuleOption\s*:\s*(.+)$""", RegexOption.IGNORE_CASE)
+
+/** A rule switched off by being commented out with the SKIPI marker; any other comment is not a rule. */
+private fun parseDisabledRuleComment(lineNumber: Int, trimmed: String, raw: String): ShadowrocketRule? {
+    val body = DisabledRuleComment.find(trimmed)?.groupValues?.get(1) ?: return null
+    val rule = parseRuleLine(lineNumber, body.trim(), raw) ?: return null
+    if (rule.isDisabled) return rule
+    return rule.copy(option = listOfNotNull(rule.option, DisabledRuleOption).joinToString(", "))
 }
 
 private fun parseRuleLine(

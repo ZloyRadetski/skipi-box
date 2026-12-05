@@ -46,4 +46,23 @@ internal class DesktopTrafficConfigEditorProfileStore(
         }
         return found
     }
+
+    override fun restore(profile: TrafficConfigState): Boolean {
+        var found = false
+        onTransformConfigLibrary { latest ->
+            val current = latest.configs.firstOrNull { it.id == profile.id }
+                ?: return@onTransformConfigLibrary latest
+            found = true
+            TrafficConfigLibraryOperations.update(
+                library = latest,
+                id = profile.id,
+                name = profile.name,
+                content = profile.rawConfig,
+                sourceUrl = profile.sourceUrl,
+                updateLocked = profile.updateLocked,
+                lastUpdatedAtMillis = current.lastUpdatedAtMillis,
+            )
+        }
+        return found
+    }
 }

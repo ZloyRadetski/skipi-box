@@ -197,6 +197,9 @@ internal fun readAppState(preferences: SharedPreferences): AppState {
         ) ?: defaults.tunTcpUserTimeout,
         nextProxyServerId = preferences.getInt(KeyNextProxyServerId, defaults.nextProxyServerId),
         selectedProxyServerId = preferences.getInt(KeySelectedProxyServerId, defaults.selectedProxyServerId),
+        pinnedProxyServerIds = preferences.getStringSet(KeyPinnedProxyServerIds, null)
+            ?.mapNotNullTo(mutableSetOf(), String::toIntOrNull)
+            ?: defaults.pinnedProxyServerIds,
         proxyServerListSort = preferences.getInt(KeyProxyServerListSort, defaults.proxyServerListSort),
         subscriptionPingMode = preferences.getInt(KeySubscriptionPingMode, defaults.subscriptionPingMode),
         subscriptionPingUrl = preferences.getString(KeySubscriptionPingUrl, defaults.subscriptionPingUrl)

@@ -533,6 +533,33 @@ private fun deleteServersByIds(
     }
 }
 
+/** Deletes the servers picked on Home, with the same stop-sensitive flow as the other bulk deletions. */
+internal fun deleteSelectedProxyServers(
+    serverIds: Set<Int>,
+    stateStore: AndroidAppStateStore,
+    updateAppState: ((AppState) -> AppState) -> Unit,
+    proxyServiceUseCase: ProxyServiceUseCase,
+    tipNotifier: AndroidToastTipNotifier,
+    scope: CoroutineScope,
+    messages: ProxyServerListMessages,
+    serviceOperationInProgress: Boolean,
+    runProxyServiceOperation: (suspend () -> Unit) -> Unit,
+) {
+    deleteServersByIds(
+        serverIds = serverIds,
+        stateStore = stateStore,
+        updateAppState = updateAppState,
+        proxyServiceUseCase = proxyServiceUseCase,
+        tipNotifier = tipNotifier,
+        scope = scope,
+        deletedTemplate = messages.allServersDeletedTemplate,
+        emptyMessage = messages.noServersToDelete,
+        serviceStoppedMessage = messages.serviceStopped,
+        serviceOperationInProgress = serviceOperationInProgress,
+        runProxyServiceOperation = runProxyServiceOperation,
+    )
+}
+
 private fun deleteDuplicateServers(
     servers: List<ProxyServerState>,
     stateStore: AndroidAppStateStore,

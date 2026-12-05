@@ -26,7 +26,6 @@ import app.skipi.ui.theme.SkipiVisualProfile
 import app.skipi.ui.theme.resolveBaseAppearanceColors
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_delete
-import app.skipi.ui.resources.common_save
 import app.skipi.ui.resources.configs_rules_add
 import app.skipi.ui.resources.configs_rules_policy
 import app.skipi.ui.resources.configs_rules_title

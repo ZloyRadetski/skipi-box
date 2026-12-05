@@ -28,7 +28,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
-import app.seasonal.SeasonalEvent
 import app.skipi.ui.anim.rememberInfinitePulse
 import kotlinx.coroutines.delay
 import kotlin.time.TimeSource
@@ -86,7 +85,6 @@ fun SkipiAppBackground(
     blurPercent: Int = 0,
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
-    seasonalEvent: SeasonalEvent? = null,
     content: @Composable () -> Unit,
 ) {
     // The page is composed once, after the style switch: a `content()` inside each branch would leave and
@@ -112,7 +110,6 @@ fun SkipiAppBackground(
             else -> Unit
         }
         content()
-        if (seasonalEvent == SeasonalEvent.NewYear) NewYearOverlay(reduceMotion)
     }
 }
 

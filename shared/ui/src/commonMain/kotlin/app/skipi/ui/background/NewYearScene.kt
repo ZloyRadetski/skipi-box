@@ -94,6 +94,14 @@ fun garlandBulbs(
     }
 }
 
+/** Garland size in px: scales with the screen's density, so on dense phones the bulbs keep a usable physical size. */
+fun newYearGarlandUnit(minDimensionPx: Float, density: Float): Float =
+    density * (minDimensionPx / density / 400f).coerceIn(1.35f, 1.5f)
+
+/** Snow size in px: scales with the screen's density, so flakes keep their physical size on dense screens. */
+fun newYearSnowUnit(minDimensionPx: Float, density: Float): Float =
+    density * (minDimensionPx / density / 400f).coerceIn(0.8f, 1.6f)
+
 /** Brightness of a bulb, between 0.46 and 1; neighbouring bulbs are out of step. */
 fun twinkleAlpha(bulbIndex: Int, elapsedMillis: Long): Float {
     val angle = elapsedMillis.toDouble() / 1_600.0 * 2.0 * PI + bulbIndex * 1.7
@@ -102,7 +110,7 @@ fun twinkleAlpha(bulbIndex: Int, elapsedMillis: Long): Float {
 
 /**
  * The New Year decoration: a garland under the top edge and slow snow. It draws above the page and takes
- * no touches; with [reduceMotion] it stands still.
+ * no touches. With [reduceMotion] the garland stands still and there is no snow: flakes frozen in the air look broken.
  */
 @Composable
 fun NewYearOverlay(reduceMotion: Boolean, modifier: Modifier = Modifier) {
@@ -111,7 +119,7 @@ fun NewYearOverlay(reduceMotion: Boolean, modifier: Modifier = Modifier) {
     val elapsed = rememberDecorativeClock(enabled = !reduceMotion)
     val cache = remember { NewYearDrawCache() }
     Canvas(modifier.fillMaxSize().graphicsLayer { }) {
-        drawSnow(flakes, elapsed.value, cache)
+        if (!reduceMotion) drawSnow(flakes, elapsed.value, cache)
         drawGarland(elapsed.value, cache)
     }
 }
@@ -226,8 +234,8 @@ private val WireLight = Color(0xFF2F7D4F)
 private fun snowflakeRadius(flake: SnowflakeSpec, density: Float): Float = flake.radius * 0.7f * density
 
 private fun DrawScope.drawSnow(flakes: List<SnowflakeSpec>, elapsedMillis: Long, cache: NewYearDrawCache) {
-    val density = (size.minDimension / 400f).coerceIn(0.8f, 1.6f)
-    val glows = cache.snowGlows(flakes, density)
+    val unit = newYearSnowUnit(size.minDimension, density)
+    val glows = cache.snowGlows(flakes, unit)
     for (index in flakes.indices) {
         val flake = flakes[index]
         val progress = snowfallProgress(flake, elapsedMillis)
@@ -238,7 +246,7 @@ private fun DrawScope.drawSnow(flakes: List<SnowflakeSpec>, elapsedMillis: Long,
         val edge = (minOf(progress, 1f - progress) * 12f).coerceIn(0f, 1f)
         val alpha = (0.28f + 0.42f * depth) * edge
         val center = Offset((flake.x + sway) * size.width, progress * size.height)
-        val radius = snowflakeRadius(flake, density)
+        val radius = snowflakeRadius(flake, unit)
         translate(left = center.x, top = center.y) {
             drawCircle(
                 brush = glows[index],
@@ -258,7 +266,7 @@ private fun DrawScope.drawSnow(flakes: List<SnowflakeSpec>, elapsedMillis: Long,
                     Color.White.copy(alpha = alpha * 0.9f),
                     center + half,
                     center - half,
-                    strokeWidth = 0.9f * density,
+                    strokeWidth = 0.9f * unit,
                     cap = StrokeCap.Round,
                 )
             }
@@ -267,7 +275,7 @@ private fun DrawScope.drawSnow(flakes: List<SnowflakeSpec>, elapsedMillis: Long,
 }
 
 private fun DrawScope.drawGarland(elapsedMillis: Long, cache: NewYearDrawCache) {
-    val unit = (size.minDimension / 400f).coerceIn(0.8f, 1.5f)
+    val unit = newYearGarlandUnit(size.minDimension, density)
     val geometry = cache.garland(size.width, unit)
     drawPath(geometry.wire, color = WireDark, style = Stroke(width = 2.4f * unit, cap = StrokeCap.Round))
     drawPath(geometry.wire, color = WireLight, style = Stroke(width = 1.1f * unit, cap = StrokeCap.Round))

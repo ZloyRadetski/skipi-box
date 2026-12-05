@@ -3,6 +3,11 @@
 
 package app.skipi.ui.config
 
+import app.skipi.ui.resources.configs_import_clipboard
+import app.skipi.ui.resources.configs_import_file
+import app.skipi.ui.resources.configs_add_new
+import app.skipi.ui.components.SkipiMenuItem
+import app.skipi.ui.components.SkipiMenuIcons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,8 +38,6 @@ import app.skipi.ui.resources.configs_raw_edit
 import app.skipi.ui.resources.configs_source_url
 import app.skipi.ui.resources.configs_ui_edit
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -101,21 +104,21 @@ fun SkipiTrafficConfigContextMenu(
     onExport: () -> Unit,
     onExportBase64: () -> Unit,
 ) {
-    val items = listOf(
-        DropdownItem(text = stringResource(Res.string.configs_ui_edit), onClick = onUiEdit),
-        DropdownItem(text = stringResource(Res.string.configs_raw_edit), onClick = onRawEdit),
-        DropdownItem(text = stringResource(Res.string.configs_duplicate), onClick = onDuplicate),
-        DropdownItem(
-            text = stringResource(Res.string.configs_export_menu),
-            children = listOf(
-                DropdownItem(text = stringResource(Res.string.configs_export), onClick = onExport),
-                DropdownItem(text = stringResource(Res.string.configs_export_base64), onClick = onExportBase64),
-            ),
-        ),
-    )
     AppEntriesMenu(
         show = show,
-        entries = listOf(DropdownEntry(items = items)),
+        items = listOf(
+            SkipiMenuItem(title = stringResource(Res.string.configs_ui_edit), icon = SkipiMenuIcons.Edit, onClick = onUiEdit),
+            SkipiMenuItem(title = stringResource(Res.string.configs_raw_edit), icon = SkipiMenuIcons.Code, onClick = onRawEdit),
+            SkipiMenuItem(title = stringResource(Res.string.configs_duplicate), icon = SkipiMenuIcons.Duplicate, onClick = onDuplicate),
+            SkipiMenuItem(
+                title = stringResource(Res.string.configs_export_menu),
+                icon = SkipiMenuIcons.Export,
+                children = listOf(
+                    SkipiMenuItem(title = stringResource(Res.string.configs_export), icon = SkipiMenuIcons.File, onClick = onExport),
+                    SkipiMenuItem(title = stringResource(Res.string.configs_export_base64), icon = SkipiMenuIcons.Code, onClick = onExportBase64),
+                ),
+            ),
+        ),
         onDismissRequest = onDismissRequest,
     )
 }
@@ -130,15 +133,37 @@ fun SkipiTrafficConfigProxyGroupContextMenu(
 ) {
     AppEntriesMenu(
         show = show,
-        entries = listOf(
-            DropdownEntry(
-                items = listOf(
-                    DropdownItem(text = stringResource(Res.string.common_edit), onClick = onEdit),
-                    DropdownItem(text = stringResource(Res.string.configs_duplicate), onClick = onDuplicate),
-                    DropdownItem(text = stringResource(Res.string.common_delete), onClick = onDelete),
-                ),
-            ),
+        items = listOf(
+            SkipiMenuItem(title = stringResource(Res.string.common_edit), icon = SkipiMenuIcons.Edit, onClick = onEdit),
+            SkipiMenuItem(title = stringResource(Res.string.configs_duplicate), icon = SkipiMenuIcons.Duplicate, onClick = onDuplicate),
+            SkipiMenuItem(title = stringResource(Res.string.common_delete), icon = SkipiMenuIcons.Delete, onClick = onDelete),
         ),
+        onDismissRequest = onDismissRequest,
+    )
+}
+
+/** The menu of the "add configuration" button. [onImportFile] is offered by hosts that can open a file. */
+@Composable
+fun SkipiTrafficConfigAddMenu(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    onCreate: () -> Unit,
+    onImportClipboard: () -> Unit,
+    onImportUrl: () -> Unit,
+    onImportFile: (() -> Unit)? = null,
+) {
+    val create = stringResource(Res.string.configs_add_new)
+    val file = stringResource(Res.string.configs_import_file)
+    val clipboard = stringResource(Res.string.configs_import_clipboard)
+    val url = stringResource(Res.string.configs_import_url)
+    AppEntriesMenu(
+        show = show,
+        items = buildList {
+            add(SkipiMenuItem(title = create, icon = SkipiMenuIcons.Add, onClick = onCreate))
+            if (onImportFile != null) add(SkipiMenuItem(title = file, icon = SkipiMenuIcons.File, onClick = onImportFile))
+            add(SkipiMenuItem(title = clipboard, icon = SkipiMenuIcons.Paste, onClick = onImportClipboard))
+            add(SkipiMenuItem(title = url, icon = SkipiMenuIcons.Download, onClick = onImportUrl))
+        },
         onDismissRequest = onDismissRequest,
     )
 }

@@ -22,7 +22,10 @@ internal data class ServerRowContext(
     val busyActions: Set<ProxyHomeActionId>,
     val availableCopyFormats: Set<ProxyHomeCopyFormat>,
     val displayOptions: ProxyHomeDisplayOptions,
+    val markedServerIds: Set<String> = emptySet(),
 ) {
+    val selecting: Boolean get() = markedServerIds.isNotEmpty()
+
     fun canUse(actionId: ProxyHomeActionId): Boolean =
         canDispatchHomeAction(actionId, availableActions, busyActions)
 }
@@ -34,6 +37,7 @@ internal fun ProxyHomeUiState.toServerRowContext() = ServerRowContext(
     busyActions = busyActions,
     availableCopyFormats = availableCopyFormats,
     displayOptions = displayOptions,
+    markedServerIds = markedServerIds,
 )
 
 /**
@@ -65,8 +69,12 @@ internal fun serverMenuActionIds(
         }
         if (context.canUse(ProxyHomeActionId.EditServer)) add("edit")
         if (context.canUse(ProxyHomeActionId.DeleteServer)) add("delete")
-        if (server.isStrategyGroup && context.canUse(ProxyHomeActionId.OpenStrategyMemberPicker)) {
-            add("strategy-members")
+        if (context.canUse(ProxyHomeActionId.PinServer)) add(if (server.pinned) "unpin" else "pin")
+        if (
+            context.canUse(ProxyHomeActionId.DeleteServer) || context.canUse(ProxyHomeActionId.TestVisibleServers) ||
+            context.canUse(ProxyHomeActionId.PinServer)
+        ) {
+            add("select")
         }
         if (canMove && serverIndex > 0) add("move-up")
         if (canMove && serverIndex in 0 until (totalServers - 1)) add("move-down")

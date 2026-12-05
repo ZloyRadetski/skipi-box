@@ -14,6 +14,7 @@ class DesktopToolPageTest {
         assertEquals(DesktopToolTarget.SettingsPage(DesktopSettingsDestination.DnsLeakTest), SkipiTool.DnsLeakTest.desktopTarget())
         assertEquals(DesktopToolTarget.SettingsPage(DesktopSettingsDestination.IpInfo), SkipiTool.IpInfo.desktopTarget())
         assertEquals(DesktopToolTarget.SettingsPage(DesktopSettingsDestination.CoreLogs), SkipiTool.CoreLogs.desktopTarget())
+        assertEquals(DesktopToolTarget.SettingsPage(DesktopSettingsDestination.Checker), SkipiTool.Checker.desktopTarget())
     }
 
     @Test

@@ -10,6 +10,14 @@ import features.config.TrafficConfigAndroidSettings
 import features.config.TrafficConfigState
 import features.config.ShadowrocketConfigDiagnosticSeverity
 import features.config.analyzeShadowrocketConfig
+import features.config.SkipiProfileName
+import features.config.SkipiSection
+import features.config.profileNameComment
+import features.config.readSkipiProfileMetadata
+import features.config.withShadowrocketSectionValue
+import features.config.withSkipiSettingsInRawConfig
+import features.config.toSkipiConfigBoolean
+import features.config.DisabledRuleOption
 import features.config.RoutingTableRow
 import features.config.RuleRemarksSeparator
 import features.config.ShadowrocketRule
@@ -39,6 +47,12 @@ fun interface TrafficConfigEditorProfileStore {
         profileId: Int,
         transform: (TrafficConfigState) -> TrafficConfigState,
     ): Boolean
+
+    /**
+     * Puts [profile] back exactly as given. A host overrides this to write it as it is: [update] adds the settings the
+     * document leaves out, which a discarded edit must not do.
+     */
+    fun restore(profile: TrafficConfigState): Boolean = update(profile.id) { profile }
 }
 
 data class TrafficConfigProfileBasicsDraft(
@@ -111,14 +125,21 @@ class TrafficConfigEditorController(
         ipv6: Boolean,
         preferIpv6: Boolean,
     ): TrafficConfigEditorResult = update(profileId) { current ->
-        current.withGeneralOptions(ipv6 = ipv6, preferIpv6 = preferIpv6)
+        // Visiting a section must not rewrite the profile, or leaving it would look like an edit.
+        val general = current.rawConfig.analyzeShadowrocketConfig().general
+        fun written(key: String) = general[key].orEmpty().toSkipiConfigBoolean(false)
+        if (written("ipv6") == ipv6 && written("prefer-ipv6") == preferIpv6) {
+            current
+        } else {
+            current.withGeneralOptions(ipv6 = ipv6, preferIpv6 = preferIpv6)
+        }
     }
 
     fun saveDns(
         profileId: Int,
         settings: TrafficConfigAndroidSettings,
     ): TrafficConfigEditorResult = update(profileId) { current ->
-        current.withDnsOptions(settings)
+        if (settings == current.androidSettings) current else current.withDnsOptions(settings)
     }
 
     fun saveTunnel(
@@ -228,6 +249,16 @@ class TrafficConfigEditorController(
     }
 
     /** Saves an add/edit draft against the latest same-ID profile's raw document. */
+    /** Whether [draft] differs from the rule the editor was [opened] on; a new rule counts once it has a value. */
+    fun hasRuleChanges(opened: ShadowrocketRule?, draft: TrafficConfigRuleDraft): Boolean =
+        if (opened == null) {
+            draft.value.isNotBlank()
+        } else {
+            !opened.type.equals(draft.type, ignoreCase = true) ||
+                draft.value.trim() != opened.value.trim() ||
+                draft.policy.trim() != opened.policy.trim()
+        }
+
     fun saveRuleDraft(
         profileId: Int,
         draft: TrafficConfigRuleDraft,
@@ -241,14 +272,19 @@ class TrafficConfigEditorController(
             "${draft.type},${draft.value.trim()},${draft.policy}"
         }
         return update(profileId) { current ->
-            // The name of an edited rule is not part of the draft, so it is carried over from the latest line.
-            val remarks = draft.lineNumber?.let { lineNumber ->
-                current.rawConfig.analyzeShadowrocketConfig().rules.firstOrNull { it.lineNumber == lineNumber }?.remarks
-            }.orEmpty()
-            val line = if (remarks.isBlank()) line else "$line$RuleRemarksSeparator$remarks"
+            // The name, the options and the off switch are not part of the draft, so the latest line keeps them.
+            val edited = draft.lineNumber?.let { lineNumber ->
+                current.rawConfig.analyzeShadowrocketConfig().rules.firstOrNull { it.lineNumber == lineNumber }
+            }
+            val options = edited?.option.orEmpty().split(',').map(String::trim)
+                .filter { it.isNotEmpty() && !it.equals(DisabledRuleOption, ignoreCase = true) }
+            var written = (listOf(line) + options).joinToString(",")
+            val remarks = edited?.remarks.orEmpty()
+            if (remarks.isNotBlank()) written = "$written$RuleRemarksSeparator$remarks"
+            if (edited?.isDisabled == true) written = "# $DisabledRuleOption: ${written.trimStart()}"
             val updatedRaw = draft.lineNumber?.let { lineNumber ->
-                current.rawConfig.withShadowrocketRuleLine(lineNumber, line)
-            } ?: current.rawConfig.withShadowrocketRuleAdded(line)
+                current.rawConfig.withShadowrocketRuleLine(lineNumber, written)
+            } ?: current.rawConfig.withShadowrocketRuleAdded(written)
             current.copy(rawConfig = updatedRaw)
         }
     }
@@ -345,8 +381,45 @@ class TrafficConfigEditorController(
             it.severity == ShadowrocketConfigDiagnosticSeverity.Error
         }
         if (diagnostic != null) return TrafficConfigEditorResult.Rejected(diagnostic.message)
-        return update(profileId) { current -> current.copy(rawConfig = normalized) }
+        return update(profileId) { current ->
+            // Only a name that this edit changed renames: an old line must not undo a rename made elsewhere.
+            val renamed = normalized.profileNameComment()
+                ?.takeIf { it != current.rawConfig.profileNameComment() }
+                ?: normalized.readSkipiProfileMetadata().name
+                    ?.takeIf { it != current.rawConfig.readSkipiProfileMetadata().name }
+            if (renamed == null) {
+                current.copy(rawConfig = normalized)
+            } else {
+                current.copy(
+                    name = renamed,
+                    rawConfig = normalized.withShadowrocketSectionValue(SkipiSection, SkipiProfileName, renamed),
+                )
+            }
+        }
     }
+
+    /** Whether [current], with the not yet saved [draft], differs from the profile as the editor [opened] it. */
+    fun hasChanges(
+        opened: TrafficConfigState,
+        current: TrafficConfigState,
+        draft: TrafficConfigProfileBasicsDraft? = null,
+    ): Boolean {
+        val edited = draft?.let {
+            current.withProfileBasics(
+                name = it.name,
+                sourceUrl = it.sourceUrl,
+                updateLocked = it.updateLocked,
+                autoUpdate = it.autoUpdate,
+                updateInterval = it.updateInterval,
+                resourceAutoUpdate = it.resourceAutoUpdate,
+                resourceUpdateInterval = it.resourceUpdateInterval,
+            )
+        } ?: current
+        return edited.withSkipiSettingsInRawConfig() != opened.withSkipiSettingsInRawConfig()
+    }
+
+    /** Puts the profile back as the editor opened it. */
+    fun restore(opened: TrafficConfigState): TrafficConfigEditorResult = reporting { store.restore(opened) }
 
     fun saveBasicsThenNavigate(
         profileId: Int,
@@ -433,8 +506,10 @@ class TrafficConfigEditorController(
     private fun update(
         profileId: Int,
         transform: (TrafficConfigState) -> TrafficConfigState,
-    ): TrafficConfigEditorResult = try {
-        if (store.update(profileId, transform)) TrafficConfigEditorResult.Saved else TrafficConfigEditorResult.Missing
+    ): TrafficConfigEditorResult = reporting { store.update(profileId, transform) }
+
+    private fun reporting(write: () -> Boolean): TrafficConfigEditorResult = try {
+        if (write()) TrafficConfigEditorResult.Saved else TrafficConfigEditorResult.Missing
     } catch (failure: Exception) {
         val handler = onSaveFailure ?: throw failure
         handler(failure)

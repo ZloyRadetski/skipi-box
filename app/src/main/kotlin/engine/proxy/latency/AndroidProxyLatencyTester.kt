@@ -128,6 +128,21 @@ internal class AndroidProxyLatencyTester(
         val dataDir by lazy { xrayDataDir(appState) }
     }
 
+    /**
+     * Whether [url] answers through [server], measured like a real-connection ping but with nothing recorded: the
+     * site checker asks this of servers that are not connected. Milliseconds, or null when nothing answered. A
+     * balancer is many servers and is not measured.
+     */
+    suspend fun measureUrl(
+        appState: AppState,
+        server: ProxyServerState,
+        url: String,
+        environment: ProbeEnvironment,
+    ): Long? = withContext(Dispatchers.IO) {
+        if (server.server is StrategyGroup) return@withContext null
+        realConnectionLatency(appState.copy(subscriptionPingUrl = url), server, null, null, environment).takeIf { it >= 0 }
+    }
+
     /** Writes the debounced ping cache now; call when a latency run ends. */
     fun flushPingCache() {
         ProxyPingResultCache.flush(appContext)

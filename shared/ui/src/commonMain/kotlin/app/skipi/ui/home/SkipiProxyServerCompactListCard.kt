@@ -4,6 +4,12 @@
 package app.skipi.ui.home
 
 import app.skipi.ui.components.onSecondaryClick
+import androidx.compose.ui.platform.testTag
+import org.jetbrains.compose.resources.stringResource
+import app.skipi.ui.resources.home_server_pinned
+import app.skipi.ui.resources.Res
+import app.skipi.ui.components.SkipiMenuIcons
+import app.skipi.ui.components.SkipiIcon
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -21,7 +27,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -64,12 +74,19 @@ data class SkipiProxyServerCompactListCardState(
     val progressColor: Color,
     val isStrategyGroup: Boolean,
     val isDragging: Boolean,
+    /** Null outside selection mode, otherwise whether this row is picked. */
+    val marked: Boolean? = null,
+    val pinned: Boolean = false,
+    /** The row menu is open: the row is highlighted so it is clear whose menu it is. */
+    val menuOpen: Boolean = false,
 )
 
 data class SkipiProxyServerCompactListCardColors(
     val surface: Color,
     val selectedSurface: Color,
 )
+
+internal const val PinnedServerMarkTag = "pinned-server-mark"
 
 /**
  * Shared compact Home server card.
@@ -95,6 +112,10 @@ fun SkipiProxyServerCompactListCard(
     // One row thickness everywhere: manual servers, strategy groups and subscription servers match.
     val compactCardHeight = if (state.isStrategyGroup) 58.dp else 66.dp
 
+    // The gesture detector outlives a recomposition, so it must call the latest callbacks.
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -107,17 +128,22 @@ fun SkipiProxyServerCompactListCard(
         Card(
             modifier = Modifier
                 .matchParentSize()
-                .onSecondaryClick { onLongPress(it) }
-                .pointerInput(onSelect, onLongPress) {
+                .onSecondaryClick { currentOnLongPress(it) }
+                .pointerInput(Unit) {
                     detectTapGestures(
-                        onTap = { onSelect() },
-                        onLongPress = onLongPress,
+                        onTap = { currentOnSelect() },
+                        onLongPress = { currentOnLongPress(it) },
                     )
                 }
                 // Screen readers and tests reach the row menu through the standard long-click action.
-                .semantics { onLongClick { onLongPress(Offset.Zero); true } },
+                .semantics {
+                    state.marked?.let { selected = it }
+                    onLongClick { currentOnLongPress(Offset.Zero); true }
+                },
             colors = CardDefaults.defaultColors(
                 color = when {
+                    state.marked == true -> state.progressColor.copy(alpha = 0.18f)
+                    state.menuOpen -> state.progressColor.copy(alpha = 0.12f)
                     state.selected -> colors.selectedSurface
                     state.inSubscriptionGroup -> Color.Transparent
                     else -> colors.surface
@@ -129,6 +155,10 @@ fun SkipiProxyServerCompactListCard(
                 modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                state.marked?.let { marked ->
+                    Checkbox(checked = marked, onCheckedChange = null)
+                    Spacer(Modifier.width(SkipiTheme.spacing.small))
+                }
                 SkipiProxyServerFlagBadge(
                     flag = state.flag,
                     fallbackPainter = fallbackBadgePainter,
@@ -142,15 +172,28 @@ fun SkipiProxyServerCompactListCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = state.title,
-                        style = SkipiTheme.typography.titleSmall,
-                        fontSize = if (state.inSubscriptionGroup) 14.sp else SkipiTheme.typography.titleSmall.fontSize,
-                        fontWeight = titleFontWeight,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = state.title,
+                            modifier = Modifier.weight(1f),
+                            style = SkipiTheme.typography.titleSmall,
+                            fontSize = if (state.inSubscriptionGroup) 14.sp else SkipiTheme.typography.titleSmall.fontSize,
+                            fontWeight = titleFontWeight,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        // At the end of the title line, so it sits above the ping of the line below.
+                        if (state.pinned) {
+                            Spacer(Modifier.width(SkipiTheme.spacing.small))
+                            SkipiIcon(
+                                imageVector = SkipiMenuIcons.Pin,
+                                contentDescription = stringResource(Res.string.home_server_pinned),
+                                modifier = Modifier.size(14.dp).testTag(PinnedServerMarkTag),
+                                fallbackTint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

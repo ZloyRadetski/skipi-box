@@ -10,8 +10,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import app.skipi.app.model.SubscriptionCatalog
+import app.skipi.ui.resources.common_save
 import app.skipi.ui.resources.Res
-import app.skipi.ui.resources.common_edit
+import app.skipi.ui.resources.common_edit_short
 import app.skipi.ui.resources.proxy_editor_chain_member
 import app.skipi.ui.resources.proxy_editor_chain_member_unselected
 import app.skipi.ui.resources.proxy_editor_strategy_group_all_groups
@@ -41,7 +42,7 @@ class DesktopChainMemberEligibilityScreenIntegrationTest {
 
     @Test
     fun chainMemberDropdownOffersOrdinaryManualAndOrphanServersButExcludesAllCompositeServers() = runBlocking {
-        val editLabel = getString(Res.string.common_edit)
+        val editLabel = getString(Res.string.common_edit_short)
         val memberOneLabel = getString(Res.string.proxy_editor_chain_member).replace("{index}", "1")
         val unselectedMemberLabel = getString(Res.string.proxy_editor_chain_member_unselected)
         val summaryTemplate = getString(Res.string.proxy_server_list_strategy_group_summary)
@@ -179,6 +180,9 @@ class DesktopChainMemberEligibilityScreenIntegrationTest {
             longClickRow(scene, targetChainName)
             clickClickableTextAction(scene, editLabel)
             assertNotNull(awaitVisibleText(scene, memberOneLabel), "Editing the target should show its first hop selector")
+            // Leaving the editor asks about the changes, so its top bar has no save mark.
+            val saveLabel = getString(Res.string.common_save)
+            assertFalse(allNodes(scene).any { it.hasContentDescription(saveLabel) }, "The server editor should offer no save mark")
             assertNotNull(awaitVisibleText(scene, unselectedMemberLabel), "The target's first hop should start unselected")
 
             clickClickableTextAction(scene, unselectedMemberLabel)

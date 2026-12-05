@@ -5,9 +5,7 @@
 
 package features.proxy.server.editor
 
-import androidx.navigationevent.compose.rememberNavigationEventState
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.NavigationEventInfo
+import app.navigation.PageBackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -181,10 +179,7 @@ fun StrategyGroupMemberSelectorPage(
         emptyGroupMessage = stringResource(R.string.proxy_editor_strategy_group_no_servers),
         onSave = { ids, wholeGroupIds -> navigator.setResult(resultKey, StrategyGroupMemberSelectionResult(ids, wholeGroupIds)) },
         platformBackHandler = { back ->
-            NavigationBackHandler(
-                state = rememberNavigationEventState(NavigationEventInfo.None),
-                onBackCompleted = back,
-            )
+            PageBackHandler(back)
         },
     )
 }

@@ -106,6 +106,7 @@ fun ProxyHomeScreen(
     pinnedTools: List<SkipiTool> = emptyList(),
     onOpenPinnedTool: (SkipiTool) -> Unit = {},
     extraPinnedActions: List<SkipiNavigationAction> = emptyList(),
+    platformBackHandler: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
     val state by store.uiState.collectAsState()
 
@@ -124,6 +125,7 @@ fun ProxyHomeScreen(
         pinnedTools = pinnedTools,
         onOpenPinnedTool = onOpenPinnedTool,
         extraPinnedActions = extraPinnedActions,
+        platformBackHandler = platformBackHandler,
     )
 }
 
@@ -152,6 +154,8 @@ fun ProxyHomeScreenContent(
     onOpenPinnedTool: (SkipiTool) -> Unit = {},
     /** Switches shown with the pinned tools in that menu: they do something instead of opening a page. */
     extraPinnedActions: List<SkipiNavigationAction> = emptyList(),
+    /** Lets the host's back gesture leave selection mode. */
+    platformBackHandler: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
 val easterEgg = rememberHeaderEasterEggState()
     val windowClass = SkipiTheme.windowClass
@@ -222,17 +226,19 @@ val easterEgg = rememberHeaderEasterEggState()
     ).map { id ->
         when (id) {
             "add-subscription" ->
-                SkipiProxyHomeHeaderAction(id, stringResource(Res.string.home_action_add_subscription))
+                SkipiProxyHomeHeaderAction(id, stringResource(Res.string.home_action_add_subscription), icon = homeMenuActionIcon(id))
             "add-server" -> SkipiProxyHomeHeaderAction(
                 id = id,
                 title = stringResource(Res.string.home_action_add_server),
+                icon = homeMenuActionIcon(id),
                 children = state.availableServerKinds.map { kind ->
-                    SkipiProxyHomeHeaderAction("server:" + kind.name, serverKindTitle(kind))
+                    SkipiProxyHomeHeaderAction("server:" + kind.name, serverKindTitle(kind), icon = homeMenuActionIcon("server:" + kind.name))
                 },
             )
             else -> SkipiProxyHomeHeaderAction(
                 id,
                 importSourceTitle(ProxyHomeImportSource.valueOf(id.substringAfter("import:"))),
+                icon = homeMenuActionIcon(id),
             )
         }
     }
@@ -242,29 +248,41 @@ val easterEgg = rememberHeaderEasterEggState()
             if (canUseHomeAction(state, ProxyHomeActionId.RefreshSubscription)) {
                 add(SkipiProxyHomeHeaderAction(
                     id = "refresh-subscription",
+                    icon = homeMenuActionIcon("refresh-subscription"),
                     title = if (subscription.refreshing) refreshingSubscriptionTitle else refreshSubscriptionTitle,
                     enabled = !subscription.refreshing && ProxyHomeActionId.RefreshSubscription !in state.busyActions,
                 ))
             }
         }
         if (canUseHomeAction(state, ProxyHomeActionId.RefreshAllSubscriptions)) {
-            add(SkipiProxyHomeHeaderAction("refresh-all-subscriptions", stringResource(Res.string.proxy_server_list_update_subscriptions)))
+            add(SkipiProxyHomeHeaderAction(
+                "refresh-all-subscriptions",
+                stringResource(Res.string.proxy_server_list_update_subscriptions),
+                icon = homeMenuActionIcon("refresh-all-subscriptions"),
+            ))
         }
         if (canUseHomeAction(state, ProxyHomeActionId.SetSort)) {
             add(SkipiProxyHomeHeaderAction(
                 id = "sort",
+                icon = homeMenuActionIcon("sort"),
                 title = stringResource(Res.string.proxy_server_list_option_sort),
                 children = ProxyHomeSortMode.entries.map { mode ->
-                    SkipiProxyHomeHeaderAction("sort:" + mode.name, sortModeTitle(mode), selected = state.sortMode == mode)
+                    SkipiProxyHomeHeaderAction(
+                        "sort:" + mode.name,
+                        sortModeTitle(mode),
+                        selected = state.sortMode == mode,
+                        icon = homeMenuActionIcon("sort:" + mode.name),
+                    )
                 },
             ))
         }
         if (canUseHomeAction(state, ProxyHomeActionId.RunServerTool) && state.availableServerTools.isNotEmpty()) {
             add(SkipiProxyHomeHeaderAction(
                 id = "server-tools",
+                icon = homeMenuActionIcon("server-tools"),
                 title = stringResource(Res.string.common_more),
                 children = state.availableServerTools.map { tool ->
-                    SkipiProxyHomeHeaderAction("tool:" + tool.name, serverToolTitle(tool))
+                    SkipiProxyHomeHeaderAction("tool:" + tool.name, serverToolTitle(tool), icon = homeMenuActionIcon("tool:" + tool.name))
                 },
             ))
         }
@@ -372,6 +390,7 @@ val easterEgg = rememberHeaderEasterEggState()
         state.busyActions,
         state.availableCopyFormats,
         state.displayOptions,
+        state.markedServerIds,
     ) { state.toServerRowContext() }
     val hasAnyServers = remember(state.pages, state.servers) {
         state.pages.any { it.servers.isNotEmpty() } || state.servers.isNotEmpty()
@@ -457,6 +476,12 @@ val easterEgg = rememberHeaderEasterEggState()
             )
 
             Spacer(Modifier.height(SkipiTheme.spacing.small))
+
+            if (state.markedServerIds.isNotEmpty()) {
+                platformBackHandler { send(ProxyHomeAction.ClearServerMarks) }
+                HomeServerSelectionBar(state = state, onAction = send)
+                Spacer(Modifier.height(SkipiTheme.spacing.small))
+            }
 
             if (isWide) {
                 val wideList: @Composable (Modifier) -> Unit = { listModifier ->
@@ -670,7 +695,7 @@ val easterEgg = rememberHeaderEasterEggState()
                         HorizontalPager(
                             state = pagerState,
                             modifier = phoneListModifier,
-                            userScrollEnabled = state.subscriptionSwipeEnabled,
+                            userScrollEnabled = state.subscriptionSwipeEnabled && state.markedServerIds.isEmpty(),
                             verticalAlignment = Alignment.Top,
                             pageSpacing = SkipiTheme.spacing.medium,
                             beyondViewportPageCount = 0,
@@ -700,7 +725,7 @@ val easterEgg = rememberHeaderEasterEggState()
             }
         }
         // The wide layout has no floating button. The dock spans the screen so the button can rest anywhere on it.
-        if (!isWide) {
+        if (!isWide && state.markedServerIds.isEmpty()) {
             FloatingToolbarDock(
                 position = state.displayOptions.floatingButtonPosition,
                 onPositionChange = onFloatingButtonPositionChange,

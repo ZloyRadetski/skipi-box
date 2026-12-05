@@ -4,6 +4,7 @@
 package app.skipi.ui.background
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,3 +38,6 @@ fun rememberSeasonalEvent(
     }
     return activeSeasonalEvent(day.month, day.dayOfMonth, enabled)
 }
+
+/** The active seasonal event for the whole app, so decorations deep in a page can follow it without a parameter. */
+val LocalSeasonalEvent = compositionLocalOf<SeasonalEvent?> { null }

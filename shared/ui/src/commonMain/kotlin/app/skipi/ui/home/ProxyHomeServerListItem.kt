@@ -3,6 +3,14 @@
 
 package app.skipi.ui.home
 
+import app.skipi.ui.resources.common_edit_short
+import app.skipi.ui.components.SkipiContentIcon
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -37,10 +45,12 @@ import app.skipi.ui.resources.home_latency_milliseconds
 import app.skipi.ui.resources.home_move_down
 import app.skipi.ui.resources.home_move_up
 import app.skipi.ui.resources.home_ping_server
+import app.skipi.ui.resources.home_pin_server
+import app.skipi.ui.resources.home_select_server
+import app.skipi.ui.resources.home_unpin_server
 import app.skipi.ui.resources.proxy_server_list_latency_failed
 import app.skipi.ui.resources.home_server_testing_latency
 import app.skipi.ui.resources.home_show_qr_code
-import app.skipi.ui.resources.proxy_editor_strategy_group_select_servers
 import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.server.display.ProtocolColorUtils
 import app.skipi.ui.theme.SkipiTheme
@@ -56,7 +66,9 @@ internal fun serverMenuActionTitle(id: String): String = when {
     id == "show-qr" -> stringResource(Res.string.home_show_qr_code)
     id == "edit" -> stringResource(Res.string.common_edit)
     id == "delete" -> stringResource(Res.string.common_delete)
-    id == "strategy-members" -> stringResource(Res.string.proxy_editor_strategy_group_select_servers)
+    id == "select" -> stringResource(Res.string.home_select_server)
+    id == "pin" -> stringResource(Res.string.home_pin_server)
+    id == "unpin" -> stringResource(Res.string.home_unpin_server)
     id == "move-up" -> stringResource(Res.string.home_move_up)
     else -> stringResource(Res.string.home_move_down)
 }
@@ -74,9 +86,59 @@ internal fun handleServerMenuAction(
         actionId == "show-qr" -> onAction(ProxyHomeAction.ShowServerQr(server.id))
         actionId == "edit" -> onAction(ProxyHomeAction.EditServer(server.id))
         actionId == "delete" -> onAction(ProxyHomeAction.DeleteServer(server.id))
-        actionId == "strategy-members" -> onAction(ProxyHomeAction.OpenStrategyMemberPicker(server.id))
+        actionId == "select" -> onAction(ProxyHomeAction.ToggleServerMark(server.id))
+        actionId == "pin" -> onAction(ProxyHomeAction.SetServersPinned(listOf(server.id), pinned = true))
+        actionId == "unpin" -> onAction(ProxyHomeAction.SetServersPinned(listOf(server.id), pinned = false))
         actionId == "move-up" -> onAction(ProxyHomeAction.MoveServer(server.id, -1))
         actionId == "move-down" -> onAction(ProxyHomeAction.MoveServer(server.id, 1))
+    }
+}
+
+/** The parts of a server row menu, top to bottom. */
+internal data class ServerMenuLayout(val quick: List<String>, val rows: List<String>, val moves: List<String>)
+
+/** The frequent commands go side by side on top, "delete" ends the list, and the arrows stay at the very bottom. */
+internal fun serverMenuLayout(actionIds: List<String>): ServerMenuLayout {
+    val quick = listOf("ping", "edit", "pin", "unpin").filter { it in actionIds }
+    val moves = actionIds.filter { it == "move-up" || it == "move-down" }
+    val rows = (actionIds - quick.toSet() - moves.toSet())
+        .sortedBy { id -> if (id == "select") 0 else if (id == "delete") 2 else 1 }
+    return ServerMenuLayout(quick, rows, moves)
+}
+
+@Composable
+private fun MenuDivider() {
+    Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(SkipiTheme.colors.outline.copy(alpha = 0.2f)))
+}
+
+@Composable
+private fun ServerMenuQuickActions(actionIds: List<String>, onClick: (String) -> Unit) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            actionIds.forEach { actionId ->
+                Column(
+                    modifier = Modifier.weight(1f).clickable { onClick(actionId) }.padding(vertical = 8.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SkipiContentIcon(
+                        imageVector = serverMenuActionIcon(actionId),
+                        contentDescription = null,
+                        fallbackTint = SkipiTheme.colors.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        // A third of the menu does not fit "Edit" in every language.
+                        text = if (actionId == "edit") stringResource(Res.string.common_edit_short) else serverMenuActionTitle(actionId),
+                        color = SkipiTheme.colors.onSurface,
+                        style = SkipiTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        MenuDivider()
     }
 }
 
@@ -124,6 +186,7 @@ internal fun ServerListItem(
                 transportTextColor = Color.White.copy(alpha = 0.9f),
                 transportContainerColor = Color(0xFF40505A).copy(alpha = 0.5f),
                 selected = server.selected,
+                marked = if (context.selecting) server.id in context.markedServerIds else null,
                 inSubscriptionGroup = inSubscriptionGroup,
                 latencyText = latencyText,
                 latencyTesting = server.latencyTesting,
@@ -131,6 +194,8 @@ internal fun ServerListItem(
                 progressColor = SkipiTheme.colors.accent,
                 isStrategyGroup = server.isStrategyGroup,
                 isDragging = isDragging,
+                pinned = server.pinned,
+                menuOpen = menuExpanded,
             ),
             colors = SkipiProxyServerCompactListCardColors(
                 surface = SkipiTheme.colors.surface,
@@ -138,19 +203,32 @@ internal fun ServerListItem(
             ),
             titleFontWeight = themedFontWeight(FontWeight.SemiBold),
             latencyFontWeight = themedFontWeight(FontWeight.Medium),
-            onSelect = { onAction(ProxyHomeAction.SelectServer(server.id)) },
+            // While servers are being picked, both gestures pick: no row menu, no change of the active server.
+            onSelect = {
+                onAction(
+                    if (context.selecting) ProxyHomeAction.ToggleServerMark(server.id)
+                    else ProxyHomeAction.SelectServer(server.id),
+                )
+            },
             onLongPress = {
-                menuComposed = true
-                menuExpanded = true
+                if (context.selecting) {
+                    onAction(ProxyHomeAction.ToggleServerMark(server.id))
+                } else {
+                    menuComposed = true
+                    menuExpanded = true
+                }
             },
             overlay = {
                 val menuActions = if (menuComposed) serverMenuActionIds(server, context, serverIndex, totalServers) else emptyList()
                 if (menuActions.isNotEmpty()) {
-                    val moves = menuActions.filter { it == "move-up" || it == "move-down" }
-                    val commandItems = (menuActions - moves.toSet()).map { actionId ->
+                    val layout = serverMenuLayout(menuActions)
+                    val moves = layout.moves
+                    val commandItems = layout.rows.map { actionId ->
                         SkipiMenuItem(
                             title = serverMenuActionTitle(actionId),
+                            icon = serverMenuActionIcon(actionId),
                             key = actionId,
+                            destructive = actionId == "delete",
                             onClick = { handleServerMenuAction(actionId, server, onAction) },
                         )
                     }
@@ -159,9 +237,18 @@ internal fun ServerListItem(
                         onDismissRequest = { menuExpanded = false },
                         sections = listOf(SkipiMenuSection(commandItems)),
                         closeOnSelection = true,
+                        header = if (layout.quick.isEmpty()) null else {
+                            {
+                                ServerMenuQuickActions(layout.quick) { actionId ->
+                                    menuExpanded = false
+                                    handleServerMenuAction(actionId, server, onAction)
+                                }
+                            }
+                        },
                         // Up and down sit side by side. Arrows alone: two labelled items never fit the menu's width.
                         footer = if (moves.isEmpty()) null else {
                             {
+                            MenuDivider()
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 moves.forEach { actionId ->
                                     val title = serverMenuActionTitle(actionId)

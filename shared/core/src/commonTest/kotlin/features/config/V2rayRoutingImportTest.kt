@@ -145,7 +145,7 @@ class V2rayRoutingImportTest {
 
         assertEquals(
             listOf("DOMAIN-SUFFIX,old.com,DIRECT", "DST-PORT,22,DIRECT", "DOMAIN-SUFFIX,new.com,PROXY", "IP-CIDR,10.0.0.0/8,DIRECT", "FINAL,CONFIG:2"),
-            rulesOf(result.document).map { it.toShadowrocketLine().substringBefore(" //").substringBefore(",skipi-disabled") },
+            rulesOf(result.document).map { it.toShadowrocketLine().substringBefore(" //").removePrefix("# skipi-disabled: ") },
         )
         assertEquals(listOf("Old", "", "New", "Off", ""), rulesOf(result.document).map { it.remarks })
         assertEquals(2, result.added)

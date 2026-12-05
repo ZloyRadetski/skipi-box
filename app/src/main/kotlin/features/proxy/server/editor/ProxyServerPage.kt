@@ -3,6 +3,7 @@
 
 package features.proxy.server.editor
 
+import app.skipi.ui.config.unsavedChangesBack
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,9 +46,7 @@ import app.skipi.ui.server.validation.rememberProxyServerValidationMessageResolv
 import features.subscription.toSubscriptionGroupUiState
 import kotlinx.coroutines.launch
 import ui.clipboard.setPlainText
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
+import app.navigation.PageBackHandler
 import app.skipi.app.store.SharedApplicationAction
 import app.skipi.ui.components.DeleteConfirmationDialog
 import app.skipi.ui.text.formatTemplate
@@ -119,7 +118,7 @@ fun ProxyServerPage(
     fun hasChanges(): Boolean {
         if (psEdit is StrategyGroup && strategyGroupMemberIds != (ps as? StrategyGroup)?.proxyServerIds.orEmpty()) return true
         if (psEdit is StrategyGroup && strategyGroupWholeGroupIds != (ps as? StrategyGroup)?.effectiveWholeGroupIds().orEmpty()) return true
-        return ProxyServerEditorController.hasChanges(ps, psEdit)
+        return ProxyServerEditorController.hasChanges(ps, psEdit, isNewRecord = serverId == null || serverId < 0)
     }
 
     fun saveProxyServer() {
@@ -168,9 +167,8 @@ fun ProxyServerPage(
         }
     }
 
-    // Leaving saves the draft. A draft that cannot be saved says why and offers to discard it, so the
-    // editor never traps the user.
-    fun requestBack() {
+    // A draft that cannot be saved says why and offers to discard it, so the editor never traps the user.
+    fun saveDraft() {
         if (!hasChanges()) {
             navigator.pop()
             return
@@ -184,10 +182,12 @@ fun ProxyServerPage(
         }
     }
 
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        onBackCompleted = ::requestBack,
+    val requestBack = unsavedChangesBack(
+        hasChanges = ::hasChanges,
+        onSave = ::saveDraft,
+        onDiscard = navigator::pop,
     )
+    PageBackHandler(requestBack)
 
     val groupOptions = remember(appState.subscriptionGroups, allGroupsLabel, defaultGroupName) {
         projectProxyServerEditorGroupOptions(
@@ -236,8 +236,7 @@ fun ProxyServerPage(
         showDiscardConfirmation = editorUiState.showDiscardConfirmation,
         showFullValidationWarning = editorUiState.showFullValidationWarning,
         discardReason = editorUiState.discardReason,
-        onSave = ::requestBack,
-        onRequestBack = ::requestBack,
+        onRequestBack = requestBack,
         onConfirmDiscard = {
             editorUiState.dismissDiscardConfirmation()
             navigator.pop()

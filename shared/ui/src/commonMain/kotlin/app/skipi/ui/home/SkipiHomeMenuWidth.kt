@@ -25,6 +25,9 @@ import kotlin.math.roundToInt
 /** The widest a menu is allowed to be; longer row text wraps. The same 280 dp as Material's menus. */
 internal val MenuMaxWidth = 280.dp
 
+/** The narrowest a menu is: short rows ("1s", "Edit") must not make a thin strip. */
+internal val MenuMinWidth = 200.dp
+
 internal class MenuLevelWidths {
     private val measured = mutableStateMapOf<String, Int>()
 
@@ -51,7 +54,8 @@ internal fun menuLevelConstraints(incoming: Constraints, naturalWidth: Int): Con
 internal fun Modifier.reportMenuLevelWidth(widths: MenuLevelWidths, levelKey: String): Modifier =
     layout { measurable, constraints ->
         // A row wider than the cap wraps (two lines) instead of being laid out on one line and cut by the surface.
-        val natural = measurable.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(MenuMaxWidth.roundToPx())
+        val natural = measurable.maxIntrinsicWidth(Constraints.Infinity)
+            .coerceIn(MenuMinWidth.roundToPx(), MenuMaxWidth.roundToPx())
         widths.report(levelKey, natural)
         val placeable = measurable.measure(menuLevelConstraints(constraints, natural))
         // The size reported to the parent still follows the surface; whatever is wider is clipped by it.

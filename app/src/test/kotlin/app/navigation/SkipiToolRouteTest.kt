@@ -14,6 +14,7 @@ class SkipiToolRouteTest {
         assertEquals(Route.DnsLeakTest, SkipiTool.DnsLeakTest.route(activeTrafficConfigId = 7))
         assertEquals(Route.IpInfo, SkipiTool.IpInfo.route(activeTrafficConfigId = 7))
         assertEquals(Route.CoreLogs, SkipiTool.CoreLogs.route(activeTrafficConfigId = 7))
+        assertEquals(Route.Checker, SkipiTool.Checker.route(activeTrafficConfigId = 7))
     }
 
     @Test

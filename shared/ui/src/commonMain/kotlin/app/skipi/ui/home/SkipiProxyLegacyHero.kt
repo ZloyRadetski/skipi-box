@@ -208,6 +208,15 @@ fun SkipiProxyHeroLegacyCard(
                             modifier = Modifier.size(buttonIconSize),
                         )
                     }
+                    SkipiSantaHat(
+                        buttonSize = buttonSize,
+                        modifier = Modifier.graphicsLayer {
+                            // The same scale as the button, so the hat moves with it.
+                            val scale = stateScale * breathScale * pressScale
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                    )
                 }
                 Spacer(Modifier.width(if (compact) 12.dp else 16.dp))
                 Column(

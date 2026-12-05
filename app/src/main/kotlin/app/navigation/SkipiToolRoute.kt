@@ -13,6 +13,7 @@ fun SkipiTool.route(activeTrafficConfigId: Int): Route = when (this) {
     SkipiTool.SpeedTest -> Route.SpeedTest
     SkipiTool.DnsLeakTest -> Route.DnsLeakTest
     SkipiTool.IpInfo -> Route.IpInfo
+    SkipiTool.Checker -> Route.Checker
     SkipiTool.CoreLogs -> Route.CoreLogs
     SkipiTool.RoutingRules -> Route.TrafficConfigSection(
         trafficConfigId = activeTrafficConfigId,

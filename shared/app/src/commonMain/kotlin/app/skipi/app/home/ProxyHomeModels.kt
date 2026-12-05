@@ -113,6 +113,8 @@ data class ProxyHomePresentation(
     val searchQuery: String = "",
     val isSearchVisible: Boolean = false,
     val collapsedSubscriptionGroupIds: Set<String> = emptySet(),
+    /** Servers picked for a joint action; the screen is in selection mode while this is not empty. */
+    val markedServerIds: Set<String> = emptySet(),
 )
 
 /** Reduces Home presentation actions without host or Compose dependencies. */
@@ -145,7 +147,14 @@ data class ProxyServerSummary(
     val searchText: String? = null,
     val sortKey: String? = null,
     val latencyErrorText: String? = null,
+    /** Kept at the top of its list in every sort order. */
+    val pinned: Boolean = false,
 )
+
+/** Marks the servers whose IDs the host keeps as pinned. */
+fun List<ProxyServerSummary>.withPinned(pinnedIds: Set<Int>): List<ProxyServerSummary> =
+    if (pinnedIds.isEmpty()) this
+    else map { server -> if (server.id.toIntOrNull() in pinnedIds) server.copy(pinned = true) else server }
 
 enum class ProxyHomeGroupKind {
     All,
@@ -258,6 +267,7 @@ enum class ProxyHomeActionId {
     TestServer,
     TestConnection,
     TestVisibleServers,
+    PinServer,
     TestGroup,
     CancelLatencyTests,
     RefreshSubscription,
@@ -326,6 +336,7 @@ data class ProxyHomeUiState(
     val availableServerTools: Set<ProxyHomeServerTool>,
     val busyActions: Set<ProxyHomeActionId>,
     val rejectedAction: ProxyHomeActionId?,
+    val markedServerIds: Set<String> = emptySet(),
 ) {
     val connectionPhase: ProxyConnectionPhase
         get() = when (tunnelSnapshot.phase) {
@@ -345,6 +356,10 @@ sealed interface ProxyHomeAction {
     data class SetSearchVisible(val visible: Boolean) : ProxyHomeAction
     data class ToggleSubscriptionExpanded(val groupId: String) : ProxyHomeAction
     data object DismissMessage : ProxyHomeAction
+    data class ToggleServerMark(val serverId: String) : ProxyHomeAction
+    /** Marks every server the current page shows. */
+    data object MarkAllServers : ProxyHomeAction
+    data object ClearServerMarks : ProxyHomeAction
 
     data object ToggleTunnel : ProxyHomeAction
     data class SelectServer(val serverId: String) : ProxyHomeAction
@@ -365,6 +380,8 @@ sealed interface ProxyHomeAction {
     data class ImportServers(val source: ProxyHomeImportSource) : ProxyHomeAction
     data class EditServer(val id: String) : ProxyHomeAction
     data class DeleteServer(val id: String) : ProxyHomeAction
+    data class DeleteServers(val serverIds: List<String>) : ProxyHomeAction
+    data class SetServersPinned(val serverIds: List<String>, val pinned: Boolean) : ProxyHomeAction
     data class ShowServerQr(val id: String) : ProxyHomeAction
     data class CopyServer(val id: String, val format: ProxyHomeCopyFormat) : ProxyHomeAction
     data class EditSubscription(val id: String) : ProxyHomeAction
@@ -398,6 +415,9 @@ sealed interface ProxyHomeEffect {
     data class ImportServers(val source: ProxyHomeImportSource) : ProxyHomeEffect
     data class EditServer(val id: String) : ProxyHomeEffect
     data class DeleteServer(val id: String) : ProxyHomeEffect
+    /** Already confirmed by the shared screen. */
+    data class DeleteServers(val serverIds: List<String>) : ProxyHomeEffect
+    data class SetServersPinned(val serverIds: List<String>, val pinned: Boolean) : ProxyHomeEffect
     data class ShowServerQr(val id: String) : ProxyHomeEffect
     data class CopyServer(val id: String, val format: ProxyHomeCopyFormat) : ProxyHomeEffect
     data class EditSubscription(val id: String) : ProxyHomeEffect

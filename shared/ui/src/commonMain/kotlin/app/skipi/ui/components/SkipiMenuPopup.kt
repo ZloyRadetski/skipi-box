@@ -3,6 +3,7 @@
 
 package app.skipi.ui.components
 
+import app.skipi.ui.home.MenuMinWidth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -58,7 +59,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Room around the surface that holds its shadow, so the popup window does not cut it off. */
 private val ShadowMargin: Dp = 8.dp
-private val MenuMinWidth: Dp = 112.dp
 private val MenuMaxHeight: Dp = 480.dp
 private val RowMinHeight: Dp = 48.dp
 

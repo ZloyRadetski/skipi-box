@@ -3,6 +3,7 @@
 
 package app.skipi.desktop
 
+import app.skipi.ui.config.unsavedChangesBack
 import app.skipi.ui.resources.proxy_editor_custom_json
 import app.skipi.ui.server.editor.SkipiJsonCodeEditor
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +34,6 @@ import app.skipi.app.server.ProxyServerEditorSaveDecision
 import app.skipi.app.server.ProxyServerEditResult
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_copied
-import app.skipi.ui.resources.common_save
 import app.skipi.ui.resources.common_unsupported
 import app.skipi.ui.resources.deletion_confirmation_delete_proxy_server
 import app.skipi.ui.resources.proxy_editor_custom_format_json
@@ -116,8 +116,7 @@ internal fun DesktopProxyServerEditorHost(
         )
     }
 
-    // Leaving saves the draft. A draft that cannot be saved says why and offers to discard it, so the
-    // editor never traps the user.
+    // A draft that cannot be saved says why and offers to discard it, so the editor never traps the user.
     fun saveDraft() {
         if (serverEdit is StrategyGroup) {
             serverEdit.proxyServerIds = strategyGroupMemberIds
@@ -136,16 +135,16 @@ internal fun DesktopProxyServerEditorHost(
         }
     }
 
-    fun requestBack() {
-        if (strategyGroupMemberIds != (original as? StrategyGroup)?.proxyServerIds.orEmpty() ||
+    fun hasChanges(): Boolean =
+        strategyGroupMemberIds != (original as? StrategyGroup)?.proxyServerIds.orEmpty() ||
             strategyGroupWholeGroupIds != (original as? StrategyGroup)?.effectiveWholeGroupIds().orEmpty() ||
-            ProxyServerEditorController.hasChanges(original, serverEdit)
-        ) {
-            saveDraft()
-        } else {
-            onDismiss()
-        }
-    }
+            ProxyServerEditorController.hasChanges(original, serverEdit, isNewRecord = serverId == null || serverId < 0)
+
+    val requestBack = unsavedChangesBack(
+        hasChanges = ::hasChanges,
+        onSave = ::saveDraft,
+        onDiscard = onDismiss,
+    )
 
     fun continueSaveAfterWarning() {
         if (serverEdit is StrategyGroup) {
@@ -234,8 +233,7 @@ internal fun DesktopProxyServerEditorHost(
             showDiscardConfirmation = editorUiState.showDiscardConfirmation,
             showFullValidationWarning = editorUiState.showFullValidationWarning,
             discardReason = editorUiState.discardReason,
-            onSave = ::requestBack,
-            onRequestBack = ::requestBack,
+            onRequestBack = requestBack,
             onConfirmDiscard = {
                 editorUiState.dismissDiscardConfirmation()
                 onDismiss()

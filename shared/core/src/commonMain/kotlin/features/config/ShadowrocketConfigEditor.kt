@@ -267,6 +267,10 @@ fun ShadowrocketRule.toShadowrocketLine(
     value: String = this.value,
     policy: String = this.policy,
 ): String {
+    val options = this.option.orEmpty().split(',').map(String::trim).filter(String::isNotEmpty)
+    val kept = options.filterNot { it.equals(DisabledRuleOption, ignoreCase = true) }
+    val disabled = kept.size != options.size
+    val option = if (disabled) kept.joinToString(", ").takeIf(String::isNotBlank) else this.option
     val body = if (type.equals("FINAL", ignoreCase = true)) {
         listOfNotNull("FINAL", policy.trim(), option?.takeIf(String::isNotBlank)).joinToString(",")
     } else {
@@ -274,7 +278,18 @@ fun ShadowrocketRule.toShadowrocketLine(
             .joinToString(",")
     }
     val line = if (remarks.isBlank()) body else "$body$RuleRemarksSeparator${remarks.trim()}"
-    return line.asSingleProfileLine()
+    return (if (disabled) "# $DisabledRuleOption: $line" else line).asSingleProfileLine()
+}
+
+/** Rewrites rules still switched off by the old option as marked comments; every other line is left as it is. */
+internal fun String.withDisabledRulesAsComments(): String {
+    val old = analyzeShadowrocketConfig().rules.filter { rule ->
+        rule.isDisabled && !rule.raw.trimStart().let { it.startsWith('#') || it.startsWith(';') }
+    }
+    if (old.isEmpty()) return this
+    val sourceLines = lines().toMutableList()
+    old.forEach { rule -> sourceLines[rule.lineNumber - 1] = rule.toShadowrocketLine() }
+    return sourceLines.joinToString("\n")
 }
 
 /** Separator before the name of a rule; the leading space keeps `https://` inside values out of it. */

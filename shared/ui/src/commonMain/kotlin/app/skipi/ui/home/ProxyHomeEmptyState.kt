@@ -152,12 +152,19 @@ internal fun EmptyServerListActions(
                                     add(
                                         SkipiMenuItem(
                                             title = addSubscriptionTitle,
+                                            icon = homeMenuActionIcon("add-subscription"),
                                             onClick = { onAction(ProxyHomeAction.AddSubscription) },
                                         ),
                                     )
                                 }
                                 kindTitles.forEach { (kind, title) ->
-                                    add(SkipiMenuItem(title = title, onClick = { onAction(ProxyHomeAction.AddServer(kind)) }))
+                                    add(
+                                        SkipiMenuItem(
+                                            title = title,
+                                            icon = homeMenuActionIcon("server:" + kind.name),
+                                            onClick = { onAction(ProxyHomeAction.AddServer(kind)) },
+                                        ),
+                                    )
                                 }
                             },
                         ),

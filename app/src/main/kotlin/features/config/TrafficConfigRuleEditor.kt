@@ -22,9 +22,7 @@ import app.navigation.RouteOutboundSelectionResult
 import app.skipi.ui.config.SkipiTrafficConfigRuleEditorPage
 import app.skipi.ui.config.SkipiTrafficConfigRulesEditorScreen
 import app.skipi.ui.config.rememberSkipiTrafficConfigRuleEditorState
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
+import app.navigation.PageBackHandler
 import features.routing.usecase.RoutingSuggestionsProvider
 
 /** Full-screen visual editor for the [Rule] section. Rules are evaluated from top to bottom. */
@@ -139,8 +137,5 @@ fun TrafficConfigRuleEditorPage(
 
 @Composable
 private fun TrafficConfigRulesBackHandler(onBack: () -> Unit) {
-    NavigationBackHandler(
-        state = rememberNavigationEventState(NavigationEventInfo.None),
-        onBackCompleted = onBack,
-    )
+    PageBackHandler(onBack)
 }

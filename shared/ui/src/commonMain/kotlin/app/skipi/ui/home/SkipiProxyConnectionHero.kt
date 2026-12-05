@@ -176,7 +176,7 @@ fun SkipiProxyHeroClassicCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 0.dp, bottom = if (compact) 8.dp else 16.dp),
+            .padding(top = skipiSantaHatHeadroom(buttonSize), bottom = if (compact) 8.dp else 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(modifier = Modifier.size(outerSize), contentAlignment = Alignment.Center) {
@@ -209,6 +209,13 @@ fun SkipiProxyHeroClassicCard(
             ) {
                 SkipiProxyHeroPowerIcon(color = iconTint, modifier = Modifier.size(buttonSize * 0.42f))
             }
+            SkipiSantaHat(
+                buttonSize = buttonSize,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                },
+            )
         }
         Spacer(Modifier.height(if (compact) 12.dp else 16.dp))
         // The badge is part of the first line of the name, so a long name wraps under it naturally.

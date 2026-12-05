@@ -212,6 +212,8 @@ class SettingsFieldInventoryTest {
 
     /** Android runtime state and settings Desktop keeps elsewhere or does not have. */
     private val androidOnly = setOf(
+        // Desktop keeps pins in its server library.
+        "pinnedProxyServerIds",
         "appIcon",
         "appUpdateApkFilePath",
         "appUpdateDownloadError",

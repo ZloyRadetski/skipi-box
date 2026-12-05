@@ -23,6 +23,11 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import app.skipi.ui.diagnostics.SkipiDnsLeakTestScreen
+import app.skipi.ui.diagnostics.checker.SkipiCheckerListsScreen
+import app.skipi.ui.diagnostics.checker.SkipiCheckerScreen
+import app.skipi.ui.diagnostics.checker.SkipiCheckerSearchScreen
+import app.skipi.ui.diagnostics.checker.checkerServerScopes
+import app.skipi.ui.diagnostics.checker.searchChoices
 import app.skipi.ui.diagnostics.SkipiIpInfoScreen
 import app.skipi.ui.diagnostics.SkipiSpeedTestScreen
 import app.skipi.ui.navigation.OnNavigationReselect
@@ -74,8 +79,12 @@ internal fun DesktopSettingsScreen(
     latestSettings: () -> DesktopAppSettings,
     /** The page the screen opens on; a pinned tool opens Settings straight on its page. */
     initialDestination: DesktopSettingsDestination = DesktopSettingsDestination.Overview,
+    /** The site checker; null where the application has none to offer. */
+    checker: DesktopCheckerHost? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
+    // The service the search page was opened for, when the user came from a failing one.
+    var checkerServiceId by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf("") }
     val copiedMessage = org.jetbrains.compose.resources.stringResource(app.skipi.ui.resources.Res.string.common_copied)
     val scope = rememberCoroutineScope()
@@ -317,6 +326,75 @@ internal fun DesktopSettingsScreen(
                     }.onSuccess { message = confirmation }
                 },
             )
+        }
+        DesktopSettingsDestination.Checker -> if (checker != null) {
+            val state by checker.model.check.state.collectAsState()
+            val checkerSettings by checker.model.settings.collectAsState()
+            val current = checker.catalog().servers.firstOrNull { it.selected }
+            SkipiCheckerScreen(
+                state = state,
+                country = checkerSettings.country,
+                currentServer = if (checker.tunnelRunning()) current?.let { listOfNotNull(it.flag, it.title).joinToString(" ") } else null,
+                directIsConnectOnly = checker.directIsConnectOnly(),
+                padding = contentPadding,
+                isWideScreen = true,
+                onBack = { checker.model.check.stop(); destination = DesktopSettingsDestination.Overview },
+                onCheck = checker.model::startCheck,
+                onStop = checker.model.check::stop,
+                onCountry = { country -> checker.model.updateSettings { it.copy(country = country) } },
+                onFindServer = { serviceId -> checkerServiceId = serviceId; destination = DesktopSettingsDestination.CheckerSearch },
+                onEditLists = { destination = DesktopSettingsDestination.CheckerLists },
+            )
+        } else {
+            destination = DesktopSettingsDestination.Overview
+        }
+        DesktopSettingsDestination.CheckerSearch -> if (checker != null) {
+            val state by checker.model.search.state.collectAsState()
+            val checkerSettings by checker.model.settings.collectAsState()
+            val lists by checker.model.lists.collectAsState()
+            LaunchedEffect(Unit) { if (checker.model.lists.value == null) checker.model.loadLists() }
+            val catalog = checker.catalog()
+            SkipiCheckerSearchScreen(
+                state = state,
+                choices = searchChoices(lists?.services.orEmpty(), checkerSettings.custom, checkerSettings::isEnabled),
+                initialChoice = checkerServiceId?.let(::setOf) ?: checkerSettings.searchServices,
+                scopes = checkerServerScopes(catalog.groups, catalog.servers, marked = emptySet()),
+                initialScope = null,
+                servers = catalog.servers,
+                padding = contentPadding,
+                isWideScreen = true,
+                onBack = goBack,
+                onSearch = { serverIds, choiceIds ->
+                    checker.model.startSearch(
+                        serverIds = serverIds,
+                        serviceIds = choiceIds.filterNot { it in checkerSettings.custom }.toSet(),
+                        custom = choiceIds.filter { it in checkerSettings.custom },
+                    )
+                },
+                onStop = checker.model.search::stop,
+                onNewSearch = checker.model.search::clear,
+                onConnect = { serverId -> checker.onConnect(serverId); destination = DesktopSettingsDestination.Checker },
+            )
+        } else {
+            destination = DesktopSettingsDestination.Overview
+        }
+        DesktopSettingsDestination.CheckerLists -> if (checker != null) {
+            val checkerSettings by checker.model.settings.collectAsState()
+            val lists by checker.model.lists.collectAsState()
+            val listUpdate by checker.model.listUpdate.collectAsState()
+            LaunchedEffect(Unit) { checker.model.loadLists() }
+            SkipiCheckerListsScreen(
+                settings = checkerSettings,
+                lists = lists,
+                listUpdate = listUpdate,
+                padding = contentPadding,
+                isWideScreen = true,
+                onBack = goBack,
+                onSettings = checker.model::updateSettings,
+                onUpdateLists = checker.model::updateLists,
+            )
+        } else {
+            destination = DesktopSettingsDestination.Overview
         }
         DesktopSettingsDestination.UrlSchemes -> SkipiUrlSchemesScreen(
             padding = contentPadding,

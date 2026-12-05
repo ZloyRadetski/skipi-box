@@ -92,7 +92,7 @@ internal fun PageServerGrid(
         sortMode = rowContext.sortMode,
         searchQuery = rowContext.searchQuery,
         visibleServerCount = pageServers.size,
-    ) && rowContext.canUse(ProxyHomeActionId.ReorderServer)
+    ) && rowContext.canUse(ProxyHomeActionId.ReorderServer) && !rowContext.selecting
     val reorderableState = rememberReorderableGridStateByKey(
         lazyGridState = gridState,
         hapticFeedback = LocalHapticFeedback.current,

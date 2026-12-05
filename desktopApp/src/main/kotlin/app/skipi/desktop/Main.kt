@@ -515,6 +515,29 @@ private fun runDesktopApplication(
                     )
                 }
                 DisposableEffect(desktopDiagnostics) { onDispose { desktopDiagnostics.close() } }
+                // The servers the home screen shows, kept for the site checker's pages in the settings.
+                var checkerCatalog by remember { mutableStateOf(DesktopCheckerCatalog()) }
+                val settingsForChecker by rememberUpdatedState(desktopSettings)
+                val desktopChecker = remember(coreController, httpLatencyTester) {
+                    DesktopChecker(
+                        activeOptions = { desktopLocalProxyRuntime.activeOptions(tunnel.coreState.isRunning) },
+                        tunMode = { settingsForChecker.enableTunMode },
+                        coreConnect = coreController::measureTcpDelay,
+                        // A server is asked like an HTTP ping, with the service's address in place of the ping URL.
+                        serverProbe = app.skipi.app.tools.checker.ServerUrlProbe { serverId, url ->
+                            val server = proxyServerRepository.servers.value.firstOrNull { it.id == serverId }?.server
+                            if (server == null || server is StrategyGroup) {
+                                null
+                            } else {
+                                val timeout = resolveProxyHomeLatencyTimeoutMillis(settingsForChecker.subscriptionPingTimeoutMillis)
+                                (httpLatencyTester.test(server, url, timeout) as? DesktopServerLatencyResult.Success)?.milliseconds
+                            }
+                        },
+                        connectivityUrl = { resolveProxyHomeLatencyUrl(settingsForChecker.subscriptionPingUrl) },
+                        directory = DesktopSettingsLibraries.defaultPath().parent.resolve("checker").toFile(),
+                    )
+                }
+                DisposableEffect(desktopChecker) { onDispose { desktopChecker.close() } }
                 val settingsForConnectionProbe by rememberUpdatedState(desktopSettings)
                 val connectionLatencyTest = remember(desktopDiagnostics, subscriptionScope) {
                     DesktopConnectionLatencyTest(
@@ -2144,6 +2167,30 @@ private fun runDesktopApplication(
                                 subscriptionScope.launch {
                                     runHomeBulkDelete(
                                         serverIds = currentGroupServerIds,
+                                        selectedServerId = selectedServerId,
+                                        tunnelRunning = tunnelRunning,
+                                        serviceOperationInProgress = serviceOperationInProgress,
+                                        deletedTemplate = allDeletedTemplate,
+                                        emptyMessage = noServersToDeleteMessage,
+                                    )
+                                }
+                            },
+                            onSetServersPinned = { serverIds, pinned ->
+                                proxyServerRepository.updateLibrary { latest ->
+                                    latest.copy(
+                                        pinnedServerIds = if (pinned) latest.pinnedServerIds + serverIds
+                                        else latest.pinnedServerIds - serverIds,
+                                    )
+                                }
+                            },
+                            onDeleteServers = { serverIds ->
+                                val selectedServerId = serverLibrary.selectedServerId
+                                val tunnelRunning = tunnel.coreState.isRunning
+                                val serviceOperationInProgress = tunnel.closeRequested || tunnel.operationInProgress ||
+                                    tunnel.systemProxyRecoveryInProgress
+                                subscriptionScope.launch {
+                                    runHomeBulkDelete(
+                                        serverIds = serverIds,
                                         selectedServerId = selectedServerId,
                                         tunnelRunning = tunnelRunning,
                                         serviceOperationInProgress = serviceOperationInProgress,

@@ -23,7 +23,10 @@ internal fun ProxyHomeAction.toEffect(state: ProxyHomeUiState): ProxyHomeEffect 
     is ProxyHomeAction.SetSearchQuery,
     is ProxyHomeAction.SetSearchVisible,
     is ProxyHomeAction.ToggleSubscriptionExpanded,
-    ProxyHomeAction.DismissMessage -> error("Local actions do not produce a platform effect")
+    ProxyHomeAction.DismissMessage,
+    is ProxyHomeAction.ToggleServerMark,
+    ProxyHomeAction.MarkAllServers,
+    ProxyHomeAction.ClearServerMarks -> error("Local actions do not produce a platform effect")
     ProxyHomeAction.ToggleTunnel -> ProxyHomeEffect.ToggleTunnel
     is ProxyHomeAction.SelectServer -> ProxyHomeEffect.SelectServer(serverId)
     is ProxyHomeAction.TestServer -> ProxyHomeEffect.TestServer(serverId)
@@ -41,6 +44,8 @@ internal fun ProxyHomeAction.toEffect(state: ProxyHomeUiState): ProxyHomeEffect 
     is ProxyHomeAction.ImportServers -> ProxyHomeEffect.ImportServers(source)
     is ProxyHomeAction.EditServer -> ProxyHomeEffect.EditServer(id)
     is ProxyHomeAction.DeleteServer -> ProxyHomeEffect.DeleteServer(id)
+    is ProxyHomeAction.DeleteServers -> ProxyHomeEffect.DeleteServers(serverIds.distinct())
+    is ProxyHomeAction.SetServersPinned -> ProxyHomeEffect.SetServersPinned(serverIds.distinct(), pinned)
     is ProxyHomeAction.ShowServerQr -> ProxyHomeEffect.ShowServerQr(id)
     is ProxyHomeAction.CopyServer -> ProxyHomeEffect.CopyServer(id, format)
     is ProxyHomeAction.EditSubscription -> ProxyHomeEffect.EditSubscription(id)

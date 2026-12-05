@@ -111,7 +111,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 typealias DiagnosticsCopyHandler = (text: String, confirmation: String) -> Unit
 
 @Composable
-private fun DiagnosticsPageScaffold(
+internal fun DiagnosticsPageScaffold(
     title: String,
     padding: PaddingValues,
     isWideScreen: Boolean,

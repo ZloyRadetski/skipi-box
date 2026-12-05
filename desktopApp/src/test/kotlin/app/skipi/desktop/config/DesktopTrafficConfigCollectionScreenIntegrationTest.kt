@@ -19,6 +19,9 @@ import app.skipi.app.model.SubscriptionCatalog
 import app.skipi.app.proxy.DefaultAutoBalancerGroupId
 import app.skipi.app.server.ProxyServerEditApplyOutcome
 import app.skipi.app.server.ProxyServerEditResult
+import app.skipi.ui.resources.unsaved_changes_title
+import app.skipi.ui.resources.unsaved_changes_discard
+import app.skipi.ui.resources.unsaved_changes_discard
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_cancel
 import app.skipi.ui.resources.common_delete
@@ -233,10 +236,12 @@ class DesktopTrafficConfigCollectionScreenIntegrationTest {
 
             // A group that names no servers, subscription or filter would have no members: it is not saved.
             clickTopBarBack(screen.scene)
+            confirmSave(screen.scene)
             assertEquals(0, screen.applyRequests().size, "A group without any source of members must not be saved")
 
             setEditableTextByCurrentValue(screen.scene, currentValue = "", newValue = "Helsinki")
             clickTopBarBack(screen.scene)
+            confirmSave(screen.scene)
 
             val request = screen.applyRequests().single()
             assertEquals(null, request.serverId)
@@ -302,6 +307,7 @@ class DesktopTrafficConfigCollectionScreenIntegrationTest {
             assertEquals(originalSnapshot, globalStrategy(screen.proxyServers, 40), "Editing a duplicate must leave the source row untouched")
 
             clickTopBarBack(screen.scene)
+            confirmSave(screen.scene)
 
             val request = screen.applyRequests().single()
             assertEquals(null, request.serverId, "A duplicate must be submitted as a new catalog record")
@@ -389,6 +395,7 @@ class DesktopTrafficConfigCollectionScreenIntegrationTest {
             assertEquals(originalSnapshot, globalStrategy(screen.proxyServers, 44))
 
             clickTopBarBack(screen.scene)
+            confirmSave(screen.scene)
 
             val request = screen.applyRequests().single()
             assertEquals(null, request.serverId, "Saving a duplicate should create a new catalog record")
@@ -435,6 +442,7 @@ class DesktopTrafficConfigCollectionScreenIntegrationTest {
             assertEquals(0, screen.applyRequests().size, "Editing should remain a draft until Save")
 
             clickTopBarBack(screen.scene)
+            confirmSave(screen.scene)
 
             val request = screen.applyRequests().single()
             assertEquals(45, request.serverId)
@@ -535,6 +543,7 @@ class DesktopTrafficConfigCollectionScreenIntegrationTest {
             assertEquals(originalSnapshot, globalStrategy(screen.proxyServers, 40))
 
             clickTopBarBack(screen.scene)
+            confirmSave(screen.scene)
 
             val request = screen.applyRequests().single()
             assertEquals(40, request.serverId)
@@ -552,8 +561,8 @@ class DesktopTrafficConfigCollectionScreenIntegrationTest {
     fun discardingEditedGlobalGroupDoesNotApplyOrMutateTheOriginal() = runBlocking {
         val originalName = "Global group for discard"
         val draftName = "Uncommitted global group name"
-        val discardTitle = getString(Res.string.proxy_editor_discard_changes_title)
-        val discardLabel = getString(Res.string.proxy_editor_discard)
+        val discardTitle = getString(Res.string.unsaved_changes_title)
+        val discardLabel = getString(Res.string.unsaved_changes_discard)
         val originalGroup = StrategyGroup(
             remarks = originalName,
             strategy = StrategyGroupConstants.TYPE_RANDOM,
@@ -1056,6 +1065,7 @@ vendor-option = keep-on-raw-save"""
             assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_edit_title)))
             setEditableTextByCurrentValue(screen.scene, fixture.target.content, rawDraft)
             clickTopBarBack(screen.scene)
+            clickTextAction(screen.scene, getString(Res.string.common_save))
 
             assertNotNull(awaitText(screen.scene, "Raw editor name"), "Back should return to the collection after a valid raw save")
             assertEquals(1, screen.libraryTransformCount())
@@ -1159,13 +1169,15 @@ FINAL,DIRECT"""
             assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_invalid)))
             clickTopBarBack(screen.scene)
 
-            // The rejected draft stays open with the reason; a second Back with the same text gives it up.
+            // Saving a rejected draft keeps it open; leaving again can throw it away.
+            clickTextAction(screen.scene, getString(Res.string.common_save))
             assertNotNull(awaitText(screen.scene, desktopText(Res.string.desktop_config_editor_edit_title)))
             assertEquals(fixture.library, screen.persistedLibrary())
             val attempts = screen.libraryTransformCount()
             clickTopBarBack(screen.scene)
+            clickTextAction(screen.scene, getString(Res.string.unsaved_changes_discard))
 
-            assertNotNull(awaitText(screen.scene, fixture.target.name), "A second Back should leave the editor")
+            assertNotNull(awaitText(screen.scene, fixture.target.name), "Discarding should leave the editor")
             assertEquals(attempts, screen.libraryTransformCount(), "Giving the draft up must not save it again")
             assertEquals(fixture.library, screen.persistedLibrary())
         }
@@ -2275,6 +2287,12 @@ $ActiveProfileGroupName = select, DIRECT
                 candidate.config[SemanticsProperties.EditableText].text == expectedValue
         }
         return field?.config?.get(SemanticsProperties.EditableText)?.text
+    }
+
+    /** Answers the "save changes?" dialog that leaving an edited draft opens. */
+    private fun confirmSave(scene: ImageComposeScene) {
+        val label = runBlocking { getString(Res.string.common_save) }
+        clickTextAction(scene, label)
     }
 
     private fun clickTopBarBack(scene: ImageComposeScene) {

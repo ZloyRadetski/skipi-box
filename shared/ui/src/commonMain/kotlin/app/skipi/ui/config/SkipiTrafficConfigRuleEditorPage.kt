@@ -60,6 +60,7 @@ fun SkipiTrafficConfigRuleEditorPage(
         profileId = profileId,
         lineNumber = initialRule?.lineNumber,
         isFinal = isFinal,
+        initialRule = initialRule,
         editorState = editorState,
         controller = controller,
         onBack = onBack,

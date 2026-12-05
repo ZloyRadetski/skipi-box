@@ -68,7 +68,11 @@ data class ShadowrocketRule(
         get() = option.orEmpty().split(',').any { it.trim().equals(DisabledRuleOption, ignoreCase = true) }
 }
 
-/** SKIPI option written after the policy of a rule that is switched off; other clients ignore unknown options. */
+/**
+ * Marks a rule that is switched off. In [ShadowrocketRule.option] it stands for the state; in the profile the whole
+ * line is written as a `# skipi-disabled:` comment, so other clients never apply it. Older profiles hold it as an
+ * option after the policy, which is still read.
+ */
 const val DisabledRuleOption = "skipi-disabled"
 
 /** The line of this rule with [DisabledRuleOption] added or removed, its other options and its name kept. */

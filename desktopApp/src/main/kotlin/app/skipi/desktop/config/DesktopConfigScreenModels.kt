@@ -35,6 +35,8 @@ internal data class DesktopVisualEditorSession(
     val section: DesktopVisualEditorSection = DesktopVisualEditorSection.Basics,
     val proxyGroupsReturnTarget: DesktopProxyGroupsReturnTarget = DesktopProxyGroupsReturnTarget.Routing,
     val openGroupLine: Int? = null,
+    /** The profile as the editor was entered, for throwing the edits away. */
+    val opened: features.config.TrafficConfigState? = null,
 )
 
 internal class DesktopConfigEditorSaveRejected(message: String) : RuntimeException(message)

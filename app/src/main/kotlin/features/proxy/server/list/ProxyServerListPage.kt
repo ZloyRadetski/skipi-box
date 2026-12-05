@@ -960,6 +960,26 @@ fun ProxyServerListPage(
                         } ?: return@ProxyHomeEffectHandler Result.failure(IllegalStateException("Proxy server no longer exists."))
                         requestProxyServerDeletion(server)
                     }
+                    is ProxyHomeEffect.SetServersPinned -> {
+                        val ids = effect.serverIds.mapNotNullTo(linkedSetOf()) { it.toIntOrNull() }
+                        updateAppState { state ->
+                            state.copy(
+                                pinnedProxyServerIds = if (effect.pinned) state.pinnedProxyServerIds + ids
+                                else state.pinnedProxyServerIds - ids,
+                            )
+                        }
+                    }
+                    is ProxyHomeEffect.DeleteServers -> deleteSelectedProxyServers(
+                        serverIds = effect.serverIds.mapNotNullTo(linkedSetOf()) { it.toIntOrNull() },
+                        stateStore = stateStore,
+                        updateAppState = updateAppState,
+                        proxyServiceUseCase = proxyServiceUseCase,
+                        tipNotifier = tipNotifier,
+                        scope = scope,
+                        messages = messages,
+                        serviceOperationInProgress = serviceOperationInProgress,
+                        runProxyServiceOperation = ::runProxyServiceOperation,
+                    )
                     is ProxyHomeEffect.ShowServerQr,
                     is ProxyHomeEffect.CopyServer -> {
                         val serverId = when (effect) {
@@ -1061,6 +1081,7 @@ fun ProxyServerListPage(
                             visibleIds = orderedIds,
                             serverId = serverId,
                             offset = effect.offset,
+                            pinnedIds = stateStore.state.value.pinnedProxyServerIds,
                         )
                         // A step off the end of the group has always been ignored quietly here.
                         moveServer(move)?.let { failure -> return@ProxyHomeEffectHandler failure }
@@ -1077,6 +1098,7 @@ fun ProxyServerListPage(
                             visibleIds = currentHomeState.servers.mapNotNull { server -> server.id.toIntOrNull() },
                             fromId = fromServerId,
                             toId = toServerId,
+                            pinnedIds = stateStore.state.value.pinnedProxyServerIds,
                         )
                         moveServer(move)?.let { failure -> return@ProxyHomeEffectHandler failure }
                     }
@@ -1258,6 +1280,7 @@ fun ProxyServerListPage(
             contentPadding = homeContentPadding,
             topContentPadding = 0.dp,
             containerColor = Color.Transparent,
+            platformBackHandler = { onBack -> androidx.activity.compose.BackHandler(onBack = onBack) },
             floatingNavigationBottomInset = if (isWideScreen) {
                 0.dp
             } else {

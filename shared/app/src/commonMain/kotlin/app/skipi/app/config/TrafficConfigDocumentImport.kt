@@ -5,6 +5,7 @@ package app.skipi.app.config
 
 import features.config.TrafficConfigResourceSettings
 import features.config.TrafficConfigState
+import features.config.profileNameComment
 import features.config.toRoscomRoutingJsonOrNull
 import features.config.toRoscomRoutingShadowrocketConf
 import features.config.toV2RayNgRoutingConfOrNull
@@ -38,7 +39,8 @@ fun importTrafficConfigDocument(
     val normalized = converted.trimEnd() + "\n"
     require(normalized.isNotBlank()) { "Configuration is empty" }
     normalized.trafficConfigDocumentErrorOrNull()?.let { error -> throw IllegalArgumentException(error) }
-    val configName = normalized.lineSequence()
+    val nameComment = normalized.profileNameComment()
+    val configName = nameComment ?: normalized.lineSequence()
         .firstOrNull { line -> line.trim().startsWith("#") && line.contains("name", ignoreCase = true) }
         ?.substringAfter(':')
         ?.trim()
@@ -83,7 +85,10 @@ fun importTrafficConfigDocument(
         sourceUrl = cleanSourceUrl,
         resourceSettings = newProfileResourceSettings,
     ).withSkipiSettingsReadFromRawConfig().let { parsed ->
-        parsed.copy(sourceUrl = cleanSourceUrl.ifBlank { parsed.sourceUrl }).withSkipiSettingsInRawConfig()
+        parsed.copy(
+            sourceUrl = cleanSourceUrl.ifBlank { parsed.sourceUrl },
+            name = nameComment ?: parsed.name,
+        ).withSkipiSettingsInRawConfig()
     }
     return TrafficConfigDocumentImportResult(
         trafficConfigs = trafficConfigs + imported,

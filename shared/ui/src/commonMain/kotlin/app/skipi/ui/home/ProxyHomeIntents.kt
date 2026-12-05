@@ -57,6 +57,8 @@ internal fun dispatchHomeIntent(
             action.fromServerId != action.toServerId &&
             state.servers.any { it.id == action.fromServerId } &&
             state.servers.any { it.id == action.toServerId }
+        is ProxyHomeAction.DeleteServers -> action.serverIds.isNotEmpty()
+        is ProxyHomeAction.SetServersPinned -> action.serverIds.isNotEmpty()
         is ProxyHomeAction.TestGroup -> state.groups.any { it.id == action.groupId && it.enabled && it.serverCount > 0 }
         is ProxyHomeAction.EditGroup -> action.groupId == null || state.groups.any { it.id == action.groupId && it.canEdit }
         is ProxyHomeAction.DeleteGroup -> state.groups.any { it.id == action.groupId && it.canDelete }

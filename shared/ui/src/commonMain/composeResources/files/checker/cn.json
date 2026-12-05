@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "country": "cn",
+  "local": ["baidu.com", "qq.com", "taobao.com", "jd.com", "weibo.com", "bilibili.com"],
+  "foreign": ["example.com", "apple.com", "microsoft.com", "bing.com", "cloudflare.com", "stackoverflow.com"],
+  "blocked": ["google.com", "youtube.com", "facebook.com", "x.com", "wikipedia.org", "instagram.com"]
+}

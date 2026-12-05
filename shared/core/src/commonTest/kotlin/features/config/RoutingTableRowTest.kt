@@ -178,7 +178,7 @@ class RoutingTableRowTest {
         val line = written(
             RoutingTableRow(name = "Local net", enabled = false, policy = "DIRECT", ips = listOf("10.0.0.0/8"), extraOption = "no-resolve"),
         )
-        assertEquals("IP-CIDR,10.0.0.0/8,DIRECT,no-resolve, skipi-disabled // Local net", line)
+        assertEquals("# skipi-disabled: IP-CIDR,10.0.0.0/8,DIRECT,no-resolve // Local net", line)
     }
 
     @Test

@@ -117,7 +117,7 @@ class TrafficConfigRuleEditorControllerTest {
     }
 
     @Test
-    fun editedRuleReplacesItsOriginalLineOnLatestRawAndDropsParsedOption() {
+    fun editedRuleReplacesItsOriginalLineOnLatestRawAndKeepsParsedOption() {
         val opened = profile(26, "Opened")
         val initialRule = opened.rawConfig.analyzeShadowrocketConfig().rules.first()
         val latest = opened.copy(
@@ -137,7 +137,7 @@ class TrafficConfigRuleEditorControllerTest {
         )
         val expected = latest.rawConfig.withShadowrocketRuleLine(
             initialRule.lineNumber,
-            "IP-CIDR,192.0.2.0/24,DIRECT",
+            "IP-CIDR,192.0.2.0/24,DIRECT,legacy-option",
         )
 
         val result = controller.saveRuleDraft(opened.id, draft)
@@ -147,7 +147,7 @@ class TrafficConfigRuleEditorControllerTest {
         assertEquals(expected, saved.rawConfig)
         assertTrue(saved.rawConfig.contains("server = latest.example:8443"))
         assertTrue(saved.rawConfig.contains("vendor-option = latest"))
-        assertFalse(saved.rawConfig.contains("legacy-option"))
+        assertTrue(saved.rawConfig.contains("legacy-option"))
         assertEquals("Latest while editor open", saved.name)
     }
 

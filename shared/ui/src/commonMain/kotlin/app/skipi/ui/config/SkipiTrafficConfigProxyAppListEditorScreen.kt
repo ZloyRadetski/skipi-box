@@ -3,6 +3,7 @@
 
 package app.skipi.ui.config
 
+import app.skipi.ui.components.SkipiMenuIcons
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -242,6 +243,7 @@ private fun ProxyAppListMoreActionsMenu(
             add(
                 IconDropdownMenuEntry(
                     key = "show-system-apps",
+                    icon = SkipiMenuIcons.Apps,
                     title = stringResource(Res.string.proxy_app_list_show_system_apps),
                     selected = showSystemApps,
                     action = ProxyAppListMoreAction.ToggleSystemApps,
@@ -251,6 +253,7 @@ private fun ProxyAppListMoreActionsMenu(
         add(
             IconDropdownMenuEntry(
                 key = "import-clipboard",
+                icon = SkipiMenuIcons.Paste,
                 title = stringResource(Res.string.common_import_from_clipboard),
                 action = ProxyAppListMoreAction.ImportClipboard,
             ),
@@ -258,6 +261,7 @@ private fun ProxyAppListMoreActionsMenu(
         add(
             IconDropdownMenuEntry(
                 key = "export-clipboard",
+                icon = SkipiMenuIcons.Copy,
                 title = stringResource(Res.string.common_export_to_clipboard),
                 action = ProxyAppListMoreAction.ExportClipboard,
             ),

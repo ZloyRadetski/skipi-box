@@ -65,4 +65,22 @@ class NewYearSceneTest {
         assertTrue(values.all { it in 0.45f..1f })
         assertTrue(values.max() - values.min() > 0.2f)
     }
+
+    @Test
+    fun theDecorationKeepsItsPhysicalSizeOnDenseScreens() {
+        // The same 400 dp wide window, at 1x and at 2.75x: everything is 2.75 times as many pixels.
+        assertEquals(newYearGarlandUnit(400f, 1f) * 2.75f, newYearGarlandUnit(1100f, 2.75f), 1e-3f)
+        assertEquals(newYearSnowUnit(400f, 1f) * 2.75f, newYearSnowUnit(1100f, 2.75f), 1e-3f)
+    }
+
+    @Test
+    fun theGarlandIsLargeOnAPhone() {
+        assertTrue(newYearGarlandUnit(1080f, 2.75f) >= 1.3f * 2.75f)
+    }
+
+    @Test
+    fun anOrdinaryDesktopWindowKeepsItsLook() {
+        assertEquals(1.5f, newYearGarlandUnit(800f, 1f), 1e-4f)
+        assertEquals(1.6f, newYearSnowUnit(800f, 1f), 1e-4f)
+    }
 }

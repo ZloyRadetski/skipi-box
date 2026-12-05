@@ -36,6 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
@@ -102,7 +111,8 @@ fun SkipiCodeEditor(
     scrollsInternally: Boolean = true,
 ) {
     val colors = rememberJsonEditorColors()
-    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    // The caret starts at the top: at the end of a long document the first keystroke scrolled the page to the bottom.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange.Zero)) }
     var lastEmitted by remember { mutableStateOf<String?>(null) }
     // An external replacement (for example "Format JSON") moves the cursor to the end.
     // Only a changed [value] is an external replacement. A caller that keeps the text in a plain, non-observable
@@ -128,6 +138,11 @@ fun SkipiCodeEditor(
         }
     }
     val fieldText = field.text
+    fun update(updated: TextFieldValue) {
+        field = updated
+        lastEmitted = updated.text
+        if (updated.text != value) onValueChange(updated.text)
+    }
     val gutterText = remember(fieldText) { (1..(fieldText.count { it == '\n' } + 1)).joinToString("\n") }
 
     EditorFrame(focused = focused, colors = colors, shape = shape, modifier = modifier) {
@@ -154,11 +169,7 @@ fun SkipiCodeEditor(
             Box(modifier = Modifier.width(1.dp).fillMaxHeight().background(colors.separator))
             BasicTextField(
                 value = field,
-                onValueChange = { updated ->
-                    field = updated
-                    lastEmitted = updated.text
-                    if (updated.text != value) onValueChange(updated.text)
-                },
+                onValueChange = { updated -> update(updated) },
                 readOnly = readOnly,
                 textStyle = textStyle,
                 cursorBrush = SolidColor(colors.accent),
@@ -167,6 +178,16 @@ fun SkipiCodeEditor(
                     .weight(1f)
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .onPreviewKeyEvent { event ->
+                        // Tab indents (a selection is indented, not replaced) and Enter keeps the indentation.
+                        if (readOnly || event.type != KeyEventType.KeyDown || event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
+                            false
+                        } else when (event.key) {
+                            Key.Tab -> { update(field.withTab(outdent = event.isShiftPressed)); true }
+                            Key.Enter, Key.NumPadEnter -> if (event.isShiftPressed) false else { update(field.withNewline()); true }
+                            else -> false
+                        }
+                    }
                     .onFocusChanged { focused = it.isFocused },
             )
         }

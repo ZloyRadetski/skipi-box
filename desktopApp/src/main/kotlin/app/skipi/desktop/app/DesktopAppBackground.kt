@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import app.skipi.ui.background.CalendarDay
 import app.skipi.ui.background.SkipiAppBackground
+import app.skipi.ui.background.SkipiSeasonalDecoration
 import app.skipi.ui.background.rememberSeasonalEvent
 import app.skipi.ui.settings.AppearanceSettingValues
 import app.skipi.ui.theme.SkipiTheme
@@ -41,16 +42,17 @@ internal fun DesktopAppBackground(
         val today = java.time.LocalDate.now()
         CalendarDay(today.monthValue, today.dayOfMonth)
     }
-    SkipiAppBackground(
-        style = style,
-        isDark = SkipiTheme.colors.isDark,
-        solidColor = SkipiTheme.colors.background,
-        isConnected = isConnected,
-        dimPercent = settings.backgroundPhotoDimPercent ?: 45,
-        photo = photo,
-        blurPercent = settings.backgroundPhotoBlurPercent ?: 0,
-        reduceMotion = false,
-        seasonalEvent = seasonalEvent,
-        content = content,
-    )
+    SkipiSeasonalDecoration(seasonalEvent, reduceMotion = false) {
+        SkipiAppBackground(
+            style = style,
+            isDark = SkipiTheme.colors.isDark,
+            solidColor = SkipiTheme.colors.background,
+            isConnected = isConnected,
+            dimPercent = settings.backgroundPhotoDimPercent ?: 45,
+            photo = photo,
+            blurPercent = settings.backgroundPhotoBlurPercent ?: 0,
+            reduceMotion = false,
+            content = content,
+        )
+    }
 }

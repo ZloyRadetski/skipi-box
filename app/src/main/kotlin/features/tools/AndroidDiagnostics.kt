@@ -30,8 +30,14 @@ import features.logs.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import app.skipi.app.tools.DiagnosticsHttpClient
+import app.skipi.app.tools.checker.CheckerEnvironment
+import app.skipi.app.tools.checker.JvmProbeRoute
+import app.skipi.app.tools.checker.JvmReachabilityProbe
+import app.skipi.app.tools.checker.ProbePath
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.Socket
 import java.net.URL
 
 /**
@@ -113,6 +119,29 @@ internal object AndroidDiagnostics {
         return environment.httpClient.measureMillis(url, timeoutMillis)
     }
 
+    /**
+     * How the site checker probes right now. The app is excluded from its own tunnel, so the direct path is the
+     * device's network as it is; the tunnel path takes the same way as the other tools, and exists only while a
+     * tunnel runs.
+     */
+    fun checkerEnvironment(context: Context): CheckerEnvironment {
+        val environment = AndroidDiagnosticsEnvironment.current(context.applicationContext)
+        val tunnel = if (environment.hasTunnel) JvmProbeRoute(environment.route, environment.binding) else null
+        val probe = JvmReachabilityProbe(
+            routes = { path ->
+                when (path) {
+                    ProbePath.Direct -> JvmProbeRoute(DiagnosticsRoute.Direct)
+                    ProbePath.Tunnel -> tunnel
+                }
+            },
+        )
+        return CheckerEnvironment(probe, tunnel = tunnel != null)
+    }
+
+    /** The client the checker downloads its lists with: through the tunnel when there is one, as the other tools. */
+    fun httpClient(context: Context): DiagnosticsHttpClient =
+        AndroidDiagnosticsEnvironment.current(context.applicationContext).httpClient
+
     /** Stops running tests; used when a tunnel operation invalidates their measurements. */
     fun stopAll() {
         speedTestController?.stop()
@@ -136,6 +165,8 @@ private class AndroidDiagnosticsEnvironment(
         override fun bind(socket: DatagramSocket) {
             vpnNetwork?.bindSocket(socket)
         }
+
+        override fun createSocket(): Socket? = vpnNetwork?.socketFactory?.createSocket()
     }
 
     val httpClient get() = JvmDiagnosticsHttpClient(

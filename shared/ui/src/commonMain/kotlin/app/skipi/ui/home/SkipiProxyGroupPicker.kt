@@ -228,6 +228,7 @@ fun SkipiProxyGroupPicker(
                         actions.map { action ->
                             SkipiMenuItem(
                                 title = action.title,
+                                icon = groupMenuActionIcon(action.id.toString()),
                                 key = action.id.toString(),
                                 onClick = { onContextAction(selectedContextGroupId, action.id) },
                             )

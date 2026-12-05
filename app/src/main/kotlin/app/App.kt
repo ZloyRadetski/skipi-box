@@ -41,6 +41,7 @@ import system.AndroidUserSpaceProvider
 import app.skipi.ui.feedback.LocalTipNotifier
 import app.skipi.ui.feedback.TipNotifier
 import ui.AppTheme
+import ui.background.AppSeasonalDecoration
 import ui.feedback.AndroidToastTipNotifier
 import ui.feedback.AppHapticFeedback
 import ui.feedback.ComposeAppHapticFeedback
@@ -283,8 +284,10 @@ fun App(
                 },
             ) {
                 app.skipi.ui.settings.ProvideIconColor(app.skipi.ui.theme.customColorIfEnabled(chromeState.customCategoryIconGlyphColor, chromeState.enableCustomColors)) {
-                    // Every page draws its own background.
-                    AppContent(padding = padding)
+                    // Every page draws its own background; the holiday decoration is one for all of them.
+                    AppSeasonalDecoration {
+                        AppContent(padding = padding)
+                    }
                 }
             }
         }

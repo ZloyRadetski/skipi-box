@@ -49,6 +49,7 @@ import app.modes.BackgroundStyleConnection
 import app.modes.BackgroundStylePhoto
 import app.skipi.ui.background.CalendarDay
 import app.skipi.ui.background.SkipiAppBackground
+import app.skipi.ui.background.SkipiSeasonalDecoration
 import app.skipi.ui.background.rememberSeasonalEvent
 import app.skipi.ui.anim.rememberInfinitePulse
 import java.io.File
@@ -271,7 +272,6 @@ private data class BackgroundSettings(
     val dimPercent: Int,
     val blurPercent: Int,
     val connected: Boolean,
-    val seasonalEvents: Boolean,
 )
 
 @Composable
@@ -285,7 +285,7 @@ fun AppBackground(
     val settings by remember {
         derivedStateOf {
             val state = appState.value
-            BackgroundSettings(state.backgroundStyle, state.backgroundPhotoDimPercent, state.backgroundPhotoBlurPercent, state.proxyRunning, state.enableSeasonalEvents)
+            BackgroundSettings(state.backgroundStyle, state.backgroundPhotoDimPercent, state.backgroundPhotoBlurPercent, state.proxyRunning)
         }
     }
     val context = LocalContext.current
@@ -315,13 +315,6 @@ fun AppBackground(
     val photo: ImageBitmap? = if (isPhotoStyle) photoState.value else null
     val powerSaveMode = rememberPowerSaveMode(context)
 
-    val seasonalEvent = rememberSeasonalEvent(settings.seasonalEvents) {
-        // java.time needs API 26; the app supports 24.
-        val today = java.util.Calendar.getInstance()
-        // Calendar.MONTH counts from 0.
-        CalendarDay(today.get(java.util.Calendar.MONTH) + 1, today.get(java.util.Calendar.DAY_OF_MONTH))
-    }
-
     SkipiAppBackground(
         style = settings.style,
         isDark = AppTheme.colors.isDark,
@@ -332,7 +325,24 @@ fun AppBackground(
         photo = photo,
         reduceMotion = powerSaveMode,
         modifier = modifier,
-        seasonalEvent = seasonalEvent,
+        content = content,
+    )
+}
+
+/** The holiday decoration of the whole window; the pages inside draw only their own backgrounds. */
+@Composable
+fun AppSeasonalDecoration(content: @Composable () -> Unit) {
+    val appState = LocalAppStateStore.current.collectAppState()
+    val enabled by remember { derivedStateOf { appState.value.enableSeasonalEvents } }
+    val seasonalEvent = rememberSeasonalEvent(enabled) {
+        // java.time needs API 26; the app supports 24.
+        val today = java.util.Calendar.getInstance()
+        // Calendar.MONTH counts from 0.
+        CalendarDay(today.get(java.util.Calendar.MONTH) + 1, today.get(java.util.Calendar.DAY_OF_MONTH))
+    }
+    SkipiSeasonalDecoration(
+        event = seasonalEvent,
+        reduceMotion = rememberPowerSaveMode(LocalContext.current),
         content = content,
     )
 }

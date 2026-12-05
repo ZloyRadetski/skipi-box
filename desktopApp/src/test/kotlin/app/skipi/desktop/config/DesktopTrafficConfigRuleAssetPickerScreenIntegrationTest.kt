@@ -22,7 +22,6 @@ import app.skipi.app.model.SubscriptionCatalog
 import app.skipi.ui.config.TrafficConfigRuleTypes
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_close
-import app.skipi.ui.resources.common_save
 import app.skipi.ui.resources.configs_rules_add
 import app.skipi.ui.resources.configs_rules_title
 import app.skipi.ui.resources.configs_rules_type
@@ -201,7 +200,8 @@ FINAL,PROXY
                     expectedFieldValue = "ext:TargetCustom.dat:target-site",
                     pickerOnlyLabels = listOf(pickerSearchHint, closeLabel),
                 )
-                clickTopBarBack(scene, rulesTitle)
+                clickTopBarBack(scene, rulesTitle, expectRules = false)
+                assertNotNull(awaitPointerText(scene, rulesTitle), "Saving should return to the Rules list")
 
                 addRuleAndSelectSuggestion(
                     scene = scene,
@@ -214,7 +214,8 @@ FINAL,PROXY
                     expectedFieldValue = "target-ip",
                     pickerOnlyLabels = listOf(pickerSearchHint, closeLabel),
                 )
-                clickTopBarBack(scene, rulesTitle)
+                clickTopBarBack(scene, rulesTitle, expectRules = false)
+                assertNotNull(awaitPointerText(scene, rulesTitle), "Saving should return to the Rules list")
 
                 addRuleAndSelectSuggestion(
                     scene = scene,
@@ -227,7 +228,8 @@ FINAL,PROXY
                     expectedFieldValue = "ext:TargetCustom.dat:target-site",
                     pickerOnlyLabels = listOf(pickerSearchHint, closeLabel),
                 )
-                clickTopBarBack(scene, rulesTitle)
+                clickTopBarBack(scene, rulesTitle, expectRules = false)
+                assertNotNull(awaitPointerText(scene, rulesTitle), "Saving should return to the Rules list")
                 clickTopBarBack(scene, rulesTitle) // Return from the Rules list to Basics.
 
                 val savedTarget = persistedLibrary.configs.single { it.id == target.id }
@@ -392,7 +394,7 @@ FINAL,PROXY
         return field?.config?.get(SemanticsProperties.EditableText)?.text
     }
 
-    private fun clickTopBarBack(scene: ImageComposeScene, rulesTitle: String) {
+    private fun clickTopBarBack(scene: ImageComposeScene, rulesTitle: String, expectRules: Boolean = true) {
         val back = awaitPointerNode(scene) { candidate ->
             val center = candidate.boundsInRoot.center
             candidate.config.contains(SemanticsActions.OnClick) &&
@@ -400,7 +402,7 @@ FINAL,PROXY
         }
         assertNotNull(back, "Expected the current full-screen editor's top-left Back control")
         click(scene, back)
-        assertNotNull(
+        if (expectRules) assertNotNull(
             awaitPointerText(scene, rulesTitle),
             "Expected the Rules list to be ready after leaving the rule form",
         )

@@ -153,6 +153,8 @@ data class AppState(
     val proxyServers: List<ProxyServerState> = emptyList(),
     val nextProxyServerId: Int = 10,
     val selectedProxyServerId: Int = 1,
+    /** Servers kept at the top of their lists. */
+    val pinnedProxyServerIds: Set<Int> = emptySet(),
     val proxyServerListSort: Int = ProxyServerListSortDefault,
     val subscriptionPingMode: Int = SubscriptionPingModeHttp,
     val subscriptionPingUrl: String = NetworkDefaults.CONNECTIVITY_CHECK_URL,

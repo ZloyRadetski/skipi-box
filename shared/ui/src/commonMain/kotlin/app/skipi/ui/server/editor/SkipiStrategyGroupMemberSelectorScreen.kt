@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
+import app.skipi.ui.config.unsavedChangesBack
 import app.skipi.ui.components.BackNavigationIcon
 import app.skipi.ui.components.NavigationIcon
 import app.skipi.ui.layout.AdaptiveTopAppBar
@@ -74,7 +75,7 @@ fun SkipiStrategyGroupMemberSelectorScreen(
     flagFallbackTint: Color = Color.White.copy(alpha = 0.65f),
     selectedSummary: @Composable (Int) -> String,
     emptyGroupMessage: String,
-    /** Leaving the screen saves the selection, so there is no separate save action: picked servers, whole groups. */
+    /** Called on leaving with the selection to keep: picked servers, whole groups. */
     onSave: (memberIds: List<Int>, wholeGroupIds: List<Int>) -> Unit,
     platformBackHandler: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
@@ -93,7 +94,15 @@ fun SkipiStrategyGroupMemberSelectorScreen(
             selection.wholeGroupIds.toList(),
         )
     }
-    platformBackHandler(saveAndBack)
+    // Discarding hands back what the screen was opened with, which closes it the same way.
+    val leave = unsavedChangesBack(
+        hasChanges = {
+            selection != StrategyMemberSelection(selectedServerIds.distinct(), selectedWholeGroupIds.toSet())
+        },
+        onSave = saveAndBack,
+        onDiscard = { onSave(selectedServerIds, selectedWholeGroupIds) },
+    )
+    platformBackHandler(leave)
     val selectedCount = remember(selection, groups) {
         val covered = groups.filter { group -> group.subscriptionGroupId in selection.wholeGroupIds }
             .flatMap { group -> group.items.map(StrategyMemberSelectorItem::id) }
@@ -119,7 +128,7 @@ fun SkipiStrategyGroupMemberSelectorScreen(
                 subtitle = selectedSummary(selectedCount),
                 isWideScreen = isWideScreen,
                 scrollBehavior = scrollBehavior,
-                navigationIcon = { BackNavigationIcon(onClick = saveAndBack) },
+                navigationIcon = { BackNavigationIcon(onClick = leave) },
             )
         },
     ) { innerPadding ->
