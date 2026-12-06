@@ -27,13 +27,13 @@ internal fun desktopOsOf(osName: String): DesktopOs {
 }
 
 /**
- * What a machine gets before the user chooses: the graphics card, on every system. The software renderer uses less
- * memory (an isolated copy after three rounds of resizing: 255 -> 293 MB against 399 -> 499 MB with Direct3D) but
- * Windows fills the window with the background colour before every repaint, so it flickers; it also loads the
- * processor, which a weak laptop feels. It is one switch away in the settings.
+ * What a machine gets before the user chooses: software on Windows and Linux, the graphics card on macOS. Direct3D
+ * and the driver it loads cost the most memory of anything in the process: an isolated copy of the Windows app held
+ * 276 MB of private working set at the start and 483 MB of private memory after going through the pages, against
+ * 205 and 321 MB in software. The interface is mostly still, so the processor barely feels it. The graphics card
+ * is one switch away in the settings.
  */
-@Suppress("UNUSED_PARAMETER")
-internal fun graphicsAccelerationDefault(os: DesktopOs): Boolean = true
+internal fun graphicsAccelerationDefault(os: DesktopOs): Boolean = os == DesktopOs.Mac
 
 /**
  * The most graphics-card memory Skia keeps for reuse. Its default is 256 MB, and every window size leaves textures
@@ -45,14 +45,14 @@ internal const val DesktopGpuResourceCacheLimit = "16M"
 /**
  * The system properties that select the renderer. Accelerated sets no renderer: Skiko and Java2D pick the card's own
  * API (Direct3D, Metal, OpenGL); it only caps Skia's cache of card resources. Software is Skiko's direct software renderer; on Windows Java2D's own Direct3D
- * pipeline goes off too and Skiko's background erase stays on, so a strip a drag has not painted yet takes the
- * interface color instead of black.
+ * pipeline goes off too, and so does the background erase: Windows filling the window with the interface colour before
+ * every repaint was what flickered. A strip a drag has not painted yet now stays black for a frame, which is accepted.
  */
 internal fun graphicsRenderProperties(os: DesktopOs, accelerated: Boolean): Map<String, String> {
     if (accelerated) return mapOf("skiko.gpu.resourceCacheLimit" to DesktopGpuResourceCacheLimit)
     val properties = linkedMapOf("skiko.renderApi" to "SOFTWARE_FAST")
     if (os == DesktopOs.Windows) {
-        properties["skiko.rendering.noerasebackground"] = "false"
+        properties["skiko.rendering.noerasebackground"] = "true"
         properties["sun.java2d.d3d"] = "false"
     }
     return properties

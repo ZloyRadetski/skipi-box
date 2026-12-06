@@ -243,6 +243,10 @@ compose.desktop {
             "-XX:-ShrinkHeapInSteps",
             "-XX:MinHeapFreeRatio=10",
             "-XX:MaxHeapFreeRatio=30",
+            // A small young generation: the interface makes little garbage at a time, and the serial collector
+            // sized it from the heap and kept it committed. Measured on an isolated copy: 8-12 MB less private
+            // working set, no visible pauses.
+            "-Xmn8m",
             // The app loads ~80 MB of class metadata; the default threshold ran three full collections while starting.
             "-XX:MetaspaceSize=96m",
             // Only the quick compiler: C2 spent ~3.5 of the ~6.5 CPU seconds a start took compiling code the interface
@@ -253,8 +257,13 @@ compose.desktop {
             // 240 MB reservation, kept in memory once compiled).
             "-XX:CICompilerCount=1",
             "-XX:ReservedCodeCacheSize=32m",
-            // 8-byte object headers instead of 12-16: the same data in a smaller heap (JDK 24+).
+            // 8-byte object headers instead of 12-16: the same data in a smaller heap (JDK 24+). With them the JVM
+            // takes the runtime's classes_coh.jsa, not classes.jsa (createRuntimeImage below makes that one).
             "-XX:+UseCompactObjectHeaders",
+            // The JDK class archive is mapped where it was made, not moved: moving it rewrites its pointers, which
+            // turned 12 MB of the file's pages into private memory. Only if that address is taken does it move.
+            "-XX:+UnlockDiagnosticVMOptions",
+            "-XX:ArchiveRelocationMode=0",
             // Server lists, rules and settings repeat many strings; the collector keeps one copy of each.
             "-XX:+UseStringDeduplication",
             // ~110 threads, mostly waiting: none needs the 1 MB default stack.
@@ -375,14 +384,20 @@ tasks.withType<Test>().configureEach {
 
 // A jlinked runtime ships without a class-data-sharing archive, so every start loaded and verified the JDK's classes
 // from scratch. The JDK's own archive is made here, right after the runtime image, so the portable image and the
-// installers (which all take that runtime) carry it; it does not depend on file dates. There is no archive of the
+// installers (which all take that runtime) carry it; it does not depend on file dates. It holds every JDK class the
+// window loads (cds/jdk.classlist), not only the JDK's default list: class metadata in the archive is a file the
+// system can share and drop, in metaspace it is private memory. Measured on an isolated copy of the Windows app after
+// going through the pages: 180 -> 160 MB of private working set, and the window came sooner. There is no archive of the
 // application's own classes (see the launcher options above): the JVM refuses one whose jar dates differ from the
 // ones it recorded, and an installer rewrites file dates (a cabinet keeps two-second local time), so one made at build
 // time never matched what was installed, and one made on the user's machine made every start before it slow.
 tasks.matching { it.name == "createRuntimeImage" }.configureEach {
     val runtime = layout.buildDirectory.dir("compose/tmp/main/runtime")
+    val jdkClassList = layout.projectDirectory.file("cds/jdk.classlist")
+    inputs.file(jdkClassList)
     doLast {
         val directory = runtime.get().asFile
+        val classList = temporaryDir.resolve("jdk.classlist")
         // The runtime is made with --strip-native-commands, so it has no java launcher of its own. The JDK that
         // made it (the one running Gradle, the plugin's default) lends its launcher for the dump and takes it back.
         val launcherName = if (isWindowsHost) "java.exe" else "java"
@@ -391,14 +406,32 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
         // A copy does not keep the launcher's execute bit on Linux and macOS.
         check(borrowed.setExecutable(true)) { "Cannot make $borrowed executable" }
         try {
-            val process = ProcessBuilder(borrowed.absolutePath, "-Xshare:dump")
+            // Only the JDK's lines: a recording also lists the app's classes, which this archive cannot hold.
+            val jdkLine = Regex("^(@lambda-form-invoker |@lambda-proxy (java|javax|jdk|sun|com/sun)/|(java|javax|jdk|sun|com/sun)/)")
+            classList.writeText(
+                jdkClassList.asFile.readLines()
+                    .filter { jdkLine.containsMatchIn(it) }
+                    .joinToString("\n", postfix = "\n") { if (it.startsWith("@")) it else it.substringBefore(' ') },
+            )
+            // The launcher runs with compact object headers, and the JVM looks for this archive under its own name.
+            val process = ProcessBuilder(
+                borrowed.absolutePath,
+                "-XX:+UseCompactObjectHeaders",
+                "-Xshare:dump",
+                "-XX:SharedClassListFile=${classList.absolutePath}",
+            )
                 .redirectErrorStream(true)
                 .start()
             val output = process.inputStream.readBytes().decodeToString()
-            val archive = directory.resolve(if (isWindowsHost) "bin/server/classes.jsa" else "lib/server/classes.jsa")
-            check(process.waitFor() == 0 && archive.isFile) { "The JDK class-data-sharing archive was not written: $output" }
+            val server = directory.resolve(if (isWindowsHost) "bin/server" else "lib/server")
+            check(process.waitFor() == 0 && server.resolve("classes_coh.jsa").isFile) {
+                "The JDK class-data-sharing archive was not written: $output"
+            }
+            // The archive for the default headers would only be dead weight in every package.
+            server.resolve("classes.jsa").delete()
         } finally {
             borrowed.delete()
+            classList.delete()
         }
     }
 }

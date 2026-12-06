@@ -25,11 +25,14 @@ class DesktopGraphicsAccelerationTest {
         assertEquals(DesktopOs.Linux, desktopOsOf("FreeBSD"))
     }
 
-    // The software renderer flickers on Windows (the window is filled with the background before every repaint), so
-    // nothing draws with it unless the person chooses it.
+    // Without a choice Windows and Linux draw in software: on an isolated copy of the Windows app, Direct3D (and the
+    // driver behind it) held 483 MB of private memory after using the pages against 321 MB in software, 276 against
+    // 205 MB of private working set at the start. macOS keeps Metal.
     @Test
-    fun withoutAChoiceEverySystemUsesTheGraphicsCard() {
-        for (os in DesktopOs.values()) assertTrue(graphicsAccelerationDefault(os), "$os")
+    fun withoutAChoiceWindowsAndLinuxDrawInSoftwareAndMacOnTheGraphicsCard() {
+        assertFalse(graphicsAccelerationDefault(DesktopOs.Windows))
+        assertFalse(graphicsAccelerationDefault(DesktopOs.Linux))
+        assertTrue(graphicsAccelerationDefault(DesktopOs.Mac))
     }
 
     // Skia keeps up to 256 MB of graphics-card resources by default, and every window size leaves textures in it: a
@@ -48,12 +51,15 @@ class DesktopGraphicsAccelerationTest {
         }
     }
 
+    // The background erase is what flickered: Windows filled the window with the interface colour before every
+    // repaint. Without it a strip a drag has not painted yet stays black for a frame, which is accepted. Measured: no
+    // frame of 150 taken while resizing was one flat colour.
     @Test
-    fun softwareOnWindowsAlsoTurnsOffJava2DsDirect3DAndKeepsTheBackgroundErase() {
+    fun softwareOnWindowsAlsoTurnsOffJava2DsDirect3DAndTheBackgroundErase() {
         assertEquals(
             mapOf(
                 "skiko.renderApi" to "SOFTWARE_FAST",
-                "skiko.rendering.noerasebackground" to "false",
+                "skiko.rendering.noerasebackground" to "true",
                 "sun.java2d.d3d" to "false",
             ),
             graphicsRenderProperties(DesktopOs.Windows, accelerated = false),
@@ -85,8 +91,7 @@ class DesktopGraphicsAccelerationTest {
     fun withoutAUsableFolderThereIsNoDirectoryAndTheDefaultApplies() {
         assertNull(graphicsPreferenceDirectory(DesktopOs.Windows, env(emptyMap()), null))
         assertNull(graphicsPreferenceDirectory(DesktopOs.Windows, env(mapOf("LOCALAPPDATA" to " ")), ""))
-        assertTrue(readGraphicsAcceleration(null, DesktopOs.Linux))
-        assertTrue(readGraphicsAcceleration(null, DesktopOs.Windows))
+        for (os in DesktopOs.values()) assertEquals(graphicsAccelerationDefault(os), readGraphicsAcceleration(null, os), "$os")
     }
 
     @Test
@@ -107,12 +112,13 @@ class DesktopGraphicsAccelerationTest {
     fun aMissingEmptyOrGarbledFileMeansTheSystemsDefault() {
         val directory = Files.createTempDirectory("graphics-choice")
         try {
-            assertTrue(readGraphicsAcceleration(directory, DesktopOs.Linux))
+            for (os in DesktopOs.values()) assertEquals(graphicsAccelerationDefault(os), readGraphicsAcceleration(directory, os))
             val file = directory.resolve(GRAPHICS_ACCELERATION_FILE)
             for (text in listOf("", "\u0000\u0000", "maybe", "ON ?")) {
                 Files.writeString(file, text)
-                assertTrue(readGraphicsAcceleration(directory, DesktopOs.Linux), "'$text' on Linux")
-                assertTrue(readGraphicsAcceleration(directory, DesktopOs.Windows), "'$text' on Windows")
+                for (os in DesktopOs.values()) {
+                    assertEquals(graphicsAccelerationDefault(os), readGraphicsAcceleration(directory, os), "'$text' on $os")
+                }
             }
             Files.writeString(file, " off\r\n")
             assertFalse(readGraphicsAcceleration(directory, DesktopOs.Windows))
