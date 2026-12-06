@@ -89,6 +89,12 @@ abstract class PrepareDesktopCoreRuntimeTask : DefaultTask() {
 
         val destination = outputDirectory.get().asFile
         destination.mkdirs()
+        // The folder outlives builds for other systems (a Linux build in the same checkout left libskipicore.so and
+        // libcronet.so here, and every later Windows package carried 55 MB of them): only this system's go along.
+        val ownLibraries = setOf(outputLibraryName.get(), cronetLibraryName.get())
+        destination.listFiles().orEmpty()
+            .filter { it.isFile && it.name in desktopNativeLibraryNames && it.name !in ownLibraries }
+            .forEach { stale -> check(stale.delete()) { "Cannot remove ${stale.path} of another system" } }
         val destinationLibrary = File(destination, outputLibraryName.get())
         copyIfChanged(sourceLibrary, destinationLibrary)
         val sourceCronet = File(sourceLibrary.parentFile, cronetLibraryName.get())
@@ -209,5 +215,11 @@ abstract class PrepareDesktopCoreRuntimeTask : DefaultTask() {
 
     private companion object {
         val geoRuntimeFiles = listOf("geoip.dat", "geosite.dat", "LICENSE")
+
+        /** The Core and libcronet of every desktop system. */
+        val desktopNativeLibraryNames = setOf(
+            "skipicore.dll", "libskipicore.so", "libskipicore.dylib",
+            "libcronet.dll", "libcronet.so", "libcronet.dylib",
+        )
     }
 }
