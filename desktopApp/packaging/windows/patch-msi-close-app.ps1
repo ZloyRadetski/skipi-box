@@ -12,6 +12,12 @@
 #    the new version registered and the install folder gone, and only uninstalling and installing again helped.
 #    A position between InstallInitialize and InstallFinalize is refused (error 2613).
 # taskkill's exit code 128 (no such process) is ignored (msidbCustomActionTypeContinue).
+#  - SkipiSegmentHeap: Image File Execution Options\SKIPI.exe\FrontEndHeapDebugOptions = 8 turns on the segment heap
+#    for SKIPI.exe. The classic heap keeps what Skia and the graphics driver free committed: after a few seconds of
+#    resizing ~80 MB more stayed private (isolated copy, 3 rounds + one collection: 352-357 against 428-445 MB). An
+#    app opts in with <heapType>SegmentHeap</heapType> in its manifest, but jpackage's launcher has none and takes no
+#    override, so the installer writes the system's own switch. It belongs to SKIPI.exe's component (64-bit, so the
+#    64-bit view the loader reads) and goes away with it.
 param([Parameter(Mandatory = $true)][string]$Msi)
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +28,15 @@ function Invoke-Sql([string]$sql) {
     $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($sql))
     $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
     $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
+}
+
+function Get-Single([string]$sql) {
+    $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($sql))
+    $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
+    $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+    $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
+    if ($null -eq $record) { return $null }
+    return $record.StringData(1)
 }
 
 $immediate = 34 + 64          # exe in a directory, continue on failure
@@ -47,6 +62,11 @@ Invoke-Sql "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VA
 Invoke-Sql "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('SkipiCloseApp', 1501)"
 Invoke-Sql "INSERT INTO ``InstallExecuteSequence`` (``Action``, ``Sequence``) VALUES ('SkipiCloseHev', 1502)"
 Invoke-Sql "UPDATE ``InstallExecuteSequence`` SET ``Sequence``=1450 WHERE ``Action``='RemoveExistingProducts'"
+
+$launcherComponent = Get-Single "SELECT ``Component_`` FROM ``File`` WHERE ``FileName``='SKIPI.exe'"
+if (-not $launcherComponent) { throw "SKIPI.exe is not in $Msi" }
+$ifeo = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\SKIPI.exe'
+Invoke-Sql ("INSERT INTO ``Registry`` (``Registry``, ``Root``, ``Key``, ``Name``, ``Value``, ``Component_``) VALUES ('SkipiSegmentHeap', 2, '{0}', 'FrontEndHeapDebugOptions', '#8', '{1}')" -f $ifeo, $launcherComponent)
 
 $db.GetType().InvokeMember('Commit', 'InvokeMethod', $null, $db, $null) | Out-Null
 Write-Output "Patched $Msi"

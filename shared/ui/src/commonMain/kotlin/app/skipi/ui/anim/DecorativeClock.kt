@@ -8,6 +8,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -20,22 +21,35 @@ import kotlinx.coroutines.delay
  */
 const val DecorativeFrameMillis = 40L
 
-/** Milliseconds since this clock was enabled, advancing every [DecorativeFrameMillis]; it rests at 0 while disabled. */
+/**
+ * Whether decorations may move. A host sets false while its window is out of sight or out of use (behind another
+ * window, minimized, hidden): Compose on the desktop draws the whole window again for every frame anything asks for,
+ * so a decoration ticking there kept the window busy while the person worked elsewhere.
+ */
+val LocalDecorativeMotion = compositionLocalOf { true }
+
+/**
+ * Milliseconds this clock has run while enabled, advancing every [DecorativeFrameMillis]; it rests at 0 while
+ * disabled. While [LocalDecorativeMotion] is false it holds its time and asks for no frames, and it goes on from there.
+ */
 @Composable
 fun rememberDecorativeClock(enabled: Boolean): State<Long> {
     val clock = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(enabled) {
+    val moving = LocalDecorativeMotion.current
+    LaunchedEffect(enabled, moving) {
         if (!enabled) {
             clock.longValue = 0L
             return@LaunchedEffect
         }
+        if (!moving) return@LaunchedEffect
         // Time comes from the frame clock itself, so it also follows a test or a paused frame clock.
+        val resumedAt = clock.longValue
         var startedAtNanos = -1L
         while (true) {
             // Waiting for a frame means a stopped or covered window costs nothing.
             withFrameNanos { nanos ->
                 if (startedAtNanos < 0L) startedAtNanos = nanos
-                clock.longValue = (nanos - startedAtNanos) / 1_000_000L
+                clock.longValue = resumedAt + (nanos - startedAtNanos) / 1_000_000L
             }
             delay(DecorativeFrameMillis)
         }

@@ -3,7 +3,7 @@
 #
 #   build-appimage.sh <app-image-dir> <output.AppImage>
 #
-# <app-image-dir> is desktopApp/build/compose/binaries/main/app/SKIPI (./gradlew :desktopApp:createDistributable).
+# <app-image-dir> is desktopApp/build/compose/binaries/main-release/app/SKIPI (./gradlew :desktopApp:createReleaseDistributable).
 # APPIMAGETOOL must point at an appimagetool executable that you obtained and trust; it is never
 # downloaded here. The result needs glibc at least as new as the libraries inside (2.38 today), so
 # build releases on the oldest system you want to support.

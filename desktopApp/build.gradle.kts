@@ -150,7 +150,7 @@ val macPackageVersion = ProjectConfig.VERSION_NAME.split(".").let { parts ->
 // use the commit count as before.
 val windowsBuildNumber: Int = run {
     val commitCount = getGitVersionCode().coerceIn(0, 65535)
-    val buildsMsi = gradle.startParameter.taskNames.any { name -> name.substringAfterLast(':').equals("packageMsi", ignoreCase = true) }
+    val buildsMsi = gradle.startParameter.taskNames.any { name -> name.substringAfterLast(':').lowercase() in setOf("packagemsi", "packagereleasemsi") }
     if (System.getenv("CI") != null || !buildsMsi) return@run commitCount
     val file = rootProject.file("local.properties")
     val localProps = Properties().apply { if (file.isFile) file.inputStream().use(::load) }
@@ -167,9 +167,10 @@ val windowsPackageVersion = ProjectConfig.VERSION_NAME.split(".").let { parts ->
 // The MSI closes a running SKIPI (and its hev tunnel process) by itself instead of failing on files in use. jpackage
 // cannot add custom actions, so the finished package is edited (see the script for what is added and why).
 if (isWindowsHost) {
-    tasks.matching { task -> task.name == "packageMsi" }.configureEach {
+    tasks.matching { task -> task.name == "packageMsi" || task.name == "packageReleaseMsi" }.configureEach {
+        val binaries = if (name == "packageReleaseMsi") "main-release" else "main"
         doLast {
-            val msi = layout.buildDirectory.dir("compose/binaries/main/msi").get().asFile
+            val msi = layout.buildDirectory.dir("compose/binaries/$binaries/msi").get().asFile
                 .listFiles { file -> file.extension == "msi" && windowsPackageVersion in file.name }
                 ?.singleOrNull() ?: error("packageMsi produced no MSI for $windowsPackageVersion")
             val script = file("packaging/windows/patch-msi-close-app.ps1")
@@ -181,6 +182,41 @@ if (isWindowsHost) {
             check(process.waitFor() == 0) { "Patching ${msi.name} failed: $output" }
         }
     }
+}
+
+// ProGuard needs the JDK's classes to know what the app's code extends and calls. Compose reads them from the JDK's
+// jmods folder, but JDKs from 24 on come without one (JEP 493), and ProGuard then found not even java.lang.Object. The
+// modules the app can reach are extracted from the JDK's own image (lib/modules) and handed to it as library classes.
+val proguardJdkLibrary = layout.buildDirectory.dir("proguard/jdk-library")
+val proguardJdkLibraryConfig = layout.buildDirectory.file("proguard/jdk-library.pro")
+val extractProguardJdkLibrary = tasks.register<Exec>("extractProguardJdkLibrary") {
+    val javaHome = File(System.getProperty("java.home"))
+    val output = proguardJdkLibrary.get().asFile
+    val config = proguardJdkLibraryConfig.get().asFile
+    inputs.property("javaHome", javaHome.absolutePath)
+    outputs.dir(output)
+    outputs.file(config)
+    doFirst {
+        output.deleteRecursively()
+        output.mkdirs()
+    }
+    executable = File(javaHome, "bin/jimage" + if (isWindowsHost) ".exe" else "").absolutePath
+    args(
+        "extract", "--dir", output.absolutePath,
+        "--include",
+        "regex:/(java\\.[^/]+|jdk\\.(unsupported|unsupported\\.desktop|net|security\\.auth|management|accessibility|crypto\\.ec|xml\\.dom|httpserver|jsobject))/.*",
+        File(javaHome, "lib/modules").absolutePath,
+    )
+    doLast {
+        val modules = output.listFiles { file -> file.isDirectory }.orEmpty().sortedBy { it.name }
+        check(modules.any { it.name == "java.base" }) { "jimage extracted no java.base from $javaHome" }
+        config.writeText(modules.joinToString("\n", postfix = "\n") { module ->
+            "-libraryjars '${module.absolutePath.replace("\\", "/")}'(**.class)"
+        })
+    }
+}
+tasks.matching { it.name.startsWith("proguard") && it.name.endsWith("Jars") }.configureEach {
+    dependsOn(extractProguardJdkLibrary)
 }
 
 compose.desktop {
@@ -201,21 +237,52 @@ compose.desktop {
         // after the start and then while the window is away (DesktopHeapTrim); without ShrinkHeapInSteps that collection
         // gives all of it back (a 200 MB burst: 225 -> 7 MB).
         jvmArgs += listOf(
-            "-Xmx512m",
+            // The live data is ~40 MB; a burst (a large subscription, a backup) still has six times that.
+            "-Xmx256m",
             "-XX:+UseSerialGC",
             "-XX:-ShrinkHeapInSteps",
             "-XX:MinHeapFreeRatio=10",
             "-XX:MaxHeapFreeRatio=30",
             // The app loads ~80 MB of class metadata; the default threshold ran three full collections while starting.
             "-XX:MetaspaceSize=96m",
+            // Only the quick compiler: C2 spent ~3.5 of the ~6.5 CPU seconds a start took compiling code the interface
+            // runs a handful of times, and its arenas and code ~27 MB of private memory. The window comes as soon, the
+            // app is a UI over the Go core, which does the heavy work.
+            "-XX:TieredStopAtLevel=1",
+            // One compiler thread is enough for the quick compiler, and its code fits in 32 MB (it used 32-52 MB of a
+            // 240 MB reservation, kept in memory once compiled).
+            "-XX:CICompilerCount=1",
+            "-XX:ReservedCodeCacheSize=32m",
+            // 8-byte object headers instead of 12-16: the same data in a smaller heap (JDK 24+).
+            "-XX:+UseCompactObjectHeaders",
+            // Server lists, rules and settings repeat many strings; the collector keeps one copy of each.
+            "-XX:+UseStringDeduplication",
+            // ~110 threads, mostly waiting: none needs the 1 MB default stack.
+            "-Xss512k",
+            // Windows AWT fills the drawing canvas with the background colour before every repaint (WM_ERASEBKGND),
+            // and Skia draws its frame only after that: while resizing, the window flashed the plain background
+            // colour. Without the fill the previous frame stays until the next one is drawn. (The JDK erases by
+            // default; sun.awt.erasebackgroundonresize only adds an erase back, it cannot remove one.) Ignored
+            // elsewhere.
+            "-Dsun.awt.noerasebackground=true",
         )
         // The renderer is not set here: the app reads the user's choice (Settings > General > Graphics acceleration,
         // a file in the local data folder) at the start of main() and sets Skiko's and Java2D's properties itself
-        // (DesktopGraphicsAcceleration.kt). Without a choice every system draws with the graphics card. Measured on one isolated image (idle private bytes / peak in a 5 s SetWindowPos drag / 10 s later):
+        // (DesktopGraphicsAcceleration.kt). Without a choice every system draws with the graphics card (the software renderer flickers on Windows). Measured on one isolated image before the segment heap and the native collection (idle private bytes / peak in a 5 s SetWindowPos drag / 10 s later):
         //   SOFTWARE_FAST + erase  ~165 / 630 / 240-300 MB   (maximize and restore repaint fully)
         //   OPENGL                 ~230 / 865 / 445-490 MB
         //   DIRECT3D (default)     ~410 / 430 / 410 MB
         // A -D here would win over the user's choice, so none may be added for the renderer.
+
+        // The release tasks of every system (createReleaseDistributable, packageReleaseMsi, packageReleaseDeb,
+        // packageReleaseRpm, packageReleaseDmg) run ProGuard first: unused code is removed, the rest optimized and
+        // renamed. compose-desktop.pro lists what must keep its name; the mapping goes to build/proguard/mapping.txt.
+        buildTypes.release.proguard {
+            version.set("7.10.0")
+            configurationFiles.from(project.file("compose-desktop.pro"), proguardJdkLibraryConfig)
+            obfuscate.set(true)
+            optimize.set(true)
+        }
 
         nativeDistributions {
             appResourcesRootDir.set(desktopCoreResourcesRoot)

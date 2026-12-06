@@ -27,20 +27,29 @@ internal fun desktopOsOf(osName: String): DesktopOs {
 }
 
 /**
- * What a machine gets before the user chooses: the graphics card, on every system. The software renderer uses
- * less memory but loads the processor, which a weak laptop feels; it is one switch away in the settings.
+ * What a machine gets before the user chooses: the graphics card, on every system. The software renderer uses less
+ * memory (an isolated copy after three rounds of resizing: 255 -> 293 MB against 399 -> 499 MB with Direct3D) but
+ * Windows fills the window with the background colour before every repaint, so it flickers; it also loads the
+ * processor, which a weak laptop feels. It is one switch away in the settings.
  */
 @Suppress("UNUSED_PARAMETER")
 internal fun graphicsAccelerationDefault(os: DesktopOs): Boolean = true
 
 /**
- * The system properties that select the renderer. Accelerated sets none: Skiko and Java2D pick the card's own
- * API (Direct3D, Metal, OpenGL). Software is Skiko's direct software renderer; on Windows Java2D's own Direct3D
+ * The most graphics-card memory Skia keeps for reuse. Its default is 256 MB, and every window size leaves textures
+ * behind: a few seconds of resizing kept ~95 MB more mapped into the process (Direct3D, isolated copy), against
+ * ~10-50 MB with this. One window's surfaces and layers fit in it.
+ */
+internal const val DesktopGpuResourceCacheLimit = "16M"
+
+/**
+ * The system properties that select the renderer. Accelerated sets no renderer: Skiko and Java2D pick the card's own
+ * API (Direct3D, Metal, OpenGL); it only caps Skia's cache of card resources. Software is Skiko's direct software renderer; on Windows Java2D's own Direct3D
  * pipeline goes off too and Skiko's background erase stays on, so a strip a drag has not painted yet takes the
  * interface color instead of black.
  */
 internal fun graphicsRenderProperties(os: DesktopOs, accelerated: Boolean): Map<String, String> {
-    if (accelerated) return emptyMap()
+    if (accelerated) return mapOf("skiko.gpu.resourceCacheLimit" to DesktopGpuResourceCacheLimit)
     val properties = linkedMapOf("skiko.renderApi" to "SOFTWARE_FAST")
     if (os == DesktopOs.Windows) {
         properties["skiko.rendering.noerasebackground"] = "false"

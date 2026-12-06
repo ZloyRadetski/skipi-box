@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
+import app.skipi.ui.anim.LocalDecorativeMotion
 import app.skipi.ui.anim.rememberInfinitePulse
 import kotlinx.coroutines.delay
 import kotlin.time.TimeSource
@@ -159,11 +160,15 @@ private fun AuroraLayer(isDark: Boolean, reduceMotion: Boolean) {
         // The mesh drifts over tens of seconds, so ~20 redraws per second look identical to 60
         // while costing a third of the GPU work; time is read only while drawing.
         val elapsed = remember { mutableLongStateOf(0L) }
-        LaunchedEffect(Unit) {
+        // A window out of use holds the mesh where it is and asks for no frames; it drifts on from there.
+        val moving = LocalDecorativeMotion.current
+        LaunchedEffect(moving) {
+            if (!moving) return@LaunchedEffect
+            val resumedAt = elapsed.longValue
             val started = TimeSource.Monotonic.markNow()
             while (true) {
                 // Waiting for a frame means a stopped or covered window costs nothing.
-                withFrameNanos { elapsed.longValue = started.elapsedNow().inWholeMilliseconds }
+                withFrameNanos { elapsed.longValue = resumedAt + started.elapsedNow().inWholeMilliseconds }
                 delay(AuroraFrameMillis)
             }
         }

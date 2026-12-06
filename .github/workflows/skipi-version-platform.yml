@@ -405,19 +405,19 @@ jobs:
 
       - name: Build the portable application image and the MSI installer
         shell: bash
-        run: ./gradlew.bat --no-daemon :desktopApp:createDistributable :desktopApp:packageMsi "-PskipiCoreDesktopLibrary=$SKIPI_CORE_DLL"
+        run: ./gradlew.bat --no-daemon :desktopApp:createReleaseDistributable :desktopApp:packageReleaseMsi "-PskipiCoreDesktopLibrary=$SKIPI_CORE_DLL"
 
       - name: Check the image and the installer and collect them
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $image = 'desktopApp/build/compose/binaries/main/app/SKIPI'
+          $image = 'desktopApp/build/compose/binaries/main-release/app/SKIPI'
           foreach ($required in 'SKIPI.exe', 'app/resources/skipicore.dll', 'app/resources/libcronet.dll', 'app/resources/geoip.dat', 'app/resources/geosite.dat') {
             if (-not (Test-Path (Join-Path $image $required))) { throw "The portable image is missing $required" }
           }
           Compress-Archive -Path $image -DestinationPath SKIPI-windows-x64-portable.zip -CompressionLevel Optimal
 
-          $built = Get-ChildItem 'desktopApp/build/compose/binaries/main/msi' -Filter *.msi | Select-Object -First 1
+          $built = Get-ChildItem 'desktopApp/build/compose/binaries/main-release/msi' -Filter *.msi | Select-Object -First 1
           if (-not $built) { throw 'No .msi was produced.' }
           Copy-Item $built.FullName SKIPI-windows-x64.msi
 
@@ -504,8 +504,8 @@ jobs:
 
       - name: Build the portable image, the deb and the rpm
         run: |
-          ./gradlew --no-daemon :desktopApp:createDistributable :desktopApp:packageDeb "-PskipiCoreDesktopLibrary=$SKIPI_CORE_LIB"
-          ./gradlew --no-daemon :desktopApp:packageRpm -PskipiPackageRpm=true "-PskipiCoreDesktopLibrary=$SKIPI_CORE_LIB"
+          ./gradlew --no-daemon :desktopApp:createReleaseDistributable :desktopApp:packageReleaseDeb "-PskipiCoreDesktopLibrary=$SKIPI_CORE_LIB"
+          ./gradlew --no-daemon :desktopApp:packageReleaseRpm -PskipiPackageRpm=true "-PskipiCoreDesktopLibrary=$SKIPI_CORE_LIB"
 
       # jpackage reports its reason only in its own log files, not in the Gradle output.
       - name: Show the jpackage logs
@@ -532,7 +532,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          image="desktopApp/build/compose/binaries/main/app/SKIPI"
+          image="desktopApp/build/compose/binaries/main-release/app/SKIPI"
           test -d "$image" || { echo "::error::The application image $image was not produced."; exit 1; }
           for required in libskipicore.so libcronet.so geoip.dat geosite.dat; do
             if [ -z "$(find "$image" -name "$required" -type f -print -quit)" ]; then
@@ -551,14 +551,14 @@ jobs:
           rm -rf squashfs-root
 
           # deb
-          deb="$(find desktopApp/build/compose/binaries/main/deb -name '*.deb' -type f -print -quit)"
+          deb="$(find desktopApp/build/compose/binaries/main-release/deb -name '*.deb' -type f -print -quit)"
           test -n "$deb" || { echo "::error::No .deb was produced."; exit 1; }
           cp "$deb" SKIPI-linux-x64.deb
           dpkg-deb --contents SKIPI-linux-x64.deb | awk '{print $NF}' | desktopApp/packaging/verify-listing.sh linux
           dpkg-deb --info SKIPI-linux-x64.deb
 
           # rpm
-          rpmfile="$(find desktopApp/build/compose/binaries/main/rpm -name '*.rpm' -type f -print -quit)"
+          rpmfile="$(find desktopApp/build/compose/binaries/main-release/rpm -name '*.rpm' -type f -print -quit)"
           test -n "$rpmfile" || { echo "::error::No .rpm was produced."; exit 1; }
           cp "$rpmfile" SKIPI-linux-x64.rpm
           rpm -qlp SKIPI-linux-x64.rpm | desktopApp/packaging/verify-listing.sh linux
@@ -641,14 +641,14 @@ jobs:
           git clone --depth 1 --branch "$core_version" https://github.com/ZloyRadetski/skipi-core.git ../skipi-core
 
       - name: Build the disk image
-        run: ./gradlew --no-daemon :desktopApp:packageDmg "-PskipiCoreDesktopLibrary=$SKIPI_CORE_LIB"
+        run: ./gradlew --no-daemon :desktopApp:packageReleaseDmg "-PskipiCoreDesktopLibrary=$SKIPI_CORE_LIB"
 
       - name: Check the application and collect the disk image
         shell: bash
         run: |
           set -euo pipefail
 
-          app="desktopApp/build/compose/binaries/main/app/SKIPI.app"
+          app="desktopApp/build/compose/binaries/main-release/app/SKIPI.app"
           test -d "$app" || { echo "::error::The application bundle $app was not produced."; exit 1; }
           for required in libskipicore.dylib libcronet.dylib geoip.dat geosite.dat; do
             if [ -z "$(find "$app" -name "$required" -type f -print -quit)" ]; then
@@ -658,7 +658,7 @@ jobs:
           done
           lipo -info "$(find "$app" -name libskipicore.dylib -type f -print -quit)"
 
-          dmg="$(find desktopApp/build/compose/binaries/main/dmg -name '*.dmg' -type f -print -quit)"
+          dmg="$(find desktopApp/build/compose/binaries/main-release/dmg -name '*.dmg' -type f -print -quit)"
           test -n "$dmg" || { echo "::error::No .dmg was produced."; exit 1; }
           cp "$dmg" SKIPI-macos-arm64.dmg
           sum="$(shasum -a 256 SKIPI-macos-arm64.dmg | cut -d' ' -f1)"

@@ -25,14 +25,20 @@ class DesktopGraphicsAccelerationTest {
         assertEquals(DesktopOs.Linux, desktopOsOf("FreeBSD"))
     }
 
+    // The software renderer flickers on Windows (the window is filled with the background before every repaint), so
+    // nothing draws with it unless the person chooses it.
     @Test
     fun withoutAChoiceEverySystemUsesTheGraphicsCard() {
         for (os in DesktopOs.values()) assertTrue(graphicsAccelerationDefault(os), "$os")
     }
 
+    // Skia keeps up to 256 MB of graphics-card resources by default, and every window size leaves textures in it: a
+    // few seconds of resizing kept ~95 MB more mapped into the process. 16 MB holds what one window needs.
     @Test
-    fun acceleratedLeavesTheRendererToSkikoAndJavaOnEverySystem() {
-        for (os in DesktopOs.values()) assertEquals(emptyMap(), graphicsRenderProperties(os, accelerated = true))
+    fun acceleratedLeavesTheRendererToSkikoAndJavaAndCapsSkiasGraphicsCache() {
+        for (os in DesktopOs.values()) {
+            assertEquals(mapOf("skiko.gpu.resourceCacheLimit" to "16M"), graphicsRenderProperties(os, accelerated = true), "$os")
+        }
     }
 
     @Test
@@ -123,7 +129,7 @@ class DesktopGraphicsAccelerationTest {
         try {
             val blocker = Files.createFile(directory.resolve("blocked"))
             assertTrue(writeGraphicsAcceleration(blocker.resolve("SKIPI"), true).isFailure)
-            assertTrue(readGraphicsAcceleration(blocker.resolve("SKIPI"), DesktopOs.Linux))
+            assertEquals(graphicsAccelerationDefault(DesktopOs.Linux), readGraphicsAcceleration(blocker.resolve("SKIPI"), DesktopOs.Linux))
         } finally {
             directory.toFile().deleteRecursively()
         }

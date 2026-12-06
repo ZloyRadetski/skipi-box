@@ -154,7 +154,7 @@ private fun processMemorySection(): String {
         check(ok != 0) { "K32GetProcessMemoryInfo failed" }
         fun counter(offset: Long) = counters.get(ValueLayout.JAVA_LONG, offset)
         return "working set=${mb(counter(16))} peak working set=${mb(counter(8))} " +
-            "private=${mb(counter(64))} pagefile=${mb(counter(48))} page faults=${counters.get(ValueLayout.JAVA_INT, 4)}"
+            "private=${mb(counter(72))} pagefile=${mb(counter(56))} page faults=${counters.get(ValueLayout.JAVA_INT, 4)}"
     }
 }
 

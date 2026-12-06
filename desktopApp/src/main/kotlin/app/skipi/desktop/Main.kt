@@ -358,6 +358,32 @@ private fun runDesktopApplication(
     LaunchedEffect(Unit) {
         runDesktopHeapTrim(isInBackground = { !windowShown || windowState.isMinimized })
     }
+    // Skia's native memory waits for the collector; after a burst of drawing one collection runs once input pauses.
+    val lastInputAt = remember { java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()) }
+    DisposableEffect(Unit) {
+        val listener = java.awt.event.AWTEventListener { lastInputAt.set(System.currentTimeMillis()) }
+        val toolkit = java.awt.Toolkit.getDefaultToolkit()
+        toolkit.addAWTEventListener(
+            listener,
+            java.awt.AWTEvent.MOUSE_EVENT_MASK or java.awt.AWTEvent.MOUSE_MOTION_EVENT_MASK or
+                java.awt.AWTEvent.MOUSE_WHEEL_EVENT_MASK or java.awt.AWTEvent.KEY_EVENT_MASK or
+                java.awt.AWTEvent.COMPONENT_EVENT_MASK,
+        )
+        onDispose { toolkit.removeAWTEventListener(listener) }
+    }
+    LaunchedEffect(Unit) {
+        runCatching { applyDesktopSkiaCacheLimits() }
+        runDesktopNativeMemorySettle(
+            readPrivateBytes = ::desktopPrivateBytes,
+            lastInputAtMillis = lastInputAt::get,
+            settle = ::settleDesktopNativeMemory,
+        )
+    }
+    // The system's animation setting, read again whenever the window comes to the front.
+    var systemAnimations by remember { mutableStateOf(true) }
+    LaunchedEffect(windowFocused) {
+        if (windowFocused) systemAnimations = withContext(Dispatchers.IO) { desktopSystemAnimationsEnabled() }
+    }
     var shownWindow by remember { mutableStateOf<java.awt.Window?>(null) }
     // State and background work below outlive the window. Strings resolve through LocalDensity, which only a window
     // provides; strings do not depend on it, so a plain one lets them resolve while no window exists.
@@ -1794,7 +1820,12 @@ private fun runDesktopApplication(
                         },
                     )
                 }
-                DesktopAppBackground(settings = desktopSettings, isConnected = backgroundConnected) {
+                DesktopAppBackground(
+                    settings = desktopSettings,
+                    isConnected = backgroundConnected,
+                    decorativeMotion = desktopDecorativeMotion(windowShown, windowState.isMinimized, windowFocused, systemAnimations),
+                    reduceMotion = !systemAnimations,
+                ) {
                 Surface(
                     modifier = Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                         // The mouse's back button does what Escape does.
