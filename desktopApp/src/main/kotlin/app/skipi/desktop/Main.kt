@@ -206,11 +206,10 @@ import java.time.Duration
 private const val MaxPendingImportLinks = 8
 
 fun main(args: Array<String>) {
+    // Before the instance channel below opens the first local socket, which looks up a random generator.
+    dropSecurityProvidersMissingFromRuntime()
     // The renderer is read when the first window is made, so the user's choice goes in before anything else.
     applyGraphicsAccelerationAtStart()
-    // The JVM writes the class-data archive here when the app exits; it needs the folder to exist.
-    val classArchiveFolder =
-        ensureClassArchiveFolder(System.getenv("LOCALAPPDATA"), System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true))
     val launch = parseDesktopLaunchArgs(args.toList())
     // An elevated relaunch starts while the instance that asked for it is still shutting down; claiming
     // the single-instance channel before it left would hand this start's request to that dying instance.
@@ -227,14 +226,13 @@ fun main(args: Array<String>) {
     }
     if (claim.isSuccess && claim.getOrNull() == null) {
         DesktopLogger.flush()
-        exitWithoutClassArchive()
+        endShortLivedInstance()
     }
     claim.exceptionOrNull()?.let { error ->
         DesktopLogger.error("Instance", "Single-instance channel unavailable; links from other starts are ignored", error)
     }
     val instance = claim.getOrNull()
-    // Only the instance that stays up: its normal exit is the one that writes the new archive.
-    dropStaleClassArchive(classArchiveFolder, classArchiveApplication())
+    Thread { removeLegacyClassArchive(System.getenv("LOCALAPPDATA"), isWindowsHost()) }.apply { isDaemon = true }.start()
     val incomingLinks = Channel<String>(Channel.UNLIMITED)
     launch.links.forEach { link -> incomingLinks.trySend(link) }
     instance?.listen { link -> incomingLinks.trySend(link) }
@@ -245,7 +243,7 @@ fun main(args: Array<String>) {
     val elevated = if (isWindowsHost()) isWindowsElevated() else false
     if (relaunchElevatedForSavedTunMode(args.toList(), launch, startupSettings, elevated)) {
         DesktopLogger.flush()
-        exitWithoutClassArchive()
+        endShortLivedInstance()
     }
     registerUrlSchemeAtStart()
     moveAutostartToElevatedTask(startupSettings, elevated)

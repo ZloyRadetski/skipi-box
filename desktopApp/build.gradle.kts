@@ -190,13 +190,11 @@ compose.desktop {
         // glibc keeps freed native memory in per-thread arenas (C2 compiler, IO and render threads come and go),
         // which held hundreds of MB of RSS; trimming once a minute gives it back. glibc only, so not on Windows.
         if (isLinuxHost) jvmArgs += "-XX:TrimNativeHeapInterval=60000"
-        // The first normal exit on the machine writes the application's class-data-sharing archive, and every later
-        // start reads it (see the note at createRuntimeImage). It goes to the user's own folder: next to the jars, under
-        // Program Files, a normal user cannot write, so the archive was never made and a start took 12 s instead of
-        // 1.4 s. The launcher expands $LOCALAPPDATA; the app creates the folder (ensureClassArchiveFolder), the JVM
-        // does not. The JVM never rewrites a stale archive (new jars after an update), so the app deletes it
-        // (dropStaleClassArchive) and the exit after the next start writes a new one.
-        if (isWindowsHost) jvmArgs += listOf("-XX:+AutoCreateSharedArchive", "-XX:SharedArchiveFile=\$LOCALAPPDATA/SKIPI/skipi.jsa")
+        // No application class-data archive (-XX:+AutoCreateSharedArchive): with one the window came in 1.2 s instead
+        // of 1.7 s, but every start without one ran in the JVM's recording mode and took 12-14 s (reading the signed
+        // bcprov jar's manifest alone took 3.7 s), and only a normal exit wrote it. SKIPI started at login is ended by
+        // the Windows shutdown, so the archive never came and every start was slow, again after each update. The JDK's
+        // own archive (createRuntimeImage below) is kept. The app deletes the old archive (removeLegacyClassArchive).
         // The UI and its services use ~40 MB of Java heap. G1 spends ~65 MB of native memory on its own bookkeeping
         // however small the heap is (the serial collector: 0.2 MB, ~100 MB less resident in all), so use the serial
         // one and cap the heap. It keeps what a burst made it commit until a full collection, so the app runs one
@@ -310,10 +308,10 @@ tasks.withType<Test>().configureEach {
 
 // A jlinked runtime ships without a class-data-sharing archive, so every start loaded and verified the JDK's classes
 // from scratch. The JDK's own archive is made here, right after the runtime image, so the portable image and the
-// installers (which all take that runtime) carry it; it does not depend on file dates. The application's own
-// archive is made by the first start on the user's machine (-XX:+AutoCreateSharedArchive in the launcher options):
-// the JVM refuses an archive whose jar dates differ from the ones it recorded, and an installer rewrites file dates
-// (a cabinet keeps two-second local time), so one made at build time never matched what was installed.
+// installers (which all take that runtime) carry it; it does not depend on file dates. There is no archive of the
+// application's own classes (see the launcher options above): the JVM refuses one whose jar dates differ from the
+// ones it recorded, and an installer rewrites file dates (a cabinet keeps two-second local time), so one made at build
+// time never matched what was installed, and one made on the user's machine made every start before it slow.
 tasks.matching { it.name == "createRuntimeImage" }.configureEach {
     val runtime = layout.buildDirectory.dir("compose/tmp/main/runtime")
     doLast {
