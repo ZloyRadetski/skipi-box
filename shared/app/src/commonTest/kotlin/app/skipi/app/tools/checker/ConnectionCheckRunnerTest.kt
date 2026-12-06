@@ -116,3 +116,114 @@ class ConnectionCheckRunnerTest {
         assertEquals(NetworkVerdict.Open, report.verdict)
     }
 }
+
+class ConnectionCheckRetryTest {
+    private val youtube = CheckerService("youtube", "YouTube", "https://www.youtube.com/")
+    private val plan = ConnectionCheckPlan(CheckerCountry.Russia, sites = emptyList(), services = listOf(youtube), tunnel = true)
+
+    private class Scripted(vararg answers: ProbeResult) : ReachabilityProbe {
+        private val queue = ArrayDeque(answers.toList())
+        var asked = 0
+        override suspend fun probe(address: CheckAddress, path: ProbePath): ProbeResult {
+            asked++
+            return queue.removeFirstOrNull() ?: queue.lastOrNull() ?: ProbeResult.Failed(ProbeStage.Timeout)
+        }
+    }
+
+    @Test
+    fun aConnectionThatHangsIsTriedAgain() = runTest {
+        // Through a tunnel some connections hang at random; a browser tries again, and so does the check.
+        val probe = Scripted(ProbeResult.Failed(ProbeStage.Timeout), ProbeResult.Failed(ProbeStage.Timeout), ProbeResult.Answered(200, "", 40))
+        val report = ConnectionCheckRunner(probe).run(plan) { _, _ -> }
+        assertEquals(ServiceStatus.Available, report.services.single().status)
+        assertEquals(3, probe.asked)
+    }
+
+    @Test
+    fun aConnectionThatAlwaysHangsGivesUpAfterThreeTries() = runTest {
+        val probe = Scripted()
+        val report = ConnectionCheckRunner(probe).run(plan) { _, _ -> }
+        assertEquals(ServiceStatus.Unreachable, report.services.single().status)
+        assertEquals(3, probe.asked)
+    }
+
+    @Test
+    fun aClearRefusalIsNotTriedAgain() = runTest {
+        val probe = Scripted(ProbeResult.Failed(ProbeStage.Dns))
+        ConnectionCheckRunner(probe).run(plan) { _, _ -> }
+        assertEquals(1, probe.asked)
+    }
+
+    @Test
+    fun progressCountsAnAddressOnceHoweverOftenItIsTried() = runTest {
+        val probe = Scripted(ProbeResult.Failed(ProbeStage.Timeout), ProbeResult.Answered(200, "", 40))
+        val progress = mutableListOf<Pair<Int, Int>>()
+        ConnectionCheckRunner(probe).run(plan) { done, total -> progress += done to total }
+        assertEquals(listOf(1 to 1), progress)
+    }
+}
+
+class ConnectionCheckPlanEditsTest {
+    @Test
+    fun theCheckUsesTheSitesAsTheUserEditedThem() {
+        val russia = CountryList(1, CheckerCountry.Russia, local = listOf("ya.ru", "sberbank.ru"), foreign = listOf("example.com"), blocked = listOf("x.com"))
+        val settings = CheckerSettings()
+            .withoutSite(CheckerCountry.Russia, "sberbank.ru")
+            .withSite(CheckerCountry.Russia, ControlGroup.Local, "rbc.ru")!!
+        val plan = ConnectionCheckPlan.of(russia, ServiceList(1, emptyList()), settings, tunnel = false)
+        assertEquals(
+            listOf("ya.ru" to ControlGroup.Local, "https://rbc.ru/" to ControlGroup.Local, "example.com" to ControlGroup.Foreign, "x.com" to ControlGroup.Blocked),
+            plan.sites.map { it.address to it.group },
+        )
+    }
+}
+
+class ConnectionCheckSpeedTest {
+    private val youtube = CheckerService("youtube", "YouTube", "https://www.youtube.com/")
+
+    @Test
+    fun theDirectPathIsNotTriedAgain() = runTest {
+        // A site blocked on the line hangs every time: trying again only makes the check slower.
+        var asked = 0
+        val probe = ReachabilityProbe { _, _ -> asked++; ProbeResult.Failed(ProbeStage.Timeout) }
+        val plan = ConnectionCheckPlan(CheckerCountry.Russia, sites = emptyList(), services = listOf(youtube), tunnel = false)
+        ConnectionCheckRunner(probe).run(plan) { _, _ -> }
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun aTunnelAnswerThatIsSlowToComeIsRacedByAnotherTry() = runTest {
+        // The first try hangs until its timeout; a second one starts meanwhile and answers at once.
+        var asked = 0
+        val probe = ReachabilityProbe { _, _ ->
+            asked++
+            if (asked == 1) {
+                kotlinx.coroutines.delay(5_000)
+                ProbeResult.Failed(ProbeStage.Timeout)
+            } else {
+                ProbeResult.Answered(200, "", 40)
+            }
+        }
+        val plan = ConnectionCheckPlan(CheckerCountry.Russia, sites = emptyList(), services = listOf(youtube), tunnel = true)
+        val report = ConnectionCheckRunner(probe).run(plan) { _, _ -> }
+        assertEquals(ServiceStatus.Available, report.services.single().status)
+        assertTrue(testScheduler.currentTime < 5_000, "took ${testScheduler.currentTime} ms")
+    }
+
+    @Test
+    fun everyProbeAskedReportsHowLongItTookOnItsPath() = runTest {
+        val probe = ReachabilityProbe { address, path ->
+            kotlinx.coroutines.delay(if (address.host == "instagram.com" && path == ProbePath.Direct) 5_000 else 100)
+            if (address.host == "instagram.com" && path == ProbePath.Direct) dropped else ok
+        }
+        val plan = ConnectionCheckPlan.of(russia, services, CheckerSettings(), tunnel = true)
+        val timings = mutableListOf<ProbeTiming>()
+
+        ConnectionCheckRunner(probe, clock = { testScheduler.currentTime }).run(plan, { _, _ -> }, timings::add)
+
+        assertEquals(plan.probeCount, timings.size)
+        val slowest = timings.maxBy { it.millis }
+        assertEquals(ProbeTiming("instagram.com", ProbePath.Direct, dropped, 5_000), slowest)
+        assertEquals(ProbeTiming("YouTube", ProbePath.Tunnel, ok, 100), timings.single { it.name == "YouTube" })
+    }
+}

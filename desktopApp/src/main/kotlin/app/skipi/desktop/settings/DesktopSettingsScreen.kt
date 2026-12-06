@@ -344,6 +344,8 @@ internal fun DesktopSettingsScreen(
                 onCountry = { country -> checker.model.updateSettings { it.copy(country = country) } },
                 onFindServer = { serviceId -> checkerServiceId = serviceId; destination = DesktopSettingsDestination.CheckerSearch },
                 onEditLists = { destination = DesktopSettingsDestination.CheckerLists },
+                pinned = checkerSettings.pinned,
+                onPin = { site, pinned -> checker.model.updateSettings { it.withPinned(site, pinned) } },
             )
         } else {
             destination = DesktopSettingsDestination.Overview
@@ -356,7 +358,7 @@ internal fun DesktopSettingsScreen(
             val catalog = checker.catalog()
             SkipiCheckerSearchScreen(
                 state = state,
-                choices = searchChoices(lists?.services.orEmpty(), checkerSettings.custom, checkerSettings::isEnabled),
+                choices = searchChoices(lists?.services.orEmpty(), checkerSettings.custom, checkerSettings::isEnabled, checkerSettings.pinned),
                 initialChoice = checkerServiceId?.let(::setOf) ?: checkerSettings.searchServices,
                 scopes = checkerServerScopes(catalog.groups, catalog.servers, marked = emptySet()),
                 initialScope = null,
@@ -365,11 +367,7 @@ internal fun DesktopSettingsScreen(
                 isWideScreen = true,
                 onBack = goBack,
                 onSearch = { serverIds, choiceIds ->
-                    checker.model.startSearch(
-                        serverIds = serverIds,
-                        serviceIds = choiceIds.filterNot { it in checkerSettings.custom }.toSet(),
-                        custom = choiceIds.filter { it in checkerSettings.custom },
-                    )
+                    checker.model.startSearch(serverIds, choiceIds)
                 },
                 onStop = checker.model.search::stop,
                 onNewSearch = checker.model.search::clear,

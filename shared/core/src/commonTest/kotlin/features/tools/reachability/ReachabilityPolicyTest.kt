@@ -63,12 +63,25 @@ class ReachabilityPolicyTest {
 
     @Test
     fun aServiceRefusingTheRegionIsRegionLocked() {
-        assertEquals(ServiceStatus.RegionLocked, ReachabilityPolicy.serviceStatus(chatGpt, ProbeResult.Answered(403, "", 90)))
         assertEquals(ServiceStatus.RegionLocked, ReachabilityPolicy.serviceStatus(chatGpt, ProbeResult.Answered(451, "", 90)))
         assertEquals(
             ServiceStatus.RegionLocked,
             ReachabilityPolicy.serviceStatus(chatGpt, ProbeResult.Answered(200, """{"cf_details":"Unsupported_Country"}""", 90)),
         )
+        assertEquals(
+            ServiceStatus.RegionLocked,
+            ReachabilityPolicy.serviceStatus(chatGpt, ProbeResult.Answered(403, """{"error":{"code":"unsupported_country"}}""", 90)),
+        )
+    }
+
+    @Test
+    fun aRefusalWithoutARegionMarkIsABotCheckAndTheServiceWorks() {
+        // Cloudflare and the like answer a script with 403, 429 or 503; a browser gets through.
+        val challenge = "<!DOCTYPE html><html><head><title>Just a moment...</title>"
+        assertEquals(ServiceStatus.Available, ReachabilityPolicy.serviceStatus(chatGpt, ProbeResult.Answered(403, challenge, 90)))
+        assertEquals(ServiceStatus.Available, ReachabilityPolicy.serviceStatus(chatGpt, ProbeResult.Answered(403, "", 90)))
+        assertEquals(ServiceStatus.Available, ReachabilityPolicy.serviceStatus(chatGpt, ProbeResult.Answered(429, "", 90)))
+        assertEquals(ServiceStatus.Available, ReachabilityPolicy.serviceStatus(chatGpt, ProbeResult.Answered(503, challenge, 90)))
     }
 
     @Test

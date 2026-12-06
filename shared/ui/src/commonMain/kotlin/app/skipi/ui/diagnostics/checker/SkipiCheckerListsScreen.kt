@@ -17,7 +17,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +55,8 @@ import app.skipi.ui.resources.checker_lists_update_failed
 import app.skipi.ui.resources.checker_lists_updated
 import app.skipi.ui.resources.checker_lists_updating
 import app.skipi.ui.resources.checker_lists_version
+import app.skipi.ui.resources.checker_pin
+import app.skipi.ui.resources.checker_unpin
 import app.skipi.ui.resources.common_delete
 import app.skipi.ui.theme.SkipiTheme
 import features.tools.reachability.CheckerSettings
@@ -68,8 +72,9 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * What the checker looks at: the services and control sites of the lists, each of which can be switched off, and the
- * user's own addresses, which can be added and deleted. The lists themselves come from the repository.
+ * What the checker looks at: the services of the list, each of which can be switched off; the control sites of the
+ * country, which can be deleted and added to for each country apart; and the user's own addresses. A site (own or
+ * of the country) is pinned here to show as a tile beside the services.
  */
 @Composable
 fun SkipiCheckerListsScreen(
@@ -82,6 +87,7 @@ fun SkipiCheckerListsScreen(
     onSettings: ((CheckerSettings) -> CheckerSettings) -> Unit,
     onUpdateLists: () -> Unit,
 ) {
+    val onPin: (String, Boolean) -> Unit = { site, pinned -> onSettings { it.withPinned(site, pinned) } }
     var input by remember { mutableStateOf("") }
     var invalid by remember { mutableStateOf(false) }
     fun add() {
@@ -138,6 +144,8 @@ fun SkipiCheckerListsScreen(
                                         enabled = settings.isEnabled(key),
                                         onEnabled = { on -> onSettings { it.withEnabled(key, on) } },
                                         onDelete = { onSettings { it.withoutCustom(key) } },
+                                        pinned = settings.isPinned(key),
+                                        onPin = { pinned -> onPin(key, pinned) },
                                     )
                                 }
                             }
@@ -165,6 +173,8 @@ fun SkipiCheckerListsScreen(
                                 stringResource(Res.string.checker_lists_version, lists.country.version),
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         )
+                        val country = lists.country.country
+                        val edited = settings.edit(lists.country)
                         for (group in ControlGroup.entries) {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(vertical = 4.dp)) {
@@ -174,8 +184,18 @@ fun SkipiCheckerListsScreen(
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                                     )
-                                    lists.country.sites(group).forEach { site ->
-                                        ToggleRow(site, settings.isEnabled(site), { on -> onSettings { it.withEnabled(site, on) } })
+                                    edited.sites(group).forEach { site ->
+                                        SiteRow(
+                                            site = site,
+                                            pinned = settings.isPinned(site),
+                                            onPin = { pinned -> onPin(site, pinned) },
+                                            onDelete = { onSettings { it.withoutSite(country, site) } },
+                                        )
+                                    }
+                                    AddSiteRow { input ->
+                                        val valid = settings.withSite(country, group, input) != null
+                                        if (valid) onSettings { s -> s.withSite(country, group, input) ?: s }
+                                        valid
                                     }
                                 }
                             }
@@ -222,8 +242,87 @@ private fun ControlGroup.title(): String = stringResource(
     },
 )
 
+/** A control site: it can be pinned, or taken out of the country's list. */
 @Composable
-private fun ToggleRow(title: String, enabled: Boolean, onEnabled: (Boolean) -> Unit, onDelete: (() -> Unit)? = null) {
+private fun SiteRow(site: String, pinned: Boolean, onPin: (Boolean) -> Unit, onDelete: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            site.removePrefix("https://").removeSuffix("/"),
+            fontSize = 15.sp,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        PinButton(pinned, onPin)
+        IconButton(onClick = onDelete) {
+            SkipiIcon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(Res.string.common_delete),
+                fallbackTint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** Pins a site to the tiles or unpins it; a pinned one shows a filled pin in the accent color. */
+@Composable
+private fun PinButton(pinned: Boolean, onPin: (Boolean) -> Unit) {
+    IconButton(onClick = { onPin(!pinned) }) {
+        SkipiIcon(
+            imageVector = if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+            contentDescription = stringResource(if (pinned) Res.string.checker_unpin else Res.string.checker_pin),
+            fallbackTint = if (pinned) SkipiTheme.colors.accent else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+/** A field at the end of a group; [onAdd] says whether the address was taken. */
+@Composable
+private fun AddSiteRow(onAdd: (String) -> Boolean) {
+    var input by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    fun add() {
+        if (onAdd(input)) input = "" else invalid = true
+    }
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(
+                value = input,
+                onValueChange = { input = it; invalid = false },
+                label = stringResource(Res.string.checker_lists_add_hint),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+            )
+            TextButton(text = stringResource(Res.string.checker_lists_add), onClick = { add() }, enabled = input.isNotBlank())
+        }
+        if (invalid) {
+            Text(
+                stringResource(Res.string.checker_lists_invalid),
+                fontSize = 12.sp,
+                color = SkipiTheme.colors.error,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    enabled: Boolean,
+    onEnabled: (Boolean) -> Unit,
+    onDelete: (() -> Unit)? = null,
+    pinned: Boolean = false,
+    onPin: ((Boolean) -> Unit)? = null,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -236,6 +335,7 @@ private fun ToggleRow(title: String, enabled: Boolean, onEnabled: (Boolean) -> U
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (onPin != null) PinButton(pinned, onPin)
         if (onDelete != null) {
             IconButton(onClick = onDelete) {
                 SkipiIcon(

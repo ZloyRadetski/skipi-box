@@ -1748,7 +1748,11 @@
     <string name="checker_vpn_off">VPN is off: the direct connection is checked</string>
     <string name="checker_check">Check</string>
     <string name="checker_stop">Stop</string>
-    <string name="checker_checking">Checking… %1$d of %2$d</string>
+    <string name="checker_checking">Checked %1$d of %2$d</string>
+    <string name="checker_running">Checking…</string>
+    <string name="checker_pin">Pin</string>
+    <string name="checker_unpin">Unpin</string>
+    <string name="checker_settings_summary">Which sites open, and servers where they work</string>
     <string name="checker_idle_title">Check what opens</string>
     <string name="checker_idle_summary">Shows how your network filters sites and which services work through the VPN.</string>
     <string name="checker_failed">The check failed</string>
@@ -1817,4 +1821,15 @@
     <string name="checker_lists_up_to_date">The lists are up to date</string>
     <string name="checker_lists_update_failed">Some lists could not be downloaded</string>
     <string name="checker_lists_version">Version %1$d</string>
+    <string name="config_diagnostic_warning">Warning</string>
+    <string name="config_diagnostic_error">Error</string>
+    <string name="config_diagnostic_invalid_general">Line %1$d: expected a setting written as key = value</string>
+    <string name="config_diagnostic_unparsed_rule">Line %1$d: the rule could not be read and is kept as text</string>
+    <string name="config_diagnostic_unparsed_group">Line %1$d: the proxy group could not be read and is kept as text</string>
+    <string name="config_diagnostic_duplicate_final">Line %1$d: only one FINAL rule is allowed</string>
+    <string name="config_diagnostic_final_not_last">Line %1$d: FINAL should be the last rule</string>
+    <string name="app_update_size_megabytes">%1$s MB</string>
+    <string name="subscription_group_save_failed">Could not save the subscription group.</string>
+    <string name="subscription_group_delete_failed">Could not delete the subscription group.</string>
+    <string name="subscription_group_change_failed">Could not change the subscription group.</string>
 </resources>

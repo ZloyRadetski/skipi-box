@@ -3,6 +3,8 @@
 
 package app.skipi.app.tools.checker
 
+import features.logs.AppLog
+import kotlin.time.TimeSource
 import features.tools.reachability.CheckAddress
 import features.tools.reachability.CheckerCountry
 import features.tools.reachability.CheckerService
@@ -48,13 +50,18 @@ class CheckerModel(
     val listUpdate: StateFlow<CheckerListUpdateState> = mutableListUpdate.asStateFlow()
 
     val check = ConnectionCheckController(scope) { onProgress ->
+        // From the start: finding the country and reading the lists count too.
+        val started = TimeSource.Monotonic.markNow()
         val country = resolveCountry()
         val countryList = repository.country(country)
         val serviceList = repository.services()
         mutableLists.value = CheckerListsSnapshot(serviceList.services, countryList)
         val (probe, tunnel) = environment()
         val plan = ConnectionCheckPlan.of(countryList, serviceList, settings.value, tunnel)
-        ConnectionCheckRunner(probe).run(plan, onProgress)
+        val timings = mutableListOf<ProbeTiming>()
+        ConnectionCheckRunner(probe).run(plan, onProgress, timings::add).also {
+            AppLog.info("Checker", checkTimingsSummary(started.elapsedNow().inWholeMilliseconds, timings))
+        }
     }
 
     val search = ServerSearchController(scope) { serverIds, targets, onResult ->
@@ -77,13 +84,14 @@ class CheckerModel(
 
     fun startCheck() = check.start()
 
-    /** Looks for servers that open every chosen service and every own web address in [custom]. */
-    fun startSearch(serverIds: List<Int>, serviceIds: Set<String>, custom: List<String>) {
-        updateSettings { it.copy(searchServices = serviceIds) }
+    /** Looks for servers for what the user chose: services by id, anything else as a web address (own or pinned). */
+    fun startSearch(serverIds: List<Int>, choiceIds: Set<String>) {
+        updateSettings { it.copy(searchServices = choiceIds) }
         scope.launch {
-            val services = repository.services().services.filter { it.id in serviceIds }
-            val targets = services.map { SearchTarget(it.id, it.name, it.url) } +
-                custom.mapNotNull { key ->
+            val services = repository.services().services.filter { it.id in choiceIds }
+            val addresses = choiceIds - services.mapTo(hashSetOf()) { it.id }
+            val targets = services.map { SearchTarget(it.id, it.name, it.searchAddress) } +
+                addresses.mapNotNull { key ->
                     (CheckAddress.parse(key) as? CheckAddress.Web)?.let { SearchTarget(key, it.host, it.url) }
                 }
             search.start(serverIds, targets)

@@ -4,6 +4,7 @@
 package app.skipi.ui.config
 
 import features.config.ShadowrocketConfigDiagnostic
+import features.config.ShadowrocketConfigDiagnosticKind
 import features.config.ShadowrocketConfigDiagnosticSeverity
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -45,11 +46,13 @@ class SkipiTrafficConfigRawEditorStateTest {
         lineNumber = 1,
         message = "invalid config",
         severity = ShadowrocketConfigDiagnosticSeverity.Error,
+        kind = ShadowrocketConfigDiagnosticKind.DuplicateFinalRule,
     )
 
     private fun warning() = ShadowrocketConfigDiagnostic(
         lineNumber = 1,
         message = "unsupported option",
         severity = ShadowrocketConfigDiagnosticSeverity.Warning,
+        kind = ShadowrocketConfigDiagnosticKind.UnparsedRule,
     )
 }

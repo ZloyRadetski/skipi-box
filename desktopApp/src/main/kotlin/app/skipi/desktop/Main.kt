@@ -1233,6 +1233,24 @@ private fun runDesktopApplication(
                     }
                 }
 
+                /** Selects a server and moves a running tunnel to it, from the server list or the site checker. */
+                fun selectDesktopServer(serverId: Int) {
+                    subscriptionScope.launch {
+                        withContext(libraryWrites) {
+                            runCatching { proxyServerRepository.selectAndCommit(serverId) }
+                        }
+                            .onSuccess {
+                                serverLibraryMessage = desktopText(Res.string.desktop_server_selected)
+                                if (tunnel.coreState.isRunning) {
+                                    tunnel.requestReconnect(desktopText(Res.string.desktop_server_changed))
+                                }
+                            }
+                            .onFailure { error ->
+                                serverLibraryMessage = desktopText(Res.string.desktop_server_selection_save_failed, error.message.orEmpty())
+                            }
+                    }
+                }
+
                 fun startDesktopHomeLatencyTest(
                     targets: List<Pair<Int, features.proxy.server.model.ProxyServer<*>>>,
                     subscriptionId: Int? = null,
@@ -1942,22 +1960,7 @@ private fun runDesktopApplication(
                                 }
                             },
                             onToggleTunnel = desktopToggleTunnel,
-                            onSelectServer = { serverId ->
-                                subscriptionScope.launch {
-                                    withContext(libraryWrites) {
-                                        runCatching { proxyServerRepository.selectAndCommit(serverId) }
-                                    }
-                                        .onSuccess {
-                                            serverLibraryMessage = desktopText(Res.string.desktop_server_selected)
-                                            if (tunnel.coreState.isRunning) {
-                                                tunnel.requestReconnect(desktopText(Res.string.desktop_server_changed))
-                                            }
-                                        }
-                                        .onFailure { error ->
-                                            serverLibraryMessage = desktopText(Res.string.desktop_server_selection_save_failed, error.message.orEmpty())
-                                        }
-                                }
-                            },
+                            onSelectServer = ::selectDesktopServer,
                             onDeleteServer = { serverId ->
                                 val selectedServerId = serverLibrary.selectedServerId
                                 val tunnelWasRunning = tunnel.coreState.isRunning
@@ -2334,6 +2337,7 @@ private fun runDesktopApplication(
                             pinnedTools = if (desktopSettings.navigationStyle == 1) emptyList() else SkipiTool.defaultPinned,
                             onOpenPinnedTool = openTool,
                             extraPinnedActions = if (desktopSettings.navigationStyle == 1) emptyList() else listOfNotNull(tunToggleAction),
+                            onCatalog = { catalog -> checkerCatalog = catalog },
                             onHomeLeftColumnExtraChange = { extraDp ->
                                 desktopSettings = desktopSettings.copy(homeLeftColumnExtraDp = extraDp)
                                 saveSettings()
@@ -2395,6 +2399,11 @@ private fun runDesktopApplication(
                             coreLogs = desktopCoreLogs,
                             automationServers = automationServers,
                             backupHost = desktopBackupHost,
+                            checker = desktopChecker.host(
+                                catalog = { checkerCatalog },
+                                tunnelRunning = { tunnel.coreState.isRunning },
+                                onConnect = ::selectDesktopServer,
+                            ),
                             onSettingsChange = { updated ->
                                 val restartRequired = desktopSettingsNeedReconnect(desktopSettings, updated)
                                 desktopSettings = updated

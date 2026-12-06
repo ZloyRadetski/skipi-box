@@ -127,7 +127,7 @@ class SettingsSearchCatalogTest {
     @Test
     fun toolsAreOrdinaryResults() {
         val ids = ids(desktop)
-        for (page in listOf(SettingsSearchPage.SpeedTest, SettingsSearchPage.DnsLeakTest, SettingsSearchPage.IpInfo)) {
+        for (page in listOf(SettingsSearchPage.SpeedTest, SettingsSearchPage.DnsLeakTest, SettingsSearchPage.IpInfo, SettingsSearchPage.Checker)) {
             assertTrue("page:${page.name}" in ids)
         }
     }

@@ -1,10 +1,10 @@
 {
-  "version": 1,
+  "version": 2,
   "services": [
     { "id": "chatgpt", "name": "ChatGPT", "url": "https://api.openai.com/compliance/cookie_requirements", "unavailableMarkers": ["unsupported_country"] },
     { "id": "gemini", "name": "Gemini", "url": "https://gemini.google.com/" },
-    { "id": "claude", "name": "Claude", "url": "https://claude.ai/", "unavailableMarkers": ["app-unavailable-in-region"] },
-    { "id": "youtube", "name": "YouTube", "url": "https://www.youtube.com/" },
+    { "id": "claude", "name": "Claude", "url": "https://claude.ai/", "searchUrl": "https://claude.ai/cdn-cgi/trace", "unavailableMarkers": ["app-unavailable-in-region"] },
+    { "id": "youtube", "name": "YouTube", "url": "https://www.youtube.com/", "searchUrl": "https://www.youtube.com/generate_204" },
     { "id": "instagram", "name": "Instagram", "url": "https://www.instagram.com/" },
     { "id": "telegram", "name": "Telegram", "url": "https://web.telegram.org/" },
     { "id": "netflix", "name": "Netflix", "url": "https://www.netflix.com/title/81280792" },

@@ -3,7 +3,9 @@
 
 package app.skipi.app.tools.checker
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -44,7 +46,23 @@ class ServerSearchRunnerTest {
             null
         }
         ServerSearchRunner(recording, connectivityUrl = alive).run(listOf(3), listOf(gemini, chatGpt)) { }
-        assertEquals(listOf(3 to alive), asked)
+        assertEquals(listOf(3 to alive, 3 to alive), asked)
+    }
+
+    @Test
+    fun aServerIsAskedAboutEveryTargetAtOnce() = runTest {
+        // Each answer waits until every target of the server has been asked: asked one by one, nothing would answer.
+        val asked = mutableSetOf<String>()
+        val allAsked = CompletableDeferred<Unit>()
+        val waiting = ServerUrlProbe { _, url ->
+            if (url == alive) return@ServerUrlProbe 70
+            asked += url
+            if (asked.size == 2) allAsked.complete(Unit)
+            withTimeoutOrNull(1_000) { allAsked.await(); 100L }
+        }
+        val results = mutableListOf<ServerSearchResult>()
+        ServerSearchRunner(waiting, connectivityUrl = alive).run(listOf(1), listOf(gemini, chatGpt)) { results += it }
+        assertEquals(listOf(ServerSearchResult(1, SearchOutcome.Fits(70))), results)
     }
 
     @Test
@@ -59,5 +77,21 @@ class ServerSearchRunnerTest {
         assertEquals(listOf(7, 5), groups.fits.map { it.serverId })
         assertEquals(listOf(8), groups.misses.map { it.serverId })
         assertEquals(listOf(6), groups.silent.map { it.serverId })
+    }
+}
+
+class ServerSearchRetryTest {
+    @Test
+    fun aTargetThatDoesNotAnswerIsAskedAgain() = runTest {
+        val alive = "https://alive.test/"
+        val asked = mutableMapOf<String, Int>()
+        val flaky = ServerUrlProbe { _, url ->
+            val count = (asked[url] ?: 0) + 1
+            asked[url] = count
+            if (count == 1) null else 60
+        }
+        val results = mutableListOf<ServerSearchResult>()
+        ServerSearchRunner(flaky, connectivityUrl = alive).run(listOf(1), listOf(SearchTarget("yt", "YouTube", "https://www.youtube.com/"))) { results += it }
+        assertEquals(listOf(ServerSearchResult(1, SearchOutcome.Fits(60))), results)
     }
 }

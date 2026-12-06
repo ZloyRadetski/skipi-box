@@ -1718,7 +1718,11 @@
     <string name="checker_vpn_off">VPN 已关闭：检测直连</string>
     <string name="checker_check">检测</string>
     <string name="checker_stop">停止</string>
-    <string name="checker_checking">检测中… %1$d / %2$d</string>
+    <string name="checker_checking">已检测 %1$d / %2$d</string>
+    <string name="checker_running">正在检测…</string>
+    <string name="checker_pin">置顶</string>
+    <string name="checker_unpin">取消置顶</string>
+    <string name="checker_settings_summary">哪些网站可以打开，以及它们在哪些服务器上可用</string>
     <string name="checker_idle_title">检测哪些可以打开</string>
     <string name="checker_idle_summary">显示您的网络如何过滤网站，以及哪些服务可通过 VPN 使用。</string>
     <string name="checker_failed">检测失败</string>
@@ -1787,4 +1791,15 @@
     <string name="checker_lists_up_to_date">列表已是最新</string>
     <string name="checker_lists_update_failed">部分列表下载失败</string>
     <string name="checker_lists_version">版本 %1$d</string>
+    <string name="config_diagnostic_warning">警告</string>
+    <string name="config_diagnostic_error">错误</string>
+    <string name="config_diagnostic_invalid_general">第 %1$d 行：应为 key = value 形式的设置</string>
+    <string name="config_diagnostic_unparsed_rule">第 %1$d 行：无法解析该规则，已按文本保留</string>
+    <string name="config_diagnostic_unparsed_group">第 %1$d 行：无法解析该代理组，已按文本保留</string>
+    <string name="config_diagnostic_duplicate_final">第 %1$d 行：只允许一条 FINAL 规则</string>
+    <string name="config_diagnostic_final_not_last">第 %1$d 行：FINAL 应为最后一条规则</string>
+    <string name="app_update_size_megabytes">%1$s MB</string>
+    <string name="subscription_group_save_failed">无法保存订阅组。</string>
+    <string name="subscription_group_delete_failed">无法删除订阅组。</string>
+    <string name="subscription_group_change_failed">无法修改订阅组。</string>
 </resources>

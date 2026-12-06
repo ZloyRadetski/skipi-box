@@ -67,6 +67,7 @@ internal fun SettingsSearchPage.desktopDestination(): DesktopSettingsDestination
     SettingsSearchPage.SpeedTest -> DesktopSettingsDestination.SpeedTest
     SettingsSearchPage.DnsLeakTest -> DesktopSettingsDestination.DnsLeakTest
     SettingsSearchPage.IpInfo -> DesktopSettingsDestination.IpInfo
+    SettingsSearchPage.Checker -> DesktopSettingsDestination.Checker
     SettingsSearchPage.Logs -> DesktopSettingsDestination.Diagnostics
     SettingsSearchPage.About -> DesktopSettingsDestination.About
 }

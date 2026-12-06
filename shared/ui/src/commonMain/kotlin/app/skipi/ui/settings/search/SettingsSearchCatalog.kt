@@ -429,6 +429,14 @@ private fun MutableList<SettingsSearchEntry>.tools(host: SettingsSearchHost) {
         section = Res.string.settings_header_tools,
         keywords = "ip address location country провайдер адрес страна местоположение",
     )
+    page(
+        host,
+        SettingsSearchPage.Checker,
+        title = Res.string.checker_title,
+        summary = Res.string.checker_settings_summary,
+        section = Res.string.settings_header_tools,
+        keywords = "checker reachability blocked sites services server доступность блокировки сайты сервисы сервер проверка",
+    )
 }
 
 private fun MutableList<SettingsSearchEntry>.logs(host: SettingsSearchHost) = page(

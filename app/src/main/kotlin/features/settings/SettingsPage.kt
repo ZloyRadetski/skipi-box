@@ -65,6 +65,7 @@ fun SettingsPage(
                 SkipiSettingsDestination.SpeedTest -> Route.SpeedTest
                 SkipiSettingsDestination.DnsLeakTest -> Route.DnsLeakTest
                 SkipiSettingsDestination.IpInfo -> Route.IpInfo
+                SkipiSettingsDestination.Checker -> Route.Checker
                 SkipiSettingsDestination.Logs -> Route.SettingsLogs
                 SkipiSettingsDestination.About -> Route.About
             }
@@ -87,6 +88,7 @@ private fun SettingsSearchPage.route(): Route? = when (this) {
     SettingsSearchPage.SpeedTest -> Route.SpeedTest
     SettingsSearchPage.DnsLeakTest -> Route.DnsLeakTest
     SettingsSearchPage.IpInfo -> Route.IpInfo
+    SettingsSearchPage.Checker -> Route.Checker
     SettingsSearchPage.Logs -> Route.SettingsLogs
     SettingsSearchPage.About -> Route.About
 }

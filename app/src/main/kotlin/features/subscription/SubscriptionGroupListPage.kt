@@ -47,6 +47,9 @@ fun SubscriptionGroupListPage(
         stringResource(R.string.proxy_server_list_subscription_update_result_with_failed)
     val invalidSubscriptionUrlMessage = stringResource(R.string.subscription_invalid_url)
     val defaultGroupName = stringResource(R.string.subscription_default_group)
+    val saveFailedMessage = stringResource(R.string.subscription_group_save_failed)
+    val deleteFailedMessage = stringResource(R.string.subscription_group_delete_failed)
+    val changeFailedMessage = stringResource(R.string.subscription_group_change_failed)
     val groupCountSubtitle = stringResource(R.string.subscription_group_list_count)
         .formatTemplate("count" to groups.size)
 
@@ -68,7 +71,7 @@ fun SubscriptionGroupListPage(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                services.tipNotifier.show(error.message?.takeIf(String::isNotBlank) ?: "Не удалось сохранить группу подписки.")
+                services.tipNotifier.show(error.message?.takeIf(String::isNotBlank) ?: saveFailedMessage)
             }
         }
     }
@@ -81,7 +84,7 @@ fun SubscriptionGroupListPage(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                services.tipNotifier.show(error.message?.takeIf(String::isNotBlank) ?: "Не удалось удалить группу подписки.")
+                services.tipNotifier.show(error.message?.takeIf(String::isNotBlank) ?: deleteFailedMessage)
             }
         }
     }
@@ -103,7 +106,7 @@ fun SubscriptionGroupListPage(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    services.tipNotifier.show(error.message?.takeIf(String::isNotBlank) ?: "Не удалось изменить группу подписки.")
+                    services.tipNotifier.show(error.message?.takeIf(String::isNotBlank) ?: changeFailedMessage)
                 }
             }
         },

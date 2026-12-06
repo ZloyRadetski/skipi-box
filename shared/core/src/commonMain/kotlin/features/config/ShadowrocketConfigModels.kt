@@ -85,9 +85,20 @@ fun ShadowrocketRule.withDisabled(disabled: Boolean): String {
 
 data class ShadowrocketConfigDiagnostic(
     val lineNumber: Int,
+    /** For logs and errors that leave the app; the screen names [kind] in the user's language. */
     val message: String,
     val severity: ShadowrocketConfigDiagnosticSeverity,
+    val kind: ShadowrocketConfigDiagnosticKind,
 )
+
+/** Which problem a diagnostic reports. */
+enum class ShadowrocketConfigDiagnosticKind {
+    InvalidGeneralSetting,
+    UnparsedRule,
+    UnparsedProxyGroup,
+    DuplicateFinalRule,
+    FinalRuleNotLast,
+}
 
 enum class ShadowrocketConfigDiagnosticSeverity {
     Warning,

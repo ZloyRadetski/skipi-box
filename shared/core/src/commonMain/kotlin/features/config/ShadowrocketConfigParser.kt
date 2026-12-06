@@ -62,6 +62,7 @@ private fun parseShadowrocketConfig(rawText: String): ShadowrocketConfigAnalysis
                     lineNumber = lineNumber,
                     message = "Expected a Shadowrocket general setting: key = value",
                     severity = ShadowrocketConfigDiagnosticSeverity.Warning,
+                    kind = ShadowrocketConfigDiagnosticKind.InvalidGeneralSetting,
                 ),
             )
 
@@ -71,6 +72,7 @@ private fun parseShadowrocketConfig(rawText: String): ShadowrocketConfigAnalysis
                         lineNumber = lineNumber,
                         message = "Rule could not be parsed and will be preserved as text",
                         severity = ShadowrocketConfigDiagnosticSeverity.Warning,
+                        kind = ShadowrocketConfigDiagnosticKind.UnparsedRule,
                 ),
             )
 
@@ -80,6 +82,7 @@ private fun parseShadowrocketConfig(rawText: String): ShadowrocketConfigAnalysis
                         lineNumber = lineNumber,
                         message = "Proxy Group could not be parsed and will be preserved as text",
                         severity = ShadowrocketConfigDiagnosticSeverity.Warning,
+                        kind = ShadowrocketConfigDiagnosticKind.UnparsedProxyGroup,
                     ),
                 )
         }
@@ -92,6 +95,7 @@ private fun parseShadowrocketConfig(rawText: String): ShadowrocketConfigAnalysis
                 lineNumber = rule.lineNumber,
                 message = "Only one FINAL rule is allowed",
                 severity = ShadowrocketConfigDiagnosticSeverity.Error,
+                kind = ShadowrocketConfigDiagnosticKind.DuplicateFinalRule,
             )
         }
     }
@@ -101,6 +105,7 @@ private fun parseShadowrocketConfig(rawText: String): ShadowrocketConfigAnalysis
                 lineNumber = rule.lineNumber,
                 message = "FINAL should be the last routing rule",
                 severity = ShadowrocketConfigDiagnosticSeverity.Warning,
+                kind = ShadowrocketConfigDiagnosticKind.FinalRuleNotLast,
             )
         }
     }

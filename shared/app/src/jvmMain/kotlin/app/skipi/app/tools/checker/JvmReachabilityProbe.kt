@@ -39,7 +39,8 @@ data class JvmProbeRoute(
  */
 class JvmReachabilityProbe(
     private val routes: (ProbePath) -> JvmProbeRoute?,
-    private val timeoutMillis: Int = 8_000,
+    // Short: a connection that hangs is tried again, and a blocked site would otherwise hold the check up.
+    private val timeoutMillis: Int = 5_000,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ReachabilityProbe {
     override suspend fun probe(address: CheckAddress, path: ProbePath): ProbeResult {

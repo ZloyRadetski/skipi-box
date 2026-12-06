@@ -45,6 +45,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.skipi.ui.components.BackScope
 import app.skipi.ui.resources.Res
+import app.skipi.ui.resources.tools_speed_ms
 import app.skipi.ui.resources.common_cancel
 import app.skipi.ui.resources.custom_themes_active
 import app.skipi.ui.resources.custom_themes_add
@@ -435,7 +436,7 @@ private fun ThemePreview(theme: CustomThemeShare) {
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "vless · 42 ms",
+                        text = "vless · 42 ${stringResource(Res.string.tools_speed_ms)}",
                         color = Color(theme.textSecondary),
                         fontSize = 12.sp,
                         maxLines = 1,

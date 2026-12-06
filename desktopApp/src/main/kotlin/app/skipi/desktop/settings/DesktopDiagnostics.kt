@@ -72,6 +72,7 @@ internal fun desktopSettingsVisibleDestinations(vpnPage: Boolean = false): Set<S
     SkipiSettingsDestination.SpeedTest,
     SkipiSettingsDestination.DnsLeakTest,
     SkipiSettingsDestination.IpInfo,
+    SkipiSettingsDestination.Checker,
     SkipiSettingsDestination.Logs,
     SkipiSettingsDestination.About,
 )

@@ -9,10 +9,13 @@ import app.skipi.app.tools.checker.ConnectionReport
 import app.skipi.app.tools.checker.SearchOutcome
 import app.skipi.app.tools.checker.ServerSearchResult
 import app.skipi.app.tools.checker.ServiceCheck
+import app.skipi.app.tools.checker.SiteCheck
 import features.tools.reachability.CheckerCountry
 import features.tools.reachability.CheckerService
+import features.tools.reachability.ControlGroup
 import features.tools.reachability.NetworkVerdict
 import features.tools.reachability.ProbeResult
+import features.tools.reachability.ProbeStage
 import features.tools.reachability.ServiceStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -70,7 +73,59 @@ class CheckerUiModelTest {
             sites = emptyList(),
             tunnel = true,
         )
-        assertEquals(listOf("b", "c", "a"), serviceTiles(report).map { it.service.id })
+        assertEquals(listOf("b", "c", "a"), checkerTiles(report, pinned = emptyList()).map { it.id })
+    }
+
+    @Test
+    fun pinnedSitesBecomeTilesBesideTheServices() {
+        val report = ConnectionReport(
+            country = CheckerCountry.Russia,
+            verdict = NetworkVerdict.Open,
+            scores = emptyMap(),
+            services = listOf(ServiceCheck(CheckerService("gemini", "Gemini", "https://gemini.google.com/"), ServiceStatus.Available, ProbeResult.Connected(1))),
+            sites = listOf(
+                SiteCheck("ya.ru", ControlGroup.Local, direct = ProbeResult.Connected(5), tunnel = ProbeResult.Failed(ProbeStage.Timeout)),
+                SiteCheck("https://my.example.org/", null, direct = ProbeResult.Failed(ProbeStage.Dns), tunnel = ProbeResult.Connected(9)),
+                SiteCheck("x.com", ControlGroup.Blocked, direct = ProbeResult.Failed(ProbeStage.Cutoff), tunnel = ProbeResult.Connected(9)),
+            ),
+            tunnel = true,
+        )
+        val tiles = checkerTiles(report, pinned = listOf("https://my.example.org/", "ya.ru", "gone.example"))
+
+        // A site is judged by the path apps take: through the tunnel when there is one.
+        assertEquals(listOf("ya.ru", "gemini", "https://my.example.org/"), tiles.map { it.id })
+        assertEquals(listOf("ya.ru", "Gemini", "my.example.org"), tiles.map { it.title })
+        assertEquals(ServiceStatus.Unreachable, tiles.first().status)
+        assertEquals("ya.ru", tiles.first().site?.address)
+    }
+
+    @Test
+    fun onlyPinnedSitesCanBeUnpinnedFromTheirTile() {
+        val report = ConnectionReport(
+            country = CheckerCountry.Russia,
+            verdict = NetworkVerdict.Open,
+            scores = emptyMap(),
+            services = listOf(ServiceCheck(CheckerService("gemini", "Gemini", "https://gemini.google.com/"), ServiceStatus.Available, ProbeResult.Connected(1))),
+            sites = listOf(SiteCheck("ya.ru", ControlGroup.Local, direct = ProbeResult.Connected(5), tunnel = null)),
+            tunnel = false,
+        )
+
+        val tiles = checkerTiles(report, pinned = listOf("ya.ru")).associateBy { it.id }
+
+        assertEquals(true, tiles.getValue("ya.ru").unpinnable)
+        assertEquals(false, tiles.getValue("gemini").unpinnable)
+    }
+
+    @Test
+    fun pinnedWebSitesCanBeSearchedFor() {
+        val choices = searchChoices(
+            services = listOf(CheckerService("gemini", "Gemini", "https://gemini.google.com/")),
+            custom = listOf("https://my.example.org/"),
+            isEnabled = { true },
+            pinned = listOf("https://my.example.org/", "ya.ru", "1.2.3.4:443"),
+        )
+        assertEquals(listOf("gemini", "https://my.example.org/", "ya.ru"), choices.map { it.id })
+        assertEquals("ya.ru", choices.last().title)
     }
 
     @Test

@@ -3,6 +3,8 @@
 
 package app.skipi.app.tools.checker
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -37,7 +39,8 @@ class ServerSearchRunner(
     private val probe: ServerUrlProbe,
     /** An address any working server opens; a server that fails it is not asked further. */
     private val connectivityUrl: String,
-    private val parallelism: Int = 4,
+    // Each server asks its targets at once, so this many servers are under way together.
+    private val parallelism: Int = 8,
 ) {
     suspend fun run(serverIds: List<Int>, targets: List<SearchTarget>, onResult: (ServerSearchResult) -> Unit) = coroutineScope {
         val permits = Semaphore(parallelism)
@@ -50,10 +53,15 @@ class ServerSearchRunner(
     }
 
     private suspend fun check(serverId: Int, targets: List<SearchTarget>): SearchOutcome {
-        val delay = probe.delayMillis(serverId, connectivityUrl) ?: return SearchOutcome.NoAnswer
-        val missing = targets.filter { probe.delayMillis(serverId, it.url) == null }.map { it.id }
+        val delay = ask(serverId, connectivityUrl) ?: return SearchOutcome.NoAnswer
+        val answered = coroutineScope { targets.map { target -> async { ask(serverId, target.url) != null } }.awaitAll() }
+        val missing = targets.filterIndexed { index, _ -> !answered[index] }.map { it.id }
         return if (missing.isEmpty()) SearchOutcome.Fits(delay) else SearchOutcome.Misses(missing)
     }
+
+    // Through a server some connections hang at random: one more try before a miss is counted.
+    private suspend fun ask(serverId: Int, url: String): Long? =
+        probe.delayMillis(serverId, url) ?: probe.delayMillis(serverId, url)
 }
 
 /** Search results the way the screen lists them: fitting servers fastest first, then the rest. */

@@ -54,6 +54,7 @@ class DesktopDiagnosticsTest {
                     SkipiSettingsDestination.SpeedTest,
                     SkipiSettingsDestination.DnsLeakTest,
                     SkipiSettingsDestination.IpInfo,
+                    SkipiSettingsDestination.Checker,
                 ),
             ),
         )

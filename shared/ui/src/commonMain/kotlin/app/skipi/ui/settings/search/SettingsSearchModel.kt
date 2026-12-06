@@ -27,6 +27,8 @@ enum class SettingsSearchPage {
     SpeedTest,
     DnsLeakTest,
     IpInfo,
+    /** The site checker. */
+    Checker,
     Logs,
     About,
 }

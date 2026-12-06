@@ -20,7 +20,8 @@ class CheckerModelTest {
     private val files = mapOf(
         "services.json" to """{"version": 1, "services": [
             {"id": "chatgpt", "name": "ChatGPT", "url": "https://chatgpt.com/"},
-            {"id": "gemini", "name": "Gemini", "url": "https://gemini.google.com/"}]}""",
+            {"id": "gemini", "name": "Gemini", "url": "https://gemini.google.com/"},
+            {"id": "claude", "name": "Claude", "url": "https://claude.ai/", "searchUrl": "https://claude.ai/cdn-cgi/trace"}]}""",
         "ru.json" to """{"version": 1, "country": "ru", "local": ["ya.ru"], "foreign": ["example.com"], "blocked": ["x.com"]}""",
         "ir.json" to """{"version": 1, "country": "ir", "local": ["digikala.com"], "foreign": ["example.com"], "blocked": ["x.com"]}""",
         "cn.json" to """{"version": 1, "country": "cn", "local": ["baidu.com"], "foreign": ["example.com"], "blocked": ["x.com"]}""",
@@ -105,20 +106,33 @@ class CheckerModelTest {
         testScheduler.advanceUntilIdle()
 
         val lists = model.lists.value
-        assertEquals(listOf("chatgpt", "gemini"), lists?.services?.map { it.id })
+        assertEquals(listOf("chatgpt", "gemini", "claude"), lists?.services?.map { it.id })
         assertEquals(listOf("baidu.com"), lists?.country?.local)
     }
 
     @Test
-    fun aSearchLooksForTheChosenServicesAndOwnWebAddresses() = runTest {
+    fun aServiceWithASearchAddressIsSearchedForThere() = runTest {
         val h = Harness(TestScope(StandardTestDispatcher(testScheduler)))
         val model = model(h)
-        model.startSearch(serverIds = listOf(7), serviceIds = setOf("gemini"), custom = listOf("https://my.example.org/", "1.2.3.4:443"))
+        model.startSearch(serverIds = listOf(7), choiceIds = setOf("claude"))
         testScheduler.advanceUntilIdle()
 
-        assertEquals(listOf("https://alive.test/", "https://gemini.google.com/", "https://my.example.org/"), h.searched)
-        assertEquals(listOf(ServerSearchResult(7, SearchOutcome.Fits(50))), model.search.state.value.results)
-        assertEquals(setOf("gemini"), model.settings.value.searchServices)
+        assertEquals(listOf("https://alive.test/", "https://claude.ai/cdn-cgi/trace"), h.searched)
+    }
+
+    @Test
+    fun aChoiceThatIsNoServiceIsSearchedForAsAnAddress() = runTest {
+        val h = Harness(TestScope(StandardTestDispatcher(testScheduler)))
+        val model = model(h)
+        val chosen = setOf("gemini", "https://my.example.org/", "ya.ru", "1.2.3.4:443")
+        model.startSearch(serverIds = listOf(7), choiceIds = chosen)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(
+            listOf("https://alive.test/", "https://gemini.google.com/", "https://my.example.org/", "https://ya.ru/"),
+            h.searched,
+        )
+        assertEquals(chosen, model.settings.value.searchServices)
     }
 
     @Test

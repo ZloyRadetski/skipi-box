@@ -145,6 +145,7 @@ internal fun DesktopSettingsOverview(
                 SkipiSettingsDestination.SpeedTest -> onNavigate(DesktopSettingsDestination.SpeedTest)
                 SkipiSettingsDestination.DnsLeakTest -> onNavigate(DesktopSettingsDestination.DnsLeakTest)
                 SkipiSettingsDestination.IpInfo -> onNavigate(DesktopSettingsDestination.IpInfo)
+                SkipiSettingsDestination.Checker -> onNavigate(DesktopSettingsDestination.Checker)
                 SkipiSettingsDestination.Logs -> onNavigate(DesktopSettingsDestination.Diagnostics)
                 SkipiSettingsDestination.About -> onNavigate(DesktopSettingsDestination.About)
                 else -> Unit

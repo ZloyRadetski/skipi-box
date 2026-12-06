@@ -1717,7 +1717,11 @@
     <string name="checker_vpn_off">VPN خاموش است: اتصال مستقیم بررسی می‌شود</string>
     <string name="checker_check">بررسی</string>
     <string name="checker_stop">توقف</string>
-    <string name="checker_checking">در حال بررسی… %1$d از %2$d</string>
+    <string name="checker_checking">%1$d از %2$d بررسی شد</string>
+    <string name="checker_running">در حال بررسی…</string>
+    <string name="checker_pin">سنجاق کردن</string>
+    <string name="checker_unpin">برداشتن سنجاق</string>
+    <string name="checker_settings_summary">کدام سایت‌ها باز می‌شوند و روی کدام سرورها کار می‌کنند</string>
     <string name="checker_idle_title">بررسی کنید چه چیزی باز می‌شود</string>
     <string name="checker_idle_summary">نشان می‌دهد شبکه شما سایت‌ها را چگونه فیلتر می‌کند و کدام سرویس‌ها از طریق VPN کار می‌کنند.</string>
     <string name="checker_failed">بررسی ناموفق بود</string>
@@ -1786,4 +1790,15 @@
     <string name="checker_lists_up_to_date">فهرست‌ها به‌روز هستند</string>
     <string name="checker_lists_update_failed">برخی فهرست‌ها دانلود نشدند</string>
     <string name="checker_lists_version">نسخه %1$d</string>
+    <string name="config_diagnostic_warning">هشدار</string>
+    <string name="config_diagnostic_error">خطا</string>
+    <string name="config_diagnostic_invalid_general">خط %1$d: تنظیمی به شکل key = value انتظار می‌رفت</string>
+    <string name="config_diagnostic_unparsed_rule">خط %1$d: قانون خوانده نشد و به‌صورت متن نگه داشته شد</string>
+    <string name="config_diagnostic_unparsed_group">خط %1$d: گروه پروکسی خوانده نشد و به‌صورت متن نگه داشته شد</string>
+    <string name="config_diagnostic_duplicate_final">خط %1$d: فقط یک قانون FINAL مجاز است</string>
+    <string name="config_diagnostic_final_not_last">خط %1$d: قانون FINAL باید آخرین قانون باشد</string>
+    <string name="app_update_size_megabytes">%1$s مگابایت</string>
+    <string name="subscription_group_save_failed">ذخیرهٔ گروه اشتراک ممکن نشد.</string>
+    <string name="subscription_group_delete_failed">حذف گروه اشتراک ممکن نشد.</string>
+    <string name="subscription_group_change_failed">تغییر گروه اشتراک ممکن نشد.</string>
 </resources>

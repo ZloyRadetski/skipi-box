@@ -82,6 +82,8 @@ fun CheckerPage(padding: PaddingValues) {
         onCountry = { country -> model.updateSettings { it.copy(country = country) } },
         onFindServer = { serviceId -> navigator.push(Route.CheckerSearch(serviceId = serviceId)) },
         onEditLists = { navigator.push(Route.CheckerLists) },
+        pinned = settings.pinned,
+        onPin = { site, pinned -> model.updateSettings { it.withPinned(site, pinned) } },
     )
 }
 
@@ -101,7 +103,7 @@ fun CheckerSearchPage(padding: PaddingValues, route: Route.CheckerSearch) {
     val marked = route.serverIds.mapTo(hashSetOf(), Int::toString)
     SkipiCheckerSearchScreen(
         state = state,
-        choices = searchChoices(lists?.services.orEmpty(), settings.custom, settings::isEnabled),
+        choices = searchChoices(lists?.services.orEmpty(), settings.custom, settings::isEnabled, settings.pinned),
         initialChoice = route.serviceId?.let(::setOf) ?: settings.searchServices,
         scopes = checkerServerScopes(catalog.groups, catalog.servers, marked),
         initialScope = null,
@@ -110,11 +112,7 @@ fun CheckerSearchPage(padding: PaddingValues, route: Route.CheckerSearch) {
         isWideScreen = LocalIsWideScreen.current,
         onBack = { navigator.pop() },
         onSearch = { serverIds, choiceIds ->
-            model.startSearch(
-                serverIds = serverIds,
-                serviceIds = choiceIds.filterNot { it in settings.custom }.toSet(),
-                custom = choiceIds.filter { it in settings.custom },
-            )
+            model.startSearch(serverIds, choiceIds)
         },
         onStop = model.search::stop,
         onNewSearch = model.search::clear,

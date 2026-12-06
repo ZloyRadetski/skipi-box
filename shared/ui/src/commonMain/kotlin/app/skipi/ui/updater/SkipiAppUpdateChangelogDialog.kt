@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import app.skipi.ui.components.BackScope
 import app.skipi.ui.resources.Res
+import app.skipi.ui.resources.app_update_size_megabytes
 import app.skipi.ui.resources.app_update_install_action
 import app.skipi.ui.resources.app_update_dismiss_action
 import app.skipi.ui.resources.app_update_size
@@ -53,7 +54,7 @@ fun SkipiAppUpdateChangelogDialog(
     if (!show || updateInfo == null) return
 
     val formattedSize = if (updateInfo.apkSizeBytes > 0) {
-        formatUpdateSizeMegabytes(updateInfo.apkSizeBytes) + " MB"
+        stringResource(Res.string.app_update_size_megabytes, formatUpdateSizeMegabytes(updateInfo.apkSizeBytes))
     } else ""
 
     BackScope(onBack = onDismiss)

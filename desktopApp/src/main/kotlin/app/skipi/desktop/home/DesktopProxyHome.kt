@@ -4,6 +4,7 @@
 package app.skipi.desktop
 
 import app.skipi.ui.resources.desktop_home_action_failed
+import app.skipi.ui.resources.proxy_server_list_latency_failed
 import app.skipi.ui.resources.desktop_home_clipboard_read_failed
 import app.skipi.ui.resources.desktop_home_file_read_failed
 import app.skipi.ui.resources.desktop_home_group_change_failed
@@ -693,7 +694,8 @@ internal fun DesktopProxyHome(
         if (strategyGroup == null) {
             selectingMembersForServerId = null
         } else {
-            val choices = remember(strategyGroup, decodedServers, trafficConfigContentById, latencyByServerId) {
+            val latencyFailed = stringResource(Res.string.proxy_server_list_latency_failed)
+            val choices = remember(strategyGroup, decodedServers, trafficConfigContentById, latencyByServerId, latencyFailed) {
                 val records = decodedServers.mapNotNull { (stored, server) ->
                     server?.let {
                         ProxyServerRow(
@@ -716,8 +718,7 @@ internal fun DesktopProxyHome(
                     val name = info.remarks.stripLeadingCountryFlag().ifBlank { info.protocol }
                     val latency = when (val result = latencyByServerId[record.id]) {
                         is DesktopServerLatencyResult.Success -> "${result.milliseconds} ms"
-                        DesktopServerLatencyResult.Timeout -> "Timeout"
-                        is DesktopServerLatencyResult.Error -> "Error"
+                        DesktopServerLatencyResult.Timeout, is DesktopServerLatencyResult.Error -> latencyFailed
                         null -> ""
                     }
                     GroupMemberChoice(

@@ -26,6 +26,19 @@ class CheckerListsTest {
     }
 
     @Test
+    fun aServiceIsSearchedForAtItsOwnSearchAddressWhenItHasOne() {
+        val services = CheckerLists.parseServices(
+            """
+            {"version": 2, "services": [
+              {"id": "claude", "name": "Claude", "url": "https://claude.ai/", "searchUrl": "https://claude.ai/cdn-cgi/trace"},
+              {"id": "gemini", "name": "Gemini", "url": "https://gemini.google.com/"}
+            ]}
+            """,
+        )!!.services
+        assertEquals(listOf("https://claude.ai/cdn-cgi/trace", "https://gemini.google.com/"), services.map { it.searchAddress })
+    }
+
+    @Test
     fun readsACountry() {
         val country = CheckerLists.parseCountry(
             """{"version": 2, "country": "ru", "local": ["ya.ru"], "foreign": ["example.com"], "blocked": ["instagram.com"]}""",

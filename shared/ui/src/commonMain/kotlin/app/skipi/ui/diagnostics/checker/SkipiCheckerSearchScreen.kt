@@ -42,6 +42,7 @@ import app.skipi.ui.components.SkipiMenuSection
 import app.skipi.ui.diagnostics.DiagnosticsPageScaffold
 import app.skipi.ui.layout.pageScrollModifiers
 import app.skipi.ui.resources.Res
+import app.skipi.ui.resources.tools_speed_ms
 import app.skipi.ui.resources.checker_connect
 import app.skipi.ui.resources.checker_no_servers
 import app.skipi.ui.resources.checker_scope_all
@@ -74,10 +75,18 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** Something the search can look for: a service of the list or a web address of the user's own. */
 data class SearchChoice(val id: String, val title: String)
 
-/** The search choices: enabled services, then the user's own web addresses (a server can only be asked about those). */
-fun searchChoices(services: List<CheckerService>, custom: List<String>, isEnabled: (String) -> Boolean): List<SearchChoice> =
+/**
+ * The search choices: enabled services, then the user's own and the pinned web addresses (a server can only be asked
+ * about those).
+ */
+fun searchChoices(
+    services: List<CheckerService>,
+    custom: List<String>,
+    isEnabled: (String) -> Boolean,
+    pinned: List<String> = emptyList(),
+): List<SearchChoice> =
     services.filter { isEnabled(it.id) }.map { SearchChoice(it.id, it.name) } +
-        custom.filter(isEnabled).mapNotNull { key ->
+        (custom + pinned).distinct().filter(isEnabled).mapNotNull { key ->
             (CheckAddress.parse(key) as? CheckAddress.Web)?.let { SearchChoice(key, it.host) }
         }
 
@@ -314,7 +323,7 @@ private fun SearchResults(
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(vertical = 4.dp)) {
                     fits.forEach { row ->
-                        ResultRow(row, detail = "${(row.outcome as SearchOutcome.Fits).millis} ms") {
+                        ResultRow(row, detail = "${(row.outcome as SearchOutcome.Fits).millis} ${stringResource(Res.string.tools_speed_ms)}") {
                             TextButton(text = stringResource(Res.string.checker_connect), onClick = { onConnect(row.serverId) })
                         }
                     }

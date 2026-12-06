@@ -5,6 +5,7 @@ package app.skipi.ui.diagnostics.checker
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,10 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.skipi.app.tools.checker.ConnectionCheckState
 import app.skipi.app.tools.checker.ConnectionReport
-import app.skipi.app.tools.checker.ServiceCheck
+import features.tools.reachability.CheckAddress
 import app.skipi.app.tools.checker.SiteCheck
 import app.skipi.ui.components.NavigationIcon
 import app.skipi.ui.components.SkipiMenu
+import app.skipi.ui.components.SkipiMenuIcons
+import app.skipi.ui.components.onSecondaryClick
 import app.skipi.ui.components.SkipiMenuItem
 import app.skipi.ui.components.SkipiMenuSection
 import app.skipi.ui.diagnostics.DiagnosticsPageScaffold
@@ -61,6 +64,8 @@ import app.skipi.ui.resources.checker_group_blocked
 import app.skipi.ui.resources.checker_group_foreign
 import app.skipi.ui.resources.checker_group_local
 import app.skipi.ui.resources.checker_group_own
+import app.skipi.ui.resources.checker_running
+import app.skipi.ui.resources.checker_unpin
 import app.skipi.ui.resources.checker_idle_summary
 import app.skipi.ui.resources.checker_idle_title
 import app.skipi.ui.resources.checker_services_title
@@ -115,6 +120,9 @@ fun SkipiCheckerScreen(
     /** Opens the server search, with a service already chosen when given. */
     onFindServer: (serviceId: String?) -> Unit,
     onEditLists: () -> Unit,
+    /** Sites shown as tiles beside the services. */
+    pinned: List<String>,
+    onPin: (site: String, pinned: Boolean) -> Unit,
 ) {
     DiagnosticsPageScaffold(
         title = stringResource(Res.string.checker_title),
@@ -141,7 +149,7 @@ fun SkipiCheckerScreen(
                         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             CheckerHeader(country ?: state.report?.country, currentServer, onCountry)
                             VerdictCard(state, onCheck, onStop)
-                            state.report?.let { report -> ServiceTiles(report, onFindServer) }
+                            state.report?.let { report -> ServiceTiles(report, pinned, onFindServer, onPin) }
                             CheckerPrimaryButton(
                                 text = stringResource(Res.string.checker_find_server),
                                 onClick = { onFindServer(null) },
@@ -253,6 +261,7 @@ private fun VerdictCard(state: ConnectionCheckState, onCheck: () -> Unit, onStop
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val (title, summary, color) = when {
+                state.running -> Triple(stringResource(Res.string.checker_running), "", MiuixTheme.colorScheme.onSurface)
                 report != null -> Triple(report.verdict.title(), report.verdict.summary(), report.verdict.color())
                 state.failure != null -> Triple(stringResource(Res.string.checker_failed), state.failure.orEmpty(), SkipiTheme.colors.error)
                 else -> Triple(
@@ -262,15 +271,17 @@ private fun VerdictCard(state: ConnectionCheckState, onCheck: () -> Unit, onStop
                 )
             }
             Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = color, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                summary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                textAlign = TextAlign.Center,
-            )
-            if (report != null) {
+            if (summary.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    summary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (report != null && !state.running) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     report.scoreLine(),
@@ -282,16 +293,17 @@ private fun VerdictCard(state: ConnectionCheckState, onCheck: () -> Unit, onStop
             Spacer(Modifier.height(16.dp))
             val progress = state.progress
             if (state.running) {
+                // Before the first answer the lists and the country are still being read: the bar waits at the start.
+                CheckerProgressBar(progress?.let { it.done.toFloat() / it.total.coerceAtLeast(1) } ?: 0f)
                 if (progress != null) {
-                    CheckerProgressBar(progress.done.toFloat() / progress.total.coerceAtLeast(1))
                     Spacer(Modifier.height(6.dp))
                     Text(
                         stringResource(Res.string.checker_checking, progress.done, progress.total),
                         fontSize = 12.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
-                    Spacer(Modifier.height(10.dp))
                 }
+                Spacer(Modifier.height(10.dp))
                 CheckerPrimaryButton(stringResource(Res.string.checker_stop), onStop, primary = false)
             } else {
                 CheckerPrimaryButton(stringResource(Res.string.checker_check), onCheck)
@@ -343,69 +355,101 @@ private fun ConnectionReport.scoreLine(): String {
 
 /** Two tiles a row; tapping one shows why it fails and offers a server where it works. */
 @Composable
-private fun ServiceTiles(report: ConnectionReport, onFindServer: (String?) -> Unit) {
-    val tiles = serviceTiles(report)
+private fun ServiceTiles(
+    report: ConnectionReport,
+    pinned: List<String>,
+    onFindServer: (String?) -> Unit,
+    onPin: (String, Boolean) -> Unit,
+) {
+    val tiles = checkerTiles(report, pinned)
     if (tiles.isEmpty()) return
     var opened by remember(report) { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallTitle(stringResource(Res.string.checker_services_title), insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp))
         tiles.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { check ->
+                row.forEach { tile ->
                     ServiceTile(
-                        check = check,
-                        selected = opened == check.service.id,
-                        onClick = { opened = if (opened == check.service.id) null else check.service.id },
+                        tile = tile,
+                        selected = opened == tile.id,
+                        onClick = { opened = if (opened == tile.id) null else tile.id },
+                        onUnpin = if (tile.unpinnable) ({ onPin(tile.id, false) }) else null,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
-            row.firstOrNull { it.service.id == opened }?.let { check -> ServiceDetail(check, onFindServer) }
+            row.firstOrNull { it.id == opened }?.let { tile -> ServiceDetail(tile, report.tunnel, onFindServer) }
+        }
+    }
+}
+
+/** A tile; a pinned site's one offers to unpin it on a long press or a right click ([onUnpin] null for the others). */
+@Composable
+private fun ServiceTile(tile: CheckerTile, selected: Boolean, onClick: () -> Unit, onUnpin: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val color = tile.status.color()
+    var menu by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (selected) color.copy(alpha = 0.16f) else SkipiTheme.colors.surface)
+                .onSecondaryClick(enabled = onUnpin != null) { menu = true }
+                .combinedClickable(onClick = onClick, onLongClick = onUnpin?.let { { menu = true } })
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            StatusDot(color)
+            Text(
+                tile.title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onUnpin != null) {
+            SkipiMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                sections = listOf(
+                    SkipiMenuSection(
+                        listOf(
+                            SkipiMenuItem(
+                                title = stringResource(Res.string.checker_unpin),
+                                icon = SkipiMenuIcons.Unpin,
+                                onClick = onUnpin,
+                            ),
+                        ),
+                    ),
+                ),
+                closeOnSelection = true,
+            )
         }
     }
 }
 
 @Composable
-private fun ServiceTile(check: ServiceCheck, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val color = check.status.color()
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) color.copy(alpha = 0.16f) else SkipiTheme.colors.surface)
-            .clickable(onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        StatusDot(color)
-        Text(
-            check.service.name,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun ServiceDetail(check: ServiceCheck, onFindServer: (String?) -> Unit) {
+private fun ServiceDetail(tile: CheckerTile, tunnel: Boolean, onFindServer: (String?) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                "${check.service.name} · ${check.status.label()}",
+                "${tile.title} · ${tile.status.label()}",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = check.status.color(),
+                color = tile.status.color(),
             )
-            Text(check.result.describe(), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            if (check.status != ServiceStatus.Available) {
+            tile.service?.let { Text(it.result.describe(), fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
+            tile.site?.let { site -> PathResults(site, tunnel) }
+            val searchable = tile.service != null || CheckAddress.parse(tile.id) is CheckAddress.Web
+            if (tile.status != ServiceStatus.Available && searchable) {
                 TextButton(
-                    text = stringResource(Res.string.checker_find_server_for, check.service.name),
-                    onClick = { onFindServer(check.service.id) },
+                    text = stringResource(Res.string.checker_find_server_for, tile.title),
+                    onClick = { onFindServer(tile.id) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -413,9 +457,31 @@ private fun ServiceDetail(check: ServiceCheck, onFindServer: (String?) -> Unit) 
     }
 }
 
+/** What the direct path and the tunnel each saw of a site. */
+@Composable
+private fun PathResults(site: SiteCheck, tunnel: Boolean) {
+    Text(
+        "${stringResource(Res.string.checker_column_direct)}: ${site.direct.describe()}",
+        fontSize = 12.sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+    )
+    if (tunnel) {
+        site.tunnel?.let {
+            Text(
+                "${stringResource(Res.string.checker_column_vpn)}: ${it.describe()}",
+                fontSize = 12.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
 /** Every site, grouped, with what the direct path and the tunnel each saw. */
 @Composable
-private fun SiteDetails(report: ConnectionReport, initiallyExpanded: Boolean) {
+private fun SiteDetails(
+    report: ConnectionReport,
+    initiallyExpanded: Boolean,
+) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     val reached = report.sites.count { ReachabilityPolicy.reached(it.tunnel ?: it.direct) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -443,7 +509,7 @@ private fun SiteDetails(report: ConnectionReport, initiallyExpanded: Boolean) {
                         ColumnLabel(stringResource(Res.string.checker_column_direct))
                         if (report.tunnel) ColumnLabel(stringResource(Res.string.checker_column_vpn))
                     }
-                    sites.forEach { SiteRow(it, report.tunnel) }
+                    sites.forEach { site -> SiteRow(site, report.tunnel) }
                 }
             }
         }
@@ -493,20 +559,7 @@ private fun SiteRow(site: SiteCheck, tunnel: Boolean) {
             ResultMark(ReachabilityPolicy.reached(site.direct))
             if (tunnel) site.tunnel?.let { ResultMark(ReachabilityPolicy.reached(it)) }
         }
-        if (opened) {
-            Text(
-                "${stringResource(Res.string.checker_column_direct)}: ${site.direct.describe()}",
-                fontSize = 12.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            site.tunnel?.let {
-                Text(
-                    "${stringResource(Res.string.checker_column_vpn)}: ${it.describe()}",
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
+        if (opened) PathResults(site, tunnel)
     }
 }
 

@@ -53,6 +53,7 @@ object CheckerLists {
                 name = item.string("name")?.takeIf(String::isNotBlank) ?: id,
                 url = url,
                 unavailableMarkers = item.strings("unavailableMarkers"),
+                searchUrl = item.string("searchUrl")?.takeIf { CheckAddress.parse(it) is CheckAddress.Web },
             )
         }.distinctBy { it.id }
         return if (services.isEmpty()) null else ServiceList(version, services)

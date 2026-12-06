@@ -30,7 +30,14 @@ data class CheckerService(
     val url: String,
     /** Text in the answer that means "not available in your region", compared ignoring case. */
     val unavailableMarkers: List<String> = emptyList(),
-)
+    /**
+     * Where a server search asks for the service, when [url] cannot tell: a search only learns whether the answer
+     * was 2xx, and some services answer an automated request with 403 even where they work.
+     */
+    val searchUrl: String? = null,
+) {
+    val searchAddress: String get() = searchUrl ?: url
+}
 
 /** Where a probe failed, as far as the platform can tell. */
 enum class ProbeStage { Dns, Connect, Tls, Http, Cutoff, Timeout }

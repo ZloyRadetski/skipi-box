@@ -1738,7 +1738,11 @@
     <string name="checker_vpn_off">VPN выключен: проверяется прямое подключение</string>
     <string name="checker_check">Проверить</string>
     <string name="checker_stop">Стоп</string>
-    <string name="checker_checking">Проверка… %1$d из %2$d</string>
+    <string name="checker_checking">Проверено %1$d из %2$d</string>
+    <string name="checker_running">Выполняется проверка…</string>
+    <string name="checker_pin">Закрепить</string>
+    <string name="checker_unpin">Открепить</string>
+    <string name="checker_settings_summary">Какие сайты открываются и на каких серверах они работают</string>
     <string name="checker_idle_title">Проверьте, что открывается</string>
     <string name="checker_idle_summary">Покажет, как ваша сеть фильтрует сайты и какие сервисы работают через VPN.</string>
     <string name="checker_failed">Проверка не удалась</string>
@@ -1807,4 +1811,15 @@
     <string name="checker_lists_up_to_date">Списки актуальны</string>
     <string name="checker_lists_update_failed">Часть списков не скачалась</string>
     <string name="checker_lists_version">Версия %1$d</string>
+    <string name="config_diagnostic_warning">Предупреждение</string>
+    <string name="config_diagnostic_error">Ошибка</string>
+    <string name="config_diagnostic_invalid_general">Строка %1$d: ожидается настройка вида «ключ = значение»</string>
+    <string name="config_diagnostic_unparsed_rule">Строка %1$d: правило не распознано и сохранено как текст</string>
+    <string name="config_diagnostic_unparsed_group">Строка %1$d: группа прокси не распознана и сохранена как текст</string>
+    <string name="config_diagnostic_duplicate_final">Строка %1$d: правило FINAL может быть только одно</string>
+    <string name="config_diagnostic_final_not_last">Строка %1$d: правило FINAL должно быть последним</string>
+    <string name="app_update_size_megabytes">%1$s МБ</string>
+    <string name="subscription_group_save_failed">Не удалось сохранить группу подписки.</string>
+    <string name="subscription_group_delete_failed">Не удалось удалить группу подписки.</string>
+    <string name="subscription_group_change_failed">Не удалось изменить группу подписки.</string>
 </resources>

@@ -36,6 +36,16 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import app.skipi.ui.resources.Res
+import app.skipi.ui.resources.config_diagnostic_duplicate_final
+import app.skipi.ui.resources.config_diagnostic_error
+import app.skipi.ui.resources.config_diagnostic_final_not_last
+import app.skipi.ui.resources.config_diagnostic_invalid_general
+import app.skipi.ui.resources.config_diagnostic_unparsed_group
+import app.skipi.ui.resources.config_diagnostic_unparsed_rule
+import app.skipi.ui.resources.config_diagnostic_warning
+import features.config.ShadowrocketConfigDiagnosticKind
+import org.jetbrains.compose.resources.stringResource
 
 data class SkipiTrafficConfigRawEditorState(
     val configId: Int?,
@@ -150,7 +160,7 @@ fun SkipiTrafficConfigRawEditor(
                             } else {
                                 MiuixTheme.colorScheme.onSurfaceVariantSummary
                             }
-                            Text("${diagnostic.severity}: ${diagnostic.message}", color = color, style = MiuixTheme.textStyles.body2)
+                            Text("${diagnostic.severity.label()}: ${diagnostic.describe()}", color = color, style = MiuixTheme.textStyles.body2)
                         }
                     }
                 }
@@ -170,3 +180,23 @@ fun SkipiTrafficConfigRawEditor(
         }
     }
 }
+
+@Composable
+private fun ShadowrocketConfigDiagnosticSeverity.label(): String = stringResource(
+    when (this) {
+        ShadowrocketConfigDiagnosticSeverity.Warning -> Res.string.config_diagnostic_warning
+        ShadowrocketConfigDiagnosticSeverity.Error -> Res.string.config_diagnostic_error
+    },
+)
+
+@Composable
+private fun ShadowrocketConfigDiagnostic.describe(): String = stringResource(
+    when (kind) {
+        ShadowrocketConfigDiagnosticKind.InvalidGeneralSetting -> Res.string.config_diagnostic_invalid_general
+        ShadowrocketConfigDiagnosticKind.UnparsedRule -> Res.string.config_diagnostic_unparsed_rule
+        ShadowrocketConfigDiagnosticKind.UnparsedProxyGroup -> Res.string.config_diagnostic_unparsed_group
+        ShadowrocketConfigDiagnosticKind.DuplicateFinalRule -> Res.string.config_diagnostic_duplicate_final
+        ShadowrocketConfigDiagnosticKind.FinalRuleNotLast -> Res.string.config_diagnostic_final_not_last
+    },
+    lineNumber,
+)

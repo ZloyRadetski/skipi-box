@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
@@ -82,6 +83,8 @@ import app.skipi.ui.resources.settings_category_general
 import app.skipi.ui.resources.settings_category_general_summary
 import app.skipi.ui.resources.settings_category_ip_info
 import app.skipi.ui.resources.settings_category_ip_info_summary
+import app.skipi.ui.resources.checker_settings_summary
+import app.skipi.ui.resources.checker_title
 import app.skipi.ui.resources.settings_category_local_proxy
 import app.skipi.ui.resources.settings_category_local_proxy_summary
 import app.skipi.ui.resources.settings_category_multilink
@@ -118,6 +121,8 @@ enum class SkipiSettingsDestination {
     SpeedTest,
     DnsLeakTest,
     IpInfo,
+    /** The site checker. */
+    Checker,
     Logs,
     About,
 }
@@ -314,7 +319,7 @@ fun SkipiSettingsHomeScreen(
                     )
                 }
             }
-            if (!searching && (SkipiSettingsDestination.SpeedTest in visible || SkipiSettingsDestination.DnsLeakTest in visible || SkipiSettingsDestination.IpInfo in visible)) item(key = "section_tools") {
+            if (!searching && (SkipiSettingsDestination.SpeedTest in visible || SkipiSettingsDestination.DnsLeakTest in visible || SkipiSettingsDestination.IpInfo in visible || SkipiSettingsDestination.Checker in visible)) item(key = "section_tools") {
                 SettingsSectionTitle(stringResource(Res.string.settings_header_tools), Modifier.testTag("settings-home-section:tools"))
                 SkipiSettingsCategoryGroupCard {
                     if (SkipiSettingsDestination.SpeedTest in visible) SettingsItem(
@@ -324,7 +329,7 @@ fun SkipiSettingsHomeScreen(
                         title = stringResource(Res.string.settings_category_speed_test),
                         summary = stringResource(Res.string.settings_category_speed_test_summary),
                         onClick = { open(SkipiSettingsDestination.SpeedTest) },
-                        showDivider = SkipiSettingsDestination.DnsLeakTest in visible || SkipiSettingsDestination.IpInfo in visible,
+                        showDivider = SkipiSettingsDestination.DnsLeakTest in visible || SkipiSettingsDestination.IpInfo in visible || SkipiSettingsDestination.Checker in visible,
                     )
                     if (SkipiSettingsDestination.DnsLeakTest in visible) SettingsItem(
                         icon = Icons.Filled.Security,
@@ -333,7 +338,7 @@ fun SkipiSettingsHomeScreen(
                         title = stringResource(Res.string.settings_category_dns_leak),
                         summary = stringResource(Res.string.settings_category_dns_leak_summary),
                         onClick = { open(SkipiSettingsDestination.DnsLeakTest) },
-                        showDivider = SkipiSettingsDestination.IpInfo in visible,
+                        showDivider = SkipiSettingsDestination.IpInfo in visible || SkipiSettingsDestination.Checker in visible,
                     )
                     if (SkipiSettingsDestination.IpInfo in visible) SettingsItem(
                         icon = Icons.Filled.Public,
@@ -342,6 +347,15 @@ fun SkipiSettingsHomeScreen(
                         title = stringResource(Res.string.settings_category_ip_info),
                         summary = stringResource(Res.string.settings_category_ip_info_summary),
                         onClick = { open(SkipiSettingsDestination.IpInfo) },
+                        showDivider = SkipiSettingsDestination.Checker in visible,
+                    )
+                    if (SkipiSettingsDestination.Checker in visible) SettingsItem(
+                        icon = Icons.Filled.TravelExplore,
+                        iconBackgroundColor = categoryIconColor,
+                        iconColor = categoryIconGlyphColor,
+                        title = stringResource(Res.string.checker_title),
+                        summary = stringResource(Res.string.checker_settings_summary),
+                        onClick = { open(SkipiSettingsDestination.Checker) },
                     )
                 }
             }
@@ -422,6 +436,7 @@ private val SettingsSearchPage.icon: ImageVector
         SettingsSearchPage.BackupReset -> Icons.Filled.Backup
         SettingsSearchPage.SpeedTest -> Icons.Filled.Bolt
         SettingsSearchPage.IpInfo -> Icons.Filled.Public
+        SettingsSearchPage.Checker -> Icons.Filled.TravelExplore
         SettingsSearchPage.Logs -> Icons.Filled.Description
         SettingsSearchPage.About -> Icons.Filled.Info
     }
