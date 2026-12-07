@@ -25,14 +25,12 @@ class DesktopGraphicsAccelerationTest {
         assertEquals(DesktopOs.Linux, desktopOsOf("FreeBSD"))
     }
 
-    // Without a choice Windows and Linux draw in software: on an isolated copy of the Windows app, Direct3D (and the
+    // Without a choice every system draws in software: on an isolated copy of the Windows app, Direct3D (and the
     // driver behind it) held 483 MB of private memory after using the pages against 321 MB in software, 276 against
-    // 205 MB of private working set at the start. macOS keeps Metal.
+    // 205 MB of private working set at the start. The graphics card is one switch away on each of them.
     @Test
-    fun withoutAChoiceWindowsAndLinuxDrawInSoftwareAndMacOnTheGraphicsCard() {
-        assertFalse(graphicsAccelerationDefault(DesktopOs.Windows))
-        assertFalse(graphicsAccelerationDefault(DesktopOs.Linux))
-        assertTrue(graphicsAccelerationDefault(DesktopOs.Mac))
+    fun withoutAChoiceEverySystemDrawsInSoftware() {
+        for (os in DesktopOs.values()) assertFalse(graphicsAccelerationDefault(os), "$os")
     }
 
     // Skia keeps up to 256 MB of graphics-card resources by default, and every window size leaves textures in it: a

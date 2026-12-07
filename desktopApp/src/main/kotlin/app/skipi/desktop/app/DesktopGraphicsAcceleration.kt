@@ -27,13 +27,14 @@ internal fun desktopOsOf(osName: String): DesktopOs {
 }
 
 /**
- * What a machine gets before the user chooses: software on Windows and Linux, the graphics card on macOS. Direct3D
- * and the driver it loads cost the most memory of anything in the process: an isolated copy of the Windows app held
- * 276 MB of private working set at the start and 483 MB of private memory after going through the pages, against
- * 205 and 321 MB in software. The interface is mostly still, so the processor barely feels it. The graphics card
- * is one switch away in the settings.
+ * What a machine gets before the user chooses: software on every system. Direct3D and the driver it loads cost the
+ * most memory of anything in the process: an isolated copy of the Windows app held 276 MB of private working set at
+ * the start and 483 MB of private memory after going through the pages, against 205 and 321 MB in software. Metal on
+ * macOS and OpenGL on Linux keep their own drawing surfaces and driver memory the same way. The interface is mostly
+ * still, so the processor barely feels it. The graphics card is one switch away in the settings.
  */
-internal fun graphicsAccelerationDefault(os: DesktopOs): Boolean = os == DesktopOs.Mac
+@Suppress("UNUSED_PARAMETER")
+internal fun graphicsAccelerationDefault(os: DesktopOs): Boolean = false
 
 /**
  * The most graphics-card memory Skia keeps for reuse. Its default is 256 MB, and every window size leaves textures

@@ -4,6 +4,9 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.gradle.api.tasks.testing.Test
 import java.io.File
+import java.net.URI
+import java.nio.file.FileSystems
+import java.nio.file.Files
 import java.util.Properties
 
 val skipiCoreSourceDirectory = rootProject.file("../skipi-core")
@@ -391,10 +394,51 @@ tasks.withType<Test>().configureEach {
 // application's own classes (see the launcher options above): the JVM refuses one whose jar dates differ from the
 // ones it recorded, and an installer rewrites file dates (a cabinet keeps two-second local time), so one made at build
 // time never matched what was installed, and one made on the user's machine made every start before it slow.
+//
+// The list was recorded on Windows, so the window's own system classes there (sun.awt.windows) are in it and macOS's
+// (sun.lwawt.macosx, Metal, Aqua) and Linux's (sun.awt.X11, XRender, GTK) are not. Each build adds every class of its
+// system's windowing, drawing and file packages, read from the JDK that made the runtime, so the archive holds them on
+// every system. An archived class the app never loads costs file size only, not memory: its pages are never touched.
+val systemClassPackages = listOf(
+    // Every system's shared windowing, font and file code; the system's own classes in them differ per JDK.
+    "java.desktop/sun/awt", "java.desktop/sun/font", "java.desktop/sun/java2d/opengl",
+    "java.base/java/io", "java.base/sun/nio/fs", "java.base/sun/nio/ch", "java.base/jdk/internal/foreign/abi/**",
+) + when {
+    isMacHost -> listOf(
+        "java.desktop/sun/lwawt/**", "java.desktop/sun/java2d/metal", "java.desktop/com/apple/**",
+    )
+    isLinuxHost -> listOf(
+        "java.desktop/sun/awt/X11/**", "java.desktop/sun/java2d/xr", "java.desktop/sun/java2d/x11",
+        "java.desktop/com/sun/java/swing/plaf/gtk/**",
+    )
+    else -> listOf(
+        "java.desktop/sun/awt/windows", "java.desktop/sun/java2d/windows", "java.desktop/sun/java2d/d3d",
+        "java.desktop/com/sun/java/swing/plaf/windows/**",
+    )
+}
+
+// The classes of the packages ("module/path"; a trailing two-star segment takes the subpackages too) in the JDK
+// running the build.
+fun jdkClassesOf(packages: List<String>): List<String> {
+    val modules = FileSystems.getFileSystem(URI.create("jrt:/")).getPath("/modules")
+    return packages.flatMap { entry ->
+        val deep = entry.endsWith("/**")
+        val folder = modules.resolve(entry.removeSuffix("/**"))
+        if (!Files.isDirectory(folder)) return@flatMap emptyList()
+        Files.walk(folder, if (deep) Int.MAX_VALUE else 1).use { paths ->
+            paths.map { it.toString() }
+                .filter { it.endsWith(".class") && !it.endsWith("module-info.class") }
+                .map { it.removePrefix("/modules/").substringAfter('/').removeSuffix(".class") }
+                .toList()
+        }
+    }.distinct().sorted()
+}
+
 tasks.matching { it.name == "createRuntimeImage" }.configureEach {
     val runtime = layout.buildDirectory.dir("compose/tmp/main/runtime")
     val jdkClassList = layout.projectDirectory.file("cds/jdk.classlist")
     inputs.file(jdkClassList)
+    inputs.property("systemClassPackages", systemClassPackages)
     doLast {
         val directory = runtime.get().asFile
         val classList = temporaryDir.resolve("jdk.classlist")
@@ -408,11 +452,13 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
         try {
             // Only the JDK's lines: a recording also lists the app's classes, which this archive cannot hold.
             val jdkLine = Regex("^(@lambda-form-invoker |@lambda-proxy (java|javax|jdk|sun|com/sun)/|(java|javax|jdk|sun|com/sun)/)")
-            classList.writeText(
-                jdkClassList.asFile.readLines()
-                    .filter { jdkLine.containsMatchIn(it) }
-                    .joinToString("\n", postfix = "\n") { if (it.startsWith("@")) it else it.substringBefore(' ') },
-            )
+            val recorded = jdkClassList.asFile.readLines()
+                .filter { jdkLine.containsMatchIn(it) }
+                .map { if (it.startsWith("@")) it else it.substringBefore(' ') }
+            // The system's own classes go after the recording, so the classes the window loads stay together.
+            val system = jdkClassesOf(systemClassPackages)
+            check(system.isNotEmpty()) { "Found no classes of ${systemClassPackages.first()} in the JDK" }
+            classList.writeText((recorded + (system - recorded.toSet())).joinToString("\n", postfix = "\n"))
             // The launcher runs with compact object headers, and the JVM looks for this archive under its own name.
             val process = ProcessBuilder(
                 borrowed.absolutePath,
