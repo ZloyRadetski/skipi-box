@@ -44,6 +44,7 @@ import app.skipi.ui.resources.common_edit
 import app.skipi.ui.resources.home_latency_milliseconds
 import app.skipi.ui.resources.home_move_down
 import app.skipi.ui.resources.home_move_up
+import app.skipi.ui.resources.home_server_move_to_section
 import app.skipi.ui.resources.home_ping_server
 import app.skipi.ui.resources.home_pin_server
 import app.skipi.ui.resources.home_select_server
@@ -53,6 +54,7 @@ import app.skipi.ui.resources.home_server_testing_latency
 import app.skipi.ui.resources.home_show_qr_code
 import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.server.display.ProtocolColorUtils
+import app.skipi.ui.home.sections.LocalMoveServerToSection
 import app.skipi.ui.theme.SkipiTheme
 import app.skipi.ui.theme.StatusColorDefaults
 import org.jetbrains.compose.resources.stringResource
@@ -70,6 +72,7 @@ internal fun serverMenuActionTitle(id: String): String = when {
     id == "pin" -> stringResource(Res.string.home_pin_server)
     id == "unpin" -> stringResource(Res.string.home_unpin_server)
     id == "move-up" -> stringResource(Res.string.home_move_up)
+    id == "move-to-section" -> stringResource(Res.string.home_server_move_to_section)
     else -> stringResource(Res.string.home_move_down)
 }
 
@@ -77,8 +80,15 @@ internal fun handleServerMenuAction(
     actionId: String,
     server: ProxyServerSummary,
     onAction: (ProxyHomeAction) -> Unit,
+    onMoveToSection: ((ProxyServerSummary) -> Unit)? = null,
+    neighbors: ServerNeighbors? = null,
 ) {
     when {
+        neighbors != null && actionId == "move-up" ->
+            neighbors.above?.let { onAction(ProxyHomeAction.ReorderServer(server.id, it)) }
+        neighbors != null && actionId == "move-down" ->
+            neighbors.below?.let { onAction(ProxyHomeAction.ReorderServer(server.id, it)) }
+        actionId == "move-to-section" -> onMoveToSection?.invoke(server)
         actionId.startsWith("copy:") -> ProxyHomeCopyFormat.entries
             .firstOrNull { it.name == actionId.substringAfter("copy:") }
             ?.let { format -> onAction(ProxyHomeAction.CopyServer(server.id, format)) }
@@ -109,6 +119,34 @@ internal fun serverMenuLayout(actionIds: List<String>): ServerMenuLayout {
 @Composable
 private fun MenuDivider() {
     Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(SkipiTheme.colors.outline.copy(alpha = 0.2f)))
+}
+
+/**
+ * The bottom of a menu that moves its item: "move-up" and "move-down" as arrows side by side. Arrows alone: two
+ * labelled items never fit the menu's width.
+ */
+@Composable
+internal fun MenuMoveArrows(moves: List<String>, title: @Composable (String) -> String, onClick: (String) -> Unit) {
+    MenuDivider()
+    Row(modifier = Modifier.fillMaxWidth()) {
+        moves.forEach { actionId ->
+            val label = title(actionId)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clickable { onClick(actionId) }
+                    .semantics { contentDescription = label },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (actionId == "move-up") "↑" else "↓",
+                    color = SkipiTheme.colors.onSurface,
+                    style = SkipiTheme.typography.titleMedium,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -153,7 +191,9 @@ internal fun ServerListItem(
     isDragging: Boolean = false,
     dragModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
+    neighbors: ServerNeighbors? = null,
 ) {
+    val moveToSection = LocalMoveServerToSection.current
     val serverLatencyMs = server.latencyMs
     val latencyText = when {
         server.latencyTesting -> stringResource(Res.string.home_server_testing_latency)
@@ -219,7 +259,7 @@ internal fun ServerListItem(
                 }
             },
             overlay = {
-                val menuActions = if (menuComposed) serverMenuActionIds(server, context, serverIndex, totalServers) else emptyList()
+                val menuActions = if (menuComposed) serverMenuActionIds(server, context, serverIndex, totalServers, neighbors) else emptyList()
                 if (menuActions.isNotEmpty()) {
                     val layout = serverMenuLayout(menuActions)
                     val moves = layout.moves
@@ -229,7 +269,7 @@ internal fun ServerListItem(
                             icon = serverMenuActionIcon(actionId),
                             key = actionId,
                             destructive = actionId == "delete",
-                            onClick = { handleServerMenuAction(actionId, server, onAction) },
+                            onClick = { handleServerMenuAction(actionId, server, onAction, moveToSection, neighbors) },
                         )
                     }
                     SkipiMenu(
@@ -241,36 +281,17 @@ internal fun ServerListItem(
                             {
                                 ServerMenuQuickActions(layout.quick) { actionId ->
                                     menuExpanded = false
-                                    handleServerMenuAction(actionId, server, onAction)
+                                    handleServerMenuAction(actionId, server, onAction, moveToSection, neighbors)
                                 }
                             }
                         },
                         // Up and down sit side by side. Arrows alone: two labelled items never fit the menu's width.
                         footer = if (moves.isEmpty()) null else {
                             {
-                            MenuDivider()
-                            Row(modifier = Modifier.fillMaxWidth()) {
-                                moves.forEach { actionId ->
-                                    val title = serverMenuActionTitle(actionId)
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .clickable {
-                                                menuExpanded = false
-                                                handleServerMenuAction(actionId, server, onAction)
-                                            }
-                                            .semantics { contentDescription = title },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = if (actionId == "move-up") "↑" else "↓",
-                                            color = SkipiTheme.colors.onSurface,
-                                            style = SkipiTheme.typography.titleMedium,
-                                        )
-                                    }
+                                MenuMoveArrows(moves, title = { serverMenuActionTitle(it) }) { actionId ->
+                                    menuExpanded = false
+                                    handleServerMenuAction(actionId, server, onAction, moveToSection, neighbors)
                                 }
-                            }
                             }
                         },
                     )

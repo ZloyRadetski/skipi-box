@@ -3,6 +3,7 @@
 
 package features.proxy.server.list
 
+import features.proxy.server.usecase.withSubscriptionSectionEdits
 import app.skipi.app.home.ProxyHomeServerMove
 import app.skipi.app.home.resolveProxyHomeServerDrag
 import app.skipi.app.home.resolveProxyHomeServerStep
@@ -969,6 +970,11 @@ fun ProxyServerListPage(
                             )
                         }
                     }
+                    is ProxyHomeEffect.SetSectionEdits -> {
+                        val groupId = effect.groupId.toIntOrNull()
+                            ?: return@ProxyHomeEffectHandler Result.failure(IllegalStateException("Subscription group no longer exists."))
+                        updateAppState { state -> state.withSubscriptionSectionEdits(groupId, effect.edits) }
+                    }
                     is ProxyHomeEffect.DeleteServers -> deleteSelectedProxyServers(
                         serverIds = effect.serverIds.mapNotNullTo(linkedSetOf()) { it.toIntOrNull() },
                         stateStore = stateStore,
@@ -1274,6 +1280,7 @@ fun ProxyServerListPage(
             .pageWindowPadding(padding),
     ) {
         features.updater.ui.AppUpdateBanner()
+        features.resources.ui.GeoInstallBanner()
         ProxyHomeScreen(
             store = homeStore,
             modifier = Modifier.weight(1f),

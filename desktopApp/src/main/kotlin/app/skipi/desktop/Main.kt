@@ -5,6 +5,7 @@
 
 package app.skipi.desktop
 
+import app.skipi.app.subscription.withSectionEdits
 import features.multilink.MultilinkSettings
 import features.multilink.MultilinkSync
 import app.skipi.ui.settings.rememberMultilinkStatus
@@ -63,6 +64,10 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Composable
+import features.resources.resourceFileScope
+import app.skipi.ui.resources.geo.GeoInstallBanner
+import app.skipi.ui.resources.geo.GeoInstallItem
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -1140,6 +1145,34 @@ private fun runDesktopApplication(
                             error,
                         )
                     }
+                    // Full geo copies of every profile, and folders of profiles that are gone, give their space back.
+                    try {
+                        desktopResourceFileServices.cleanUpGeoFiles(
+                            startupLibrary.configs.map { it.toTrafficConfigState(desktopResourceProfileFallbackUserAgent()) },
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        DesktopLogger.warn("ResourceFiles", "Failed to clean up geo files at startup", error)
+                    }
+                }
+
+                // Provider geo files the app does not bundle: Connect waits for them, and a newly selected profile
+                // gets them right away.
+                fun selectedResourceProfile() = latestConfigLibrary.let { library ->
+                    library.configs.firstOrNull { it.id == library.selectedConfigId } ?: library.configs.firstOrNull()
+                }?.toTrafficConfigState(desktopResourceProfileFallbackUserAgent())
+                DisposableEffect(tunnel, desktopResourceFileServices) {
+                    tunnel.beforeConnect = { selectedResourceProfile()?.let { desktopResourceFileServices.installGeoFiles(it) } }
+                    onDispose { tunnel.beforeConnect = {} }
+                }
+                val geoDownloads by desktopResourceFileServices.geoInstaller.state.collectAsState()
+                val geoInstallScope = rememberCoroutineScope()
+                val selectedProfileNow = selectedResourceProfile()
+                LaunchedEffect(desktopResourceFileServices, selectedProfileNow?.resourceFileScope(), selectedProfileNow?.rawConfig) {
+                    val profile = selectedResourceProfile() ?: return@LaunchedEffect
+                    desktopResourceFileServices.installGeoFiles(profile)
+                    desktopResourceFileServices.prebuildGeoFiles(profile)
                 }
 
                 LaunchedEffect(resourceAutoUpdater, latestConfigLibrary) {
@@ -1939,16 +1972,27 @@ private fun runDesktopApplication(
                         SkipiMainDestination.Proxy -> DesktopProxyHome(
                             connectionClock = connectionClock,
                             connectionLog = desktopConnectionLog.takeIf { desktopSettings.showConnectionLog },
-                            updateBanner = appUpdateState.bannerModel()?.let { banner ->
-                                {
-                                    SkipiAppUpdateBanner(
-                                        banner = banner,
-                                        onDismiss = appUpdater::dismiss,
-                                        onPrimaryAction = ::runAppUpdateAction,
-                                        primaryActionLabel = desktopUpdateActionLabel(banner, appUpdater.installedPackage),
-                                    )
-                                }
-                            },
+                            updateBanner = desktopTopBanners(
+                                update = appUpdateState.bannerModel()?.let { banner ->
+                                    {
+                                        SkipiAppUpdateBanner(
+                                            banner = banner,
+                                            onDismiss = appUpdater::dismiss,
+                                            onPrimaryAction = ::runAppUpdateAction,
+                                            primaryActionLabel = desktopUpdateActionLabel(banner, appUpdater.installedPackage),
+                                        )
+                                    }
+                                },
+                                geo = geoDownloads.takeIf { it.isNotEmpty() }?.let { downloads ->
+                                    {
+                                        GeoInstallBanner(
+                                            items = downloads.map { GeoInstallItem(it.url, it.name, it.downloadedBytes, it.totalBytes, it.failure) },
+                                            onRetry = { geoInstallScope.launch { desktopResourceFileServices.geoInstaller.retry() } },
+                                            onDismiss = desktopResourceFileServices.geoInstaller::dismiss,
+                                        )
+                                    }
+                                },
+                            ),
                             serverLibrary = serverLibrary,
                             subscriptionLibrary = subscriptionLibrary,
                             subscriptionCatalog = desktopSharedApplication.subscriptions.catalog.value,
@@ -2215,6 +2259,13 @@ private fun runDesktopApplication(
                                         pinnedServerIds = if (pinned) latest.pinnedServerIds + serverIds
                                         else latest.pinnedServerIds - serverIds,
                                     )
+                                }
+                            },
+                            onSetSectionEdits = { subscriptionId, edits ->
+                                subscriptionScope.launch {
+                                    desktopSharedApplication.subscriptions.updateCatalog { catalog ->
+                                        catalog.withSectionEdits(subscriptionId, edits)
+                                    }
                                 }
                             },
                             onDeleteServers = { serverIds ->
@@ -2492,4 +2543,18 @@ private class DesktopSubscriptionServerStopAction {
     var action: suspend () -> Unit = {}
 
     suspend fun run() = action()
+}
+
+/** The update notice and the provider geo install banner, stacked, or null when neither shows. */
+private fun desktopTopBanners(
+    update: (@Composable () -> Unit)?,
+    geo: (@Composable () -> Unit)?,
+): (@Composable () -> Unit)? {
+    if (update == null && geo == null) return null
+    return {
+        androidx.compose.foundation.layout.Column {
+            update?.invoke()
+            geo?.invoke()
+        }
+    }
 }

@@ -9,6 +9,7 @@ import features.proxy.server.usecase.ProxyServerImportContext
 import features.proxy.server.usecase.ProxyServerImportResult
 import features.proxy.server.usecase.ProxyServerImportSource
 import features.proxy.server.usecase.ProxyServerPayloadParser
+import features.subscription.SubscriptionSection
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
@@ -68,6 +69,55 @@ class MihomoYamlPayloadParserTest {
         assertEquals(1, childContexts.single().providerDepth)
         assertEquals(setOf(providerUrl), childContexts.single().fetchedProviderUrls)
         assertTrue(diagnostics.isEmpty())
+    }
+
+    @Test
+    fun proxyGroupsOfServersBecomeSectionsWithTheirLeadingEmojiAsIcon() {
+        val tree = document(
+            proxies = listOf(
+                socksNode("YT DE", "de.example.test"),
+                socksNode("YT NL", "nl.example.test"),
+                socksNode("Москва", "msk.example.test"),
+            ),
+            providers = linkedMapOf(
+                "extra" to mapOf(
+                    "type" to "inline",
+                    "payload" to listOf(socksNode("Extra NL", "x1.example.test"), socksNode("Extra FI", "x2.example.test")),
+                ),
+            ),
+        ) + ("proxy-groups" to listOf(
+            // Every server: not a section.
+            mapOf("name" to "🚀 Proxy", "type" to "select", "proxies" to listOf("▶ YouTube", "DIRECT", "YT DE", "YT NL", "Москва"), "use" to listOf("extra")),
+            mapOf("name" to "▶ YouTube", "type" to "select", "proxies" to listOf("YT DE", "YT NL")),
+            mapOf("name" to "🇷🇺 Russia", "type" to "url-test", "proxies" to listOf("Москва", "REJECT")),
+            // Only other groups: not a section.
+            mapOf("name" to "Groups", "type" to "select", "proxies" to listOf("▶ YouTube", "🇷🇺 Russia")),
+            mapOf("name" to "Extra NL only", "type" to "select", "use" to listOf("extra"), "filter" to "NL"),
+            mapOf("name" to "Chain", "type" to "relay", "proxies" to listOf("YT DE", "Москва")),
+        ))
+
+        val result = runSynchronously { parser(trees = mapOf("root" to tree))("root", ProxyServerImportContext(ProxyServerImportSource.SubscriptionUrl)) }
+
+        assertEquals(
+            listOf(
+                SubscriptionSection(id = "▶ youtube", title = "YouTube", icon = "▶", servers = listOf("YT DE", "YT NL")),
+                SubscriptionSection(id = "🇷🇺 russia", title = "Russia", icon = "flag:ru", servers = listOf("Москва")),
+                SubscriptionSection(id = "extra nl only", title = "Extra NL only", servers = listOf("Extra NL")),
+            ),
+            result.sections,
+        )
+    }
+
+    @Test
+    fun aDocumentWithoutProxyGroupsNamesNoSections() {
+        val result = runSynchronously {
+            parser(trees = mapOf("root" to document(proxies = listOf(socksNode("A", "a.example.test")))))(
+                "root",
+                ProxyServerImportContext(ProxyServerImportSource.SubscriptionUrl),
+            )
+        }
+
+        assertEquals(null, result.sections)
     }
 
     @Test

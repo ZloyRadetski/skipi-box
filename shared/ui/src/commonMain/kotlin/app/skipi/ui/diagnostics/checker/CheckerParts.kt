@@ -3,6 +3,8 @@
 
 package app.skipi.ui.diagnostics.checker
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,10 +23,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,9 +134,9 @@ internal fun CheckerPrimaryButton(text: String, onClick: () -> Unit, modifier: M
     }
 }
 
-/** A thin bar that fills as [fraction] goes from 0 to 1. */
+/** A thin bar that fills as [fraction] goes from 0 to 1, in [color] (the accent unless given). */
 @Composable
-internal fun CheckerProgressBar(fraction: Float, modifier: Modifier = Modifier) {
+internal fun CheckerProgressBar(fraction: Float, modifier: Modifier = Modifier, color: Color = Color.Unspecified) {
     Box(
         modifier
             .fillMaxWidth()
@@ -139,7 +148,7 @@ internal fun CheckerProgressBar(fraction: Float, modifier: Modifier = Modifier) 
             Modifier
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .fillMaxHeight()
-                .background(SkipiTheme.colors.accent),
+                .background(if (color.isSpecified) color else SkipiTheme.colors.accent),
         )
     }
 }
@@ -173,5 +182,39 @@ internal fun CollapsibleHeader(title: String, expanded: Boolean, onToggle: () ->
             overflow = TextOverflow.Ellipsis,
         )
         if (trailing != null) Text(trailing, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    }
+}
+
+/**
+ * A ring with [icon] in it. [fraction] fills the ring from the top (the progress of a check, or all of it for a
+ * verdict); null leaves only the track. It draws only when its values change, so a resting screen asks for no frames.
+ */
+@Composable
+internal fun CheckerStatusRing(icon: ImageVector, accent: Color, fraction: Float?, modifier: Modifier = Modifier) {
+    val track = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    val shown by animateFloatAsState(fraction?.coerceIn(0f, 1f) ?: 0f, label = "checkerRing")
+    Box(modifier.size(76.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(76.dp)) {
+            val stroke = 4.dp.toPx()
+            val inset = stroke / 2f
+            val arc = Size(size.width - stroke, size.height - stroke)
+            drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+            if (fraction != null && shown > 0f) {
+                drawArc(accent, -90f, 360f * shown, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+            }
+        }
+        Box(
+            Modifier.size(52.dp).clip(CircleShape).background(accent.copy(alpha = if (fraction == null) 0f else 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            SkipiIcon(
+                imageVector = icon,
+                contentDescription = null,
+                // At rest the icon follows the user's icon colour; a verdict keeps its own.
+                tint = if (fraction == null) Color.Unspecified else accent,
+                fallbackTint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.size(30.dp),
+            )
+        }
     }
 }

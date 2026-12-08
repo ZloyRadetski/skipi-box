@@ -27,8 +27,14 @@ fun SubscriptionRecord.withRefreshedMetadata(
         trafficExpireAtSeconds = if (response.userInfoReceived) response.trafficExpireAtSeconds else previous.trafficExpireAtSeconds,
         profileUpdateIntervalHours = response.profileUpdateIntervalHours ?: previous.profileUpdateIntervalHours,
         embeddedConfig = response.embeddedConfig ?: previous.embeddedConfig,
+        sections = response.sections ?: previous.sections,
+        // An empty line from the provider drops the spare address ("" reaches storage as such); no line keeps it.
+        fallbackUrl = response.fallbackUrl ?: previous.fallbackUrl,
+        domain = null,
+        movedToUrl = null,
     )
     return copy(
+        url = response.movedToUrl ?: url,
         title = response.profileTitle?.takeIf(String::isNotBlank) ?: title,
         updateInterval = response.profileUpdateIntervalHours ?: updateInterval,
         metadata = merged,

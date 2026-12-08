@@ -71,6 +71,18 @@ class DesktopProxyHomeEffectTest {
     }
 
     @Test
+    fun sectionEditsAreKeptForTheSubscriptionOfTheGroup() {
+        val saved = mutableListOf<Pair<Int, features.subscription.SubscriptionSectionEdits>>()
+        val edits = features.subscription.SubscriptionSectionEdits(hidden = setOf("yt"))
+        val effects = DesktopProxyHomeEffectContext(onSetSectionEdits = { id, value -> saved += id to value })
+
+        assertTrue(effects.handle(ProxyHomeEffect.SetSectionEdits("subscription:3", edits)).isSuccess)
+        assertTrue(effects.handle(ProxyHomeEffect.SetSectionEdits("manual", edits)).isFailure)
+
+        assertEquals(listOf(3 to edits), saved)
+    }
+
+    @Test
     fun selectingAlreadySelectedServerWhileCoreRunsDoesNotRequestReconnect() {
         val coreRunning = true
         var reconnectRequests = 0

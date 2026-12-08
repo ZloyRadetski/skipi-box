@@ -23,6 +23,7 @@ internal fun serverMenuActionIcon(id: String): ImageVector = when (id) {
     "select" -> SkipiMenuIcons.Select
     "move-up" -> SkipiMenuIcons.MoveUp
     "move-down" -> SkipiMenuIcons.MoveDown
+    "move-to-section" -> SkipiMenuIcons.Section
     else -> SkipiMenuIcons.Copy
 }
 

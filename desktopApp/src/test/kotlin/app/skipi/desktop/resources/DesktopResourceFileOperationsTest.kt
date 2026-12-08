@@ -34,7 +34,7 @@ class DesktopResourceFileOperationsTest {
         val oldBuiltIn = byteArrayOf(1, 2, 3)
         val customBytes = byteArrayOf(4, 5)
         val siblingBytes = byteArrayOf(6, 7, 8)
-        val selectedBuiltInBytes = byteArrayOf(9, 10, 11, 12)
+        val selectedBuiltInBytes = testGeoDat("SELECTED")
         val selectedCustomBytes = byteArrayOf(13, 14, 15)
         targetProfile.file(ResourceFileKind.GeoIp).apply {
             parentFile.mkdirs()
@@ -71,7 +71,8 @@ class DesktopResourceFileOperationsTest {
 
         assertEquals(2, pickerCalls)
         assertEquals(siblingScope.trafficConfigId, selectedProfileId)
-        assertContentEquals(selectedBuiltInBytes, targetProfile.file(ResourceFileKind.GeoIp).readBytes())
+        // A picked geo file becomes the profile's own source in the shared library.
+        assertEquals(listOf("selected"), files.geoLibrary().profile(targetProfile.dataDir).codes(ResourceFileKind.GeoIp.fileName))
         assertContentEquals(selectedCustomBytes, targetProfile.file(custom).readBytes())
         assertContentEquals(siblingBytes, siblingTarget.readBytes())
         assertEquals("global-core-bytes", core.readText())
@@ -195,8 +196,12 @@ class DesktopResourceFileOperationsTest {
         }
         val result = runBlocking { operations.restoreBundled(scope, ResourceFileKind.GeoIp) }
 
-        assertTrue(target.isFile)
-        assertContentEquals(expected, target.readBytes())
+        // The profile reads the bundled file again; it is not copied in.
+        assertFalse(target.exists())
+        assertEquals(
+            features.resources.geo.GeoDatFile.codes(expected.inputStream()),
+            files.geoLibrary().profile(profile.dataDir).codes(ResourceFileKind.GeoIp.fileName),
+        )
         assertTrue(result.geoIp.exists)
         assertEquals("sibling-geoip", siblingTarget.readText())
         assertEquals("global-core-bytes", core.readText())

@@ -18,17 +18,59 @@ interface ResourceFileDownloadConnection {
     val contentLength: Long
     val inputStream: InputStream
 
+    /** A response header, or null when there is none. */
+    fun header(name: String): String? = null
+
     fun disconnect()
 }
 
 /** Opens one response connection for the current URL hop of an attempt. */
 fun interface ResourceFileDownloadConnectionOpener {
     fun open(uri: URI): ResourceFileDownloadConnection
+
+    /** Opens it with extra request headers (the conditional ones); an opener that cannot send them ignores them. */
+    fun open(uri: URI, requestHeaders: Map<String, String>): ResourceFileDownloadConnection = open(uri)
+}
+
+/** What identifies the version of a file the app already has, so a server can answer that it did not change. */
+data class ResourceFileValidators(
+    val etag: String? = null,
+    val lastModified: String? = null,
+) {
+    val isEmpty: Boolean get() = etag.isNullOrBlank() && lastModified.isNullOrBlank()
+
+    internal fun requestHeaders(): Map<String, String> = buildMap {
+        etag?.takeIf(String::isNotBlank)?.let { put("If-None-Match", it) }
+        lastModified?.takeIf(String::isNotBlank)?.let { put("If-Modified-Since", it) }
+    }
+}
+
+/** How a download ended: the file was written, or the server said the version the app has is current. */
+sealed interface ResourceFileDownloadResult {
+    /** The file was written; [validators] identify it for the next conditional request. */
+    data class Downloaded(val validators: ResourceFileValidators) : ResourceFileDownloadResult
+
+    /** HTTP 304: nothing was written. */
+    data object NotModified : ResourceFileDownloadResult
 }
 
 /** Creates the opener for a retry attempt. */
 fun interface ResourceFileDownloadAttemptFactory {
     fun beginAttempt(): ResourceFileDownloadConnectionOpener
+}
+
+/**
+ * Downloads with [validators] so an unchanged file is not fetched again: on a 304, [keepUnchanged] keeps the version
+ * the app has. If it cannot (that version is gone), the file is fetched whole.
+ */
+fun downloadUnlessUnchanged(
+    validators: ResourceFileValidators?,
+    keepUnchanged: () -> Boolean,
+    download: (ResourceFileValidators?) -> ResourceFileDownloadResult,
+): ResourceFileDownloadResult {
+    val result = download(validators)
+    if (result !is ResourceFileDownloadResult.NotModified || keepUnchanged()) return result
+    return download(null)
 }
 
 /**
@@ -42,15 +84,19 @@ class ResourceFileDownloadTransfer(
     private val throwIfCancelled: () -> Unit,
     private val waitBeforeRetry: (Long) -> Unit = { delayMillis -> Thread.sleep(delayMillis) },
 ) {
+    /**
+     * Downloads [url]. With [validators] the request is conditional, and a server's 304 leaves the target as it is
+     * and returns [ResourceFileDownloadResult.NotModified].
+     */
     fun download(
         url: String,
+        validators: ResourceFileValidators? = null,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ) {
+    ): ResourceFileDownloadResult {
         var lastError: Throwable? = null
         repeat(MaxAttempts) { attempt ->
             try {
-                downloadWithRedirects(url, onProgress)
-                return
+                return downloadWithRedirects(url, onProgress, validators?.requestHeaders().orEmpty())
             } catch (error: Throwable) {
                 if (isCancelled()) {
                     throw ResourceFileDownloadCancelledException()
@@ -69,7 +115,8 @@ class ResourceFileDownloadTransfer(
     private fun downloadWithRedirects(
         url: String,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
-    ) {
+        requestHeaders: Map<String, String>,
+    ): ResourceFileDownloadResult {
         // A new opener captures platform attempt state (for example, one VPN
         // network snapshot) once per retry and reuses it for every redirect.
         val opener = attempts.beginAttempt()
@@ -79,7 +126,7 @@ class ResourceFileDownloadTransfer(
             if (!uri.scheme.equals("http", ignoreCase = true) && !uri.scheme.equals("https", ignoreCase = true)) {
                 error("Only HTTP and HTTPS links can be downloaded") // not an IOException: retrying cannot change it
             }
-            val connection = opener.open(uri)
+            val connection = if (requestHeaders.isEmpty()) opener.open(uri) else opener.open(uri, requestHeaders)
             try {
                 val responseCode = connection.responseCode
                 throwIfCancelled()
@@ -97,6 +144,9 @@ class ResourceFileDownloadTransfer(
                     currentUrl = nextUrl
                     return@repeat
                 }
+                if (responseCode == NotModifiedCode && requestHeaders.isNotEmpty()) {
+                    return ResourceFileDownloadResult.NotModified
+                }
                 if (responseCode !in 200..299) {
                     error("HTTP $responseCode")
                 }
@@ -108,7 +158,9 @@ class ResourceFileDownloadTransfer(
                         input.copyToWithProgress(output, totalBytes, throwIfCancelled, onProgress)
                     }
                 }
-                return
+                return ResourceFileDownloadResult.Downloaded(
+                    ResourceFileValidators(etag = connection.header("ETag"), lastModified = connection.header("Last-Modified")),
+                )
             } finally {
                 connection.disconnect()
             }
@@ -118,6 +170,7 @@ class ResourceFileDownloadTransfer(
 }
 
 private val FollowedRedirectCodes = setOf(301, 302, 303, 307, 308)
+private const val NotModifiedCode = 304
 
 private fun InputStream.copyToWithProgress(
     output: OutputStream,

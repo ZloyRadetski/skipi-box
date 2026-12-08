@@ -32,6 +32,21 @@ class DesktopProxyHomeActionCapabilitiesTest {
     }
 
     @Test
+    fun sectionsCanBeEditedOnlyWhenTheHostKeepsTheEdits() {
+        fun actions(onSetSectionEdits: ((Int, features.subscription.SubscriptionSectionEdits) -> Unit)?) =
+            desktopProxyHomeActionCapabilities(
+                subscriptions = emptyList(),
+                onRefreshAllSubscriptions = null,
+                onDeleteDuplicateServers = null,
+                onDeleteInvalidServers = null,
+                onSetSectionEdits = onSetSectionEdits,
+            ).actions
+
+        assertTrue(app.skipi.app.home.ProxyHomeActionId.EditSections in actions { _, _ -> })
+        assertTrue(app.skipi.app.home.ProxyHomeActionId.EditSections !in actions(null))
+    }
+
+    @Test
     fun refreshCapabilityRequiresBothAUrlAndAConfiguredCallback() {
         val missingCallback = desktopProxyHomeActionCapabilities(
             subscriptions = listOf(DesktopStoredSubscription(id = 7, url = "https://example.test/subscription")),

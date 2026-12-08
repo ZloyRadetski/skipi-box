@@ -23,6 +23,10 @@ internal data class ServerRowContext(
     val availableCopyFormats: Set<ProxyHomeCopyFormat>,
     val displayOptions: ProxyHomeDisplayOptions,
     val markedServerIds: Set<String> = emptySet(),
+    /** The list is split into sections, so a server's place follows them rather than the user's order. */
+    val sectionsShown: Boolean = false,
+    /** The row belongs to a subscription whose sections the user may change. */
+    val sectionsEditable: Boolean = false,
 ) {
     val selecting: Boolean get() = markedServerIds.isNotEmpty()
 
@@ -41,6 +45,12 @@ internal fun ProxyHomeUiState.toServerRowContext() = ServerRowContext(
 )
 
 /**
+ * The servers next to a row in its own part of a sectioned list, the ones its arrows trade places with: the servers
+ * in no section, or one section's. Null at an end, and across the line between pinned servers and the rest.
+ */
+internal data class ServerNeighbors(val above: String?, val below: String?)
+
+/**
  * Ids only: no resources are read here, so a row that never opens its menu pays nothing for it.
  * Titles are resolved while the menu is on screen.
  */
@@ -49,9 +59,18 @@ internal fun serverMenuActionIds(
     context: ServerRowContext,
     serverIndex: Int,
     totalServers: Int,
+    neighbors: ServerNeighbors? = null,
 ): List<String> {
-    val canMove = context.sortMode == ProxyHomeSortMode.Default && context.searchQuery.isBlank() &&
-        context.canUse(ProxyHomeActionId.MoveServer)
+    val listOrder = context.sortMode == ProxyHomeSortMode.Default && context.searchQuery.isBlank()
+    // In sections a row's neighbours are not the next servers of the list, so an arrow drops it on its neighbour.
+    val canMove = if (context.sectionsShown) {
+        listOrder && neighbors != null && context.canUse(ProxyHomeActionId.ReorderServer)
+    } else {
+        listOrder && context.canUse(ProxyHomeActionId.MoveServer)
+    }
+    val canMoveUp = canMove && if (context.sectionsShown) neighbors?.above != null else serverIndex > 0
+    val canMoveDown = canMove &&
+        if (context.sectionsShown) neighbors?.below != null else serverIndex in 0 until (totalServers - 1)
     return buildList {
         // Pinging this one server: offered while it is not being measured already.
         if (server.canTest && !server.latencyTesting && context.canUse(ProxyHomeActionId.TestServer)) add("ping")
@@ -70,13 +89,14 @@ internal fun serverMenuActionIds(
         if (context.canUse(ProxyHomeActionId.EditServer)) add("edit")
         if (context.canUse(ProxyHomeActionId.DeleteServer)) add("delete")
         if (context.canUse(ProxyHomeActionId.PinServer)) add(if (server.pinned) "unpin" else "pin")
+        if (context.sectionsEditable && context.canUse(ProxyHomeActionId.EditSections)) add("move-to-section")
         if (
             context.canUse(ProxyHomeActionId.DeleteServer) || context.canUse(ProxyHomeActionId.TestVisibleServers) ||
             context.canUse(ProxyHomeActionId.PinServer)
         ) {
             add("select")
         }
-        if (canMove && serverIndex > 0) add("move-up")
-        if (canMove && serverIndex in 0 until (totalServers - 1)) add("move-down")
+        if (canMoveUp) add("move-up")
+        if (canMoveDown) add("move-down")
     }
 }

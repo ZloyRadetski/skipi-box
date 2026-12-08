@@ -17,7 +17,7 @@ internal const val SkipiDatabaseName = "skipi.db"
         RouteRuleEntity::class,
         ProxyAppListSelectedAppEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 internal abstract class SkipiAppDatabase : RoomDatabase() {
@@ -97,5 +97,14 @@ internal val Migration6To7 = object : Migration(6, 7) {
 internal val Migration7To8 = object : Migration(7, 8) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE subscription_groups ADD COLUMN deviceHeaders TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+/** A subscription's sections from its provider, the user's changes to them, and the provider's spare address. */
+internal val Migration8To9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE subscription_groups ADD COLUMN sections TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE subscription_groups ADD COLUMN sectionEdits TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE subscription_groups ADD COLUMN fallbackUrl TEXT NOT NULL DEFAULT ''")
     }
 }

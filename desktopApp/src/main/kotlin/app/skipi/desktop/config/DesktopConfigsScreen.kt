@@ -694,6 +694,7 @@ internal fun DesktopConfigsScreen(
                                 if (timestamp > 0L) resourceDateFormat.format(Date(timestamp)) else "-"
                             },
                             onTip = onResourceFileStatusMessage,
+                            loadStorageUsage = resourceServices::storageUsage,
                             onError = { error ->
                                 onResourceFileStatusMessage(
                                     error.message?.takeIf(String::isNotBlank) ?: resourceFailureFallback,

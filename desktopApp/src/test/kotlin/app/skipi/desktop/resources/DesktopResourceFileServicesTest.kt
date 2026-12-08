@@ -46,6 +46,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import platform.LocalProxyXrayConfigOptions
 import com.sun.net.httpserver.HttpExchange
@@ -409,7 +411,7 @@ class DesktopResourceFileServicesTest {
     }
 
     @Test
-    fun packageUpdateSynchronizationRestoresOnlyOldProfileAssets() = runBlocking {
+    fun packageUpdateSynchronizationBindsGeoFilesAndKeepsOnlyNewerDownloads() = runBlocking {
         withXrayRoot { root ->
             val resourceFiles = DesktopProfileResourceFiles(root)
             val profile = profile(id = 81, source = ResourceFileSourceV2FlyGithub)
@@ -424,7 +426,7 @@ class DesktopResourceFileServicesTest {
                 assertTrue(setLastModified(bundleTimestamp - 30_000), "old GeoIP timestamp should be set")
             }
             val newerGeoSite = snapshot.file(ResourceFileKind.GeoSite).apply {
-                writeText("newer-user-geo-site")
+                writeBytes(testGeoDat("NEWER-SITE"))
                 assertTrue(setLastModified(bundleTimestamp + 30_000), "newer GeoSite timestamp should be set")
             }
             val custom = TrafficConfigCustomResourceFile(1, "custom-user.dat", "")
@@ -455,8 +457,13 @@ class DesktopResourceFileServicesTest {
                 services.synchronizeBundledFilesAfterPackageUpdate(profile)
 
                 assertEquals(1, timestampReads)
-                assertContentEquals(expectedGeoIp, oldGeoIp.readBytes())
-                assertEquals("newer-user-geo-site", newerGeoSite.readText())
+                // Geo files are no longer copied: the old one gives way to the bundled file, the newer download moves
+                // into the shared library, and the profile reads both from there.
+                val geo = resourceFiles.geoLibrary().profile(snapshot.dataDir)
+                assertFalse(oldGeoIp.exists())
+                assertFalse(newerGeoSite.exists())
+                assertEquals(features.resources.geo.GeoDatFile.codes(expectedGeoIp.inputStream()), geo.codes(ResourceFileKind.GeoIp.fileName))
+                assertEquals(listOf("newer-site"), geo.codes(ResourceFileKind.GeoSite.fileName))
                 assertEquals("custom-user-bytes", customTarget.readText())
                 assertEquals("global-core-bytes", globalCore.readText())
                 assertEquals("sibling-profile-geoip", siblingGeoIp.readText())
@@ -483,13 +490,111 @@ class DesktopResourceFileServicesTest {
 
                 assertEquals(1, timestampReads)
                 assertEquals("0", File(root, "profiles/1/.resource-source").readText())
-                assertTrue(File(root, "profiles/1/${ResourceFileKind.GeoIp.fileName}").isFile)
+                assertTrue(DesktopProfileResourceFiles(root).geoLibrary().profile(File(root, "profiles/1")).isAvailable(ResourceFileKind.GeoIp.fileName))
                 assertTrue(File(root, ".profile-resources-migrated-v1").isFile)
             } finally {
                 hostScope.cancel()
             }
         }
     }
+
+    @Test
+    fun aProfileWhoseProviderFilesAreNotBundledGetsThemInstalledOnce() = runBlocking {
+        val requests = AtomicInteger()
+        withHttpServer(configure = { server ->
+            server.createContext("/") { exchange ->
+                requests.incrementAndGet()
+                val name = exchange.requestURI.path.substringAfterLast('/')
+                respond(exchange, if (name == "geosite") testGeoDat("CATEGORY-RU", "GOOGLE") else testGeoDat("RU", "PRIVATE"))
+            }
+        }) { server ->
+            withXrayRoot { root ->
+                val hostScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                try {
+                    val services = services(scope = hostScope, root = root)
+                    val profile = profile(id = 4, urlPrefix = "http://127.0.0.1:${server.address.port}/files")
+
+                    assertTrue(services.installGeoFiles(profile))
+                    assertTrue(services.installGeoFiles(profile))
+
+                    assertEquals(3, requests.get())
+                    assertTrue(services.geoInstaller.state.value.isEmpty())
+                    val files = DesktopProfileResourceFiles(root).geoLibrary().profile(File(root, "profiles/4"))
+                    assertEquals(listOf("category-ru", "google"), files.codes(ResourceFileKind.GeoSite.fileName))
+                } finally {
+                    hostScope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aProviderFileThatCannotBeFetchedIsShownAsFailedAndTheInstallReportsIt() = runBlocking {
+        withXrayRoot { root ->
+            val hostScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val services = services(scope = hostScope, root = root)
+                val profile = profile(id = 5, urlPrefix = "http://127.0.0.1:1/unreachable")
+
+                assertFalse(services.installGeoFiles(profile))
+
+                assertEquals(3, services.geoInstaller.state.value.count { it.failure != null })
+            } finally {
+                hostScope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun aGeoUpdateOfAnUnchangedFileAsksTheServerAndDownloadsNothing() = runBlocking {
+        val conditional = CopyOnWriteArrayList<String?>()
+        withHttpServer(configure = { server ->
+            server.createContext("/") { exchange ->
+                val name = exchange.requestURI.path.substringAfterLast('/')
+                val asked = exchange.requestHeaders.getFirst("If-None-Match")
+                if (name == "geosite") conditional += asked
+                exchange.responseHeaders.add("ETag", "\"$name-1\"")
+                if (asked == "\"$name-1\"") {
+                    exchange.sendResponseHeaders(304, -1)
+                    exchange.close()
+                } else {
+                    respond(exchange, when (name) {
+                        "geosite" -> testGeoDat("CATEGORY-RU", "GOOGLE")
+                        "geoip", "geoip-only-cn-private" -> testGeoDat("RU", "PRIVATE")
+                        else -> "1.0.0.0/8\n".encodeToByteArray()
+                    })
+                }
+            }
+        }) { server ->
+            withXrayRoot { root ->
+                val hostScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                try {
+                    val profile = profile(id = 6, urlPrefix = "http://127.0.0.1:${server.address.port}/files")
+                    val services = services(scope = hostScope, root = root, readProfile = { profile.takeIf { p -> p.id == it } })
+                    val library = DesktopProfileResourceFiles(root).geoLibrary()
+                    val site = features.resources.geo.GeoLibrary.urlSource(profile.resourceSettings.customGeoSiteUrl)
+
+                    services.queue.awaitResult(request(services, profile, ResourceFileKind.GeoSite))
+                    val firstFetch = library.fetchedAtMillis(site)!!
+                    Thread.sleep(5)
+                    services.queue.awaitResult(request(services, profile, ResourceFileKind.GeoSite))
+
+                    assertEquals(listOf(null, "\"geosite-1\""), conditional.toList())
+                    assertTrue(library.fetchedAtMillis(site)!! > firstFetch)
+                    assertEquals(listOf("category-ru", "google"), library.profile(File(root, "profiles/6")).codes(ResourceFileKind.GeoSite.fileName))
+                } finally {
+                    hostScope.cancel()
+                }
+            }
+        }
+    }
+
+    private suspend fun features.resources.ResourceFileUpdateCoordinator.awaitResult(request: ResourceFileUpdateRequest) =
+        kotlinx.coroutines.coroutineScope {
+            val result = async(start = CoroutineStart.UNDISPATCHED) { results.first() }
+            assertTrue(enqueue(request))
+            assertIs<ResourceFileUpdateResult.Success>(kotlinx.coroutines.withTimeout(10_000) { result.await() })
+        }
 
     private fun services(
         scope: CoroutineScope,

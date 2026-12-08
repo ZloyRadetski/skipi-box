@@ -9,16 +9,39 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import app.skipi.ui.resources.checker_pick_other
+import app.skipi.ui.resources.checker_pick_servers
+import app.skipi.ui.resources.proxy_editor_strategy_group_no_servers
+import app.skipi.ui.resources.proxy_editor_strategy_group_selected_servers_summary
+import app.skipi.ui.server.editor.SkipiStrategyGroupMemberSelectorScreen
+import app.skipi.ui.resources.checker_pick_hint
+import app.skipi.ui.resources.checker_scope_picked
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import app.skipi.ui.resources.checker_lists_add
+import app.skipi.ui.resources.checker_search_add_hint
+import app.skipi.ui.resources.checker_search_add_invalid
+import app.skipi.ui.resources.common_delete
+import top.yukonga.miuix.kmp.basic.TextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +50,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,6 +58,7 @@ import app.skipi.app.home.ProxyServerSummary
 import app.skipi.app.tools.checker.SearchOutcome
 import app.skipi.app.tools.checker.ServerSearchGroups
 import app.skipi.app.tools.checker.ServerSearchState
+import app.skipi.ui.components.SkipiIcon
 import app.skipi.ui.components.SkipiMenu
 import app.skipi.ui.components.SkipiMenuItem
 import app.skipi.ui.components.SkipiMenuSection
@@ -44,6 +67,11 @@ import app.skipi.ui.layout.pageScrollModifiers
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.tools_speed_ms
 import app.skipi.ui.resources.checker_connect
+import app.skipi.ui.resources.checker_group_blocked
+import app.skipi.ui.resources.checker_group_foreign
+import app.skipi.ui.resources.checker_group_local
+import app.skipi.ui.resources.checker_group_own
+import app.skipi.ui.resources.checker_lists_services
 import app.skipi.ui.resources.checker_no_servers
 import app.skipi.ui.resources.checker_scope_all
 import app.skipi.ui.resources.checker_scope_group
@@ -64,31 +92,50 @@ import app.skipi.ui.resources.checker_search_where
 import app.skipi.ui.resources.checker_stop
 import features.tools.reachability.CheckAddress
 import features.tools.reachability.CheckerService
+import features.tools.reachability.CountryList
+import app.skipi.ui.theme.SkipiTheme
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** Something the search can look for: a service of the list or a web address of the user's own. */
-data class SearchChoice(val id: String, val title: String)
+/** Where a search choice comes from; the chooser shows the groups in this order. */
+enum class SearchChoiceGroup { Services, Own, Blocked, Foreign, Local }
+
+/** Something the search can look for: a service of the list or a web address. */
+data class SearchChoice(
+    val id: String,
+    val title: String,
+    val group: SearchChoiceGroup = SearchChoiceGroup.Services,
+    /** One of the user's own addresses: it can be taken away from here. */
+    val removable: Boolean = false,
+)
 
 /**
- * The search choices: enabled services, then the user's own and the pinned web addresses (a server can only be asked
- * about those).
+ * The search choices: the enabled services, the user's own and pinned web addresses, then the web sites of the
+ * [country]'s list as the user edited it (blocked, foreign, local). A server can only be asked about web addresses;
+ * each address is offered once, in its first group.
  */
 fun searchChoices(
     services: List<CheckerService>,
     custom: List<String>,
     isEnabled: (String) -> Boolean,
     pinned: List<String> = emptyList(),
-): List<SearchChoice> =
-    services.filter { isEnabled(it.id) }.map { SearchChoice(it.id, it.name) } +
-        (custom + pinned).distinct().filter(isEnabled).mapNotNull { key ->
-            (CheckAddress.parse(key) as? CheckAddress.Web)?.let { SearchChoice(key, it.host) }
-        }
+    country: CountryList? = null,
+): List<SearchChoice> {
+    val seen = HashSet<String>()
+    fun sites(group: SearchChoiceGroup, keys: List<String>) = keys.mapNotNull { key ->
+        val web = CheckAddress.parse(key) as? CheckAddress.Web ?: return@mapNotNull null
+        if (seen.add(web.key)) SearchChoice(key, web.host, group, removable = group == SearchChoiceGroup.Own && key in custom) else null
+    }
+    return services.filter { isEnabled(it.id) }.map { SearchChoice(it.id, it.name) } +
+        sites(SearchChoiceGroup.Own, (custom + pinned).distinct().filter(isEnabled)) +
+        sites(SearchChoiceGroup.Blocked, country?.blocked.orEmpty()) +
+        sites(SearchChoiceGroup.Foreign, country?.foreign.orEmpty()) +
+        sites(SearchChoiceGroup.Local, country?.local.orEmpty())
+}
 
 /**
  * Finds servers through which the chosen services work. On a phone it is two steps (choose, then results); on a wide
@@ -111,11 +158,47 @@ fun SkipiCheckerSearchScreen(
     onStop: () -> Unit,
     onNewSearch: () -> Unit,
     onConnect: (serverId: Int) -> Unit,
+    /** Keeps a domain the user typed (among the own addresses, chosen for the search); false when it cannot be searched for. */
+    onAddAddress: (input: String) -> Boolean,
+    onRemoveAddress: (key: String) -> Unit,
+    /** Keeps what is chosen, so it is there when the user comes back. */
+    onChoiceChange: (Set<String>) -> Unit,
+    /** Keeps the servers picked one by one (the [CheckerServerScope.PickedId] scope shows them). */
+    onPickedServers: (Set<Int>) -> Unit,
+    /** Keeps where the search looks. */
+    onScopeChange: (String) -> Unit,
+    /** Hands the system back gesture to the server picker while it is open (Android). */
+    platformBackHandler: @Composable (onBack: () -> Unit) -> Unit = {},
 ) {
     var chosen by remember { mutableStateOf(initialChoice.filter { id -> choices.any { it.id == id } }.toSet()) }
+    fun choose(next: Set<String>) {
+        chosen = next
+        onChoiceChange(next)
+    }
     var scopeId by remember { mutableStateOf(initialScope ?: scopes.firstOrNull()?.id) }
     val scope = scopes.firstOrNull { it.id == scopeId } ?: scopes.firstOrNull()
     val started = state.total > 0
+    var picking by remember { mutableStateOf(false) }
+    if (picking) {
+        // The balancer's server picker: the same sections, rows and header ticks.
+        SkipiStrategyGroupMemberSelectorScreen(
+            padding = padding,
+            groups = checkerPickerGroups(servers, scopes, stringResource(Res.string.checker_pick_other)),
+            selectedServerIds = scopes.firstOrNull { it.id == CheckerServerScope.PickedId }?.serverIds.orEmpty(),
+            title = stringResource(Res.string.checker_pick_servers),
+            isWideScreen = isWideScreen,
+            flagContainerColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+            flagFallbackTint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.85f),
+            selectedSummary = { count -> stringResource(Res.string.proxy_editor_strategy_group_selected_servers_summary, count) },
+            emptyGroupMessage = stringResource(Res.string.proxy_editor_strategy_group_no_servers),
+            onSave = { ids, _ ->
+                onPickedServers(ids.toSet())
+                picking = false
+            },
+            platformBackHandler = platformBackHandler,
+        )
+        return
+    }
 
     DiagnosticsPageScaffold(
         title = stringResource(Res.string.checker_search_title),
@@ -129,10 +212,27 @@ fun SkipiCheckerSearchScreen(
                 SearchChooser(
                     choices = choices,
                     chosen = chosen,
-                    onToggle = { id -> chosen = if (id in chosen) chosen - id else chosen + id },
+                    onToggle = { id -> choose(if (id in chosen) chosen - id else chosen + id) },
+                    onAdd = { input ->
+                        val key = (CheckAddress.parse(input) as? CheckAddress.Web)?.key
+                        if (key != null && onAddAddress(input)) {
+                            chosen = chosen + key
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                    onRemove = { key ->
+                        chosen = chosen - key
+                        onRemoveAddress(key)
+                    },
                     scopes = scopes,
                     scope = scope,
-                    onScope = { scopeId = it },
+                    onScope = { id ->
+                        scopeId = id
+                        onScopeChange(id)
+                    },
+                    onPickServers = { picking = true },
                     running = state.running,
                     onSearch = { scope?.let { onSearch(it.serverIds, chosen) } },
                     modifier = modifier,
@@ -171,14 +271,18 @@ fun SkipiCheckerSearchScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchChooser(
     choices: List<SearchChoice>,
     chosen: Set<String>,
     onToggle: (String) -> Unit,
+    onAdd: (String) -> Boolean,
+    onRemove: (String) -> Unit,
     scopes: List<CheckerServerScope>,
     scope: CheckerServerScope?,
     onScope: (String) -> Unit,
+    onPickServers: () -> Unit,
     running: Boolean,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
@@ -186,32 +290,52 @@ private fun SearchChooser(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SmallTitle(stringResource(Res.string.checker_search_what), insideMargin = PaddingValues(horizontal = 12.dp, vertical = 4.dp))
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(vertical = 4.dp)) {
-                choices.forEach { choice ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggle(choice.id) }
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                choices.groupBy { it.group }.forEach { (group, inGroup) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            choice.title,
-                            fontSize = 15.sp,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            group.title(),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
-                        Checkbox(state = ToggleableState(choice.id in chosen), onClick = { onToggle(choice.id) })
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            inGroup.forEach { choice ->
+                                ChoiceChip(
+                                    title = choice.title,
+                                    selected = choice.id in chosen,
+                                    onClick = { onToggle(choice.id) },
+                                    onRemove = if (choice.removable) ({ onRemove(choice.id) }) else null,
+                                )
+                            }
+                        }
                     }
                 }
+                AddAddressRow(onAdd)
             }
         }
         SmallTitle(stringResource(Res.string.checker_search_where), insideMargin = PaddingValues(horizontal = 12.dp, vertical = 4.dp))
         ScopePicker(scopes, scope, onScope)
-        val ready = chosen.isNotEmpty() && scope != null && !running
+        if (scope?.id == CheckerServerScope.PickedId) {
+            CheckerPrimaryButton(
+                text = stringResource(Res.string.checker_pick_servers),
+                onClick = onPickServers,
+                primary = false,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            if (scope.serverIds.isEmpty()) {
+                Text(
+                    stringResource(Res.string.checker_pick_hint),
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+        }
+        val ready = chosen.isNotEmpty() && scope != null && scope.serverIds.isNotEmpty() && !running
         if (chosen.isEmpty()) {
             Text(
                 stringResource(Res.string.checker_search_needs_target),
@@ -230,9 +354,100 @@ private fun SearchChooser(
 }
 
 @Composable
+private fun SearchChoiceGroup.title(): String = stringResource(
+    when (this) {
+        SearchChoiceGroup.Services -> Res.string.checker_lists_services
+        SearchChoiceGroup.Own -> Res.string.checker_group_own
+        SearchChoiceGroup.Blocked -> Res.string.checker_group_blocked
+        SearchChoiceGroup.Foreign -> Res.string.checker_group_foreign
+        SearchChoiceGroup.Local -> Res.string.checker_group_local
+    },
+)
+
+/** A choice that is on or off: on, it takes the accent's tint and a tick. */
+@Composable
+private fun ChoiceChip(title: String, selected: Boolean, onClick: () -> Unit, onRemove: (() -> Unit)? = null) {
+    val accent = SkipiTheme.colors.accent
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) accent.copy(alpha = 0.18f) else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+            .clickable(onClick = onClick)
+            .heightIn(min = 36.dp)
+            .padding(start = 12.dp, end = if (onRemove != null) 4.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (selected) {
+            SkipiIcon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Text(
+            title,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (onRemove != null) {
+            Box(
+                Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) {
+                SkipiIcon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(Res.string.common_delete),
+                    fallbackTint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A field for a domain of the user's own: it is kept with the own addresses and chosen. */
+@Composable
+private fun AddAddressRow(onAdd: (String) -> Boolean) {
+    var input by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    fun add() {
+        if (input.isBlank()) return
+        if (onAdd(input)) input = "" else invalid = true
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(
+                value = input,
+                onValueChange = { input = it; invalid = false },
+                label = stringResource(Res.string.checker_search_add_hint),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
+            )
+            TextButton(text = stringResource(Res.string.checker_lists_add), onClick = { add() }, enabled = input.isNotBlank())
+        }
+        if (invalid) {
+            Text(
+                stringResource(Res.string.checker_search_add_invalid),
+                fontSize = 12.sp,
+                color = SkipiTheme.colors.error,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun CheckerServerScope.title(): String = when (id) {
     CheckerServerScope.MarkedId -> stringResource(Res.string.checker_scope_marked, serverIds.size)
     CheckerServerScope.AllId -> stringResource(Res.string.checker_scope_all, serverIds.size)
+    CheckerServerScope.PickedId -> stringResource(Res.string.checker_scope_picked, serverIds.size)
     else -> stringResource(Res.string.checker_scope_group, title.orEmpty(), serverIds.size)
 }
 

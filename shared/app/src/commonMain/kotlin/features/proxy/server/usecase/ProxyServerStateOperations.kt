@@ -199,12 +199,16 @@ fun AppState.withUpdatedSubscriptionServersBatch(
                         trafficTotalBytes = group.trafficTotalBytes,
                         trafficExpireAtSeconds = group.trafficExpireAtSeconds,
                         profileUpdateIntervalHours = group.updateInterval,
+                        sections = group.sections,
+                        fallbackUrl = group.fallbackUrl.takeIf(String::isNotEmpty),
                     ),
                     lastUpdatedAtMillis = group.lastUpdatedAtMillis,
                     notifyOnExpiry = group.notifyOnExpiry,
                     customExpiryReminders = group.customExpiryReminders,
+                    sectionEdits = group.sectionEdits,
                 ).withRefreshedMetadata(update.metadata, updatedAtMillis)
                 group.copy(
+                    url = refreshed.url,
                     lastUpdatedAtMillis = refreshed.lastUpdatedAtMillis ?: group.lastUpdatedAtMillis,
                     name = refreshed.title,
                     profileTitle = refreshed.metadata?.profileTitle ?: group.profileTitle,
@@ -218,6 +222,8 @@ fun AppState.withUpdatedSubscriptionServersBatch(
                     trafficDownloadBytes = refreshed.metadata?.trafficDownloadBytes ?: group.trafficDownloadBytes,
                     trafficTotalBytes = refreshed.metadata?.trafficTotalBytes ?: group.trafficTotalBytes,
                     trafficExpireAtSeconds = refreshed.metadata?.trafficExpireAtSeconds ?: group.trafficExpireAtSeconds,
+                    sections = refreshed.metadata?.sections ?: group.sections,
+                    fallbackUrl = refreshed.metadata?.fallbackUrl.orEmpty(),
                 )
             } else {
                 group
@@ -368,4 +374,10 @@ fun List<ProxyServerState>.deleteInvalidServersInGroup(
         removedCount = invalidServerIds.size,
         removedServerIds = invalidServerIds,
     )
+}
+
+/** The user's section changes for one subscription group; the state is unchanged when the group is gone. */
+fun AppState.withSubscriptionSectionEdits(groupId: Int, edits: features.subscription.SubscriptionSectionEdits): AppState {
+    if (subscriptionGroups.none { it.id == groupId }) return this
+    return copy(subscriptionGroups = subscriptionGroups.map { if (it.id == groupId) it.copy(sectionEdits = edits) else it })
 }

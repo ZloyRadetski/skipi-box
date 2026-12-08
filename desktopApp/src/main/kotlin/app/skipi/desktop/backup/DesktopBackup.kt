@@ -232,6 +232,9 @@ private fun StoredSubscription.toBackupGroup(exportedId: Int) = AppBackupSubscri
     trafficExpireAtSeconds = metadata.trafficExpireAtSeconds,
     notifyOnExpiry = notifyOnExpiry,
     customExpiryReminders = customExpiryReminders,
+    sections = metadata.sections,
+    sectionEdits = sectionEdits,
+    fallbackUrl = metadata.fallbackUrl,
 )
 
 private fun AppBackupSubscriptionGroup.toStoredSubscription() = StoredSubscription(
@@ -251,6 +254,8 @@ private fun AppBackupSubscriptionGroup.toStoredSubscription() = StoredSubscripti
         trafficTotalBytes = trafficTotalBytes,
         trafficExpireAtSeconds = trafficExpireAtSeconds,
         lastUpdatedAtMillis = lastUpdatedAtMillis,
+        sections = sections,
+        fallbackUrl = fallbackUrl,
     ),
     enabled = enabled,
     updateInterval = updateInterval,
@@ -262,6 +267,7 @@ private fun AppBackupSubscriptionGroup.toStoredSubscription() = StoredSubscripti
     builtIn = false,
     notifyOnExpiry = notifyOnExpiry,
     customExpiryReminders = customExpiryReminders,
+    sectionEdits = sectionEdits,
 )
 
 /** The shared backup mapper over the shared view of the settings, plus what only Desktop writes. */

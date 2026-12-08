@@ -24,6 +24,10 @@ data class StoredSubscriptionMetadata(
     val embeddedConfigActivate: Boolean = false,
     val embeddedConfigIsUrl: Boolean = false,
     val lastUpdatedAtMillis: Long = 0L,
+    /** The provider's sections from the last response that named them. */
+    val sections: List<SubscriptionSection> = emptyList(),
+    /** The provider's spare address of the subscription; empty when there is none. */
+    val fallbackUrl: String = "",
 )
 
 @Serializable
@@ -43,6 +47,8 @@ data class StoredSubscription(
     val builtIn: Boolean = false,
     val notifyOnExpiry: Boolean = true,
     val customExpiryReminders: List<SubscriptionExpiryReminder>? = null,
+    /** The user's changes to the provider's sections. */
+    val sectionEdits: SubscriptionSectionEdits = SubscriptionSectionEdits(),
 )
 
 @Serializable
@@ -114,6 +120,7 @@ object SubscriptionProviderLibraries {
             builtIn = existing?.builtIn ?: false,
             notifyOnExpiry = existing?.notifyOnExpiry ?: true,
             customExpiryReminders = existing?.customExpiryReminders,
+            sectionEdits = existing?.sectionEdits ?: SubscriptionSectionEdits(),
         )
         return library.copy(subscriptions = library.subscriptions.filterNot { it.id == stored.id } + stored)
     }
@@ -223,6 +230,8 @@ private fun SubscriptionMetadata.toStoredSubscriptionMetadata(
     embeddedConfigActivate = embeddedConfig?.activate ?: previous.embeddedConfigActivate,
     embeddedConfigIsUrl = embeddedConfig?.isUrl ?: previous.embeddedConfigIsUrl,
     lastUpdatedAtMillis = nowMillis,
+    sections = sections ?: previous.sections,
+    fallbackUrl = fallbackUrl ?: previous.fallbackUrl,
 )
 
 private const val MaxSubscriptionUserAgentLength = 512

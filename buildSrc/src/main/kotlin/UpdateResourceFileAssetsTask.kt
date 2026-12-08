@@ -47,12 +47,32 @@ abstract class UpdateResourceFileAssetsTask : DefaultTask() {
 
         val assetsBaseDir = resourceFileAssetsDir.get().asFile
         BundledGeoResourceAssets.forEach { asset ->
+            val target = File(assetsBaseDir, asset.relativePath)
             downloadFile(
                 url = asset.url,
-                target = File(assetsBaseDir, asset.relativePath),
+                target = target,
                 force = force,
             )
+            if (target.name.endsWith(".dat.xz")) writeGeoCodes(target)
         }
+    }
+
+    /**
+     * Writes `<file>.codes` beside a bundled geo file: `sha256 <hex>` of the file itself, then its categories, one
+     * per line. The app reads them from there instead of unpacking tens of megabytes to learn them.
+     */
+    private fun writeGeoCodes(xzFile: File) {
+        val codesFile = File(xzFile.parentFile, xzFile.name.removeSuffix(".xz") + ".codes")
+        if (codesFile.isFile && codesFile.lastModified() >= xzFile.lastModified()) return
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        // Read, never skip: a DigestInputStream lets skipped bytes through unhashed.
+        val codes = java.security.DigestInputStream(org.tukaani.xz.XZInputStream(xzFile.inputStream().buffered()), digest).use { input ->
+            geoDatCodes(java.io.BufferedInputStream(input, 64 * 1024)).also { input.readBytes() }
+        }
+        if (codes.isEmpty()) throw GradleException("${xzFile.name} holds no geo categories")
+        val hex = digest.digest().joinToString("") { "%02x".format(it) }
+        codesFile.writeText((listOf("sha256 $hex") + codes).joinToString(separator = "\n", postfix = "\n"))
+        logger.lifecycle("Listed ${codes.size} categories of ${xzFile.name}")
     }
 
     private fun xrayCoreArchiveUrl(): String {
@@ -249,3 +269,57 @@ private val BundledGeoResourceAssets = listOf(
     GeoResourceFileAsset("xray/direct-cidr-v4.txt.xz", "https://raw.githubusercontent.com/mayaxcn/china-ip-list/master/chnroute.txt"),
     GeoResourceFileAsset("xray/direct-cidr-v6.txt.xz", "https://raw.githubusercontent.com/mayaxcn/china-ip-list/master/chnroute_v6.txt"),
 )
+
+/** The codes of a GeoSite/GeoIP list (entries in field 1, each with its country_code in field 1), lowercase. */
+private fun geoDatCodes(input: java.io.InputStream): List<String> {
+    fun varint(): Long? {
+        var value = 0L
+        var shift = 0
+        while (true) {
+            val byte = input.read()
+            if (byte < 0) return if (shift == 0) null else throw GradleException("Truncated geo file")
+            value = value or ((byte and 0x7F).toLong() shl shift)
+            if (byte and 0x80 == 0) return value
+            shift += 7
+        }
+    }
+    val buffer = ByteArray(64 * 1024)
+    fun skip(count: Long) {
+        var rest = count
+        while (rest > 0) {
+            val read = input.read(buffer, 0, minOf(buffer.size.toLong(), rest).toInt())
+            if (read < 0) throw GradleException("Truncated geo file")
+            rest -= read
+        }
+    }
+    val codes = LinkedHashSet<String>()
+    while (true) {
+        val key = varint() ?: break
+        if (key != 0x0AL) throw GradleException("Not a geo file")
+        val length = varint() ?: throw GradleException("Truncated geo file")
+        if (varint() != 0x0AL) throw GradleException("Entry without a code")
+        val codeLength = varint() ?: throw GradleException("Truncated geo file")
+        val code = ByteArray(codeLength.toInt()).also { bytes ->
+            var offset = 0
+            while (offset < bytes.size) {
+                val read = input.read(bytes, offset, bytes.size - offset)
+                if (read < 0) throw GradleException("Truncated geo file")
+                offset += read
+            }
+        }
+        codes += code.decodeToString().trim().lowercase()
+        val headBytes = 1 + varintSize(codeLength) + codeLength
+        skip(length - headBytes)
+    }
+    return codes.toList()
+}
+
+private fun varintSize(value: Long): Int {
+    var size = 1
+    var rest = value ushr 7
+    while (rest != 0L) {
+        size++
+        rest = rest ushr 7
+    }
+    return size
+}

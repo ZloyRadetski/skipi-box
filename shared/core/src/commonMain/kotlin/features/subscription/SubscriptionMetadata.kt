@@ -31,6 +31,14 @@ data class SubscriptionMetadata(
     val profileUpdateIntervalHours: String? = null,
     /** Optional embedded or remote traffic configuration discovered in response. */
     val embeddedConfig: SubscriptionEmbeddedConfig? = null,
+    /** Sections named by the provider's `skipi-sections` manifest; null when the response carries none. */
+    val sections: List<SubscriptionSection>? = null,
+    /** The provider's spare HTTPS address of the subscription; "" drops the stored one, null keeps it. */
+    val fallbackUrl: String? = null,
+    /** The host (and port) the provider moved the subscription to; acted on during a refresh, never stored. */
+    val domain: String? = null,
+    /** The address this refresh moved the subscription to after it answered there; never stored. */
+    val movedToUrl: String? = null,
 )
 
 fun SubscriptionFetchResponse.subscriptionMetadata(): SubscriptionMetadata {
@@ -104,7 +112,39 @@ fun SubscriptionFetchResponse.subscriptionMetadata(): SubscriptionMetadata {
         trafficExpireAtSeconds = values["expire"].toSubscriptionLong(),
         profileUpdateIntervalHours = updateIntervalHours,
         embeddedConfig = embeddedConfig,
+        sections = parseSectionsManifest(normalizedHeaders, bodyComments, body),
+        fallbackUrl = parseSubscriptionFallbackUrl(normalizedHeaders, bodyComments),
+        domain = parseSubscriptionDomain(normalizedHeaders, bodyComments),
     )
+}
+
+/** [documentSections] (a Mihomo document's groups) unless the provider sent a sections manifest, which wins. */
+fun SubscriptionMetadata.withDocumentSections(documentSections: List<SubscriptionSection>?): SubscriptionMetadata =
+    if (sections == null && documentSections != null) copy(sections = documentSections) else this
+
+/**
+ * The provider's sections: the `skipi-sections` header, else a `#skipi-sections:` line of the body, also inside a
+ * Base64-encoded body. Each value is plain JSON or Base64 JSON.
+ */
+private fun parseSectionsManifest(
+    headers: Map<String, String>,
+    bodyComments: Map<String, String>,
+    body: String,
+): List<SubscriptionSection>? {
+    headers[SkipiSectionsHeader]?.let { value -> return value.sectionsManifestValue() }
+    bodyComments[SkipiSectionsHeader]?.let { value -> return value.sectionsManifestValue() }
+    val trimmedBody = body.trim()
+    if (trimmedBody.isEmpty() || trimmedBody.contains('#') || trimmedBody.contains("://")) return null
+    val decoded = trimmedBody.filterNot(Char::isWhitespace).decodeFlexibleBase64OrNull()
+        ?.let { bytes -> runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() }
+        ?: return null
+    return parseBodyCommentMetadata(decoded)[SkipiSectionsHeader]?.sectionsManifestValue()
+}
+
+private fun String.sectionsManifestValue(): List<SubscriptionSection>? {
+    val value = trim().removeSurrounding("\"")
+    val json = if (value.startsWith("{") || value.startsWith("[")) value else value.decodeSubscriptionHeaderValue()
+    return parseSubscriptionSections(json)
 }
 
 private fun parseBodyCommentMetadata(body: String): Map<String, String> {
@@ -224,8 +264,9 @@ private fun String.decodeSubscriptionHeaderValue(): String {
         .getOrElse { return raw }
         .filterNot(Char::isWhitespace)
     if (!encoded.isBase64HeaderValue()) return raw
+    // A plain word can look like Base64 ("nonsense") and decode to bytes that are not UTF-8: that is plain text.
     return encoded.decodeFlexibleBase64OrNull()
-        ?.decodeToString(throwOnInvalidSequence = true)
+        ?.let { bytes -> runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() }
         ?.takeIf(String::isReadableSubscriptionHeaderText)
         ?: raw
 }

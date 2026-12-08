@@ -346,6 +346,8 @@ internal fun DesktopSettingsScreen(
                 onEditLists = { destination = DesktopSettingsDestination.CheckerLists },
                 pinned = checkerSettings.pinned,
                 onPin = { site, pinned -> checker.model.updateSettings { it.withPinned(site, pinned) } },
+                unpinnedServices = checkerSettings.unpinnedServices,
+                onPinService = { id, pinned -> checker.model.updateSettings { it.withServicePinned(id, pinned) } },
             )
         } else {
             destination = DesktopSettingsDestination.Overview
@@ -358,10 +360,10 @@ internal fun DesktopSettingsScreen(
             val catalog = checker.catalog()
             SkipiCheckerSearchScreen(
                 state = state,
-                choices = searchChoices(lists?.services.orEmpty(), checkerSettings.custom, checkerSettings::isEnabled, checkerSettings.pinned),
+                choices = searchChoices(lists?.services.orEmpty(), checkerSettings.custom, checkerSettings::isEnabled, checkerSettings.pinned, lists?.country?.let(checkerSettings::edit)),
                 initialChoice = checkerServiceId?.let(::setOf) ?: checkerSettings.searchServices,
-                scopes = checkerServerScopes(catalog.groups, catalog.servers, marked = emptySet()),
-                initialScope = null,
+                scopes = checkerServerScopes(catalog.groups, catalog.servers, marked = emptySet(), picked = checkerSettings.searchServers),
+                initialScope = checkerSettings.searchScope,
                 servers = catalog.servers,
                 padding = contentPadding,
                 isWideScreen = true,
@@ -371,6 +373,11 @@ internal fun DesktopSettingsScreen(
                 },
                 onStop = checker.model.search::stop,
                 onNewSearch = checker.model.search::clear,
+                onAddAddress = { input -> checkerSettings.withSearchAddress(input) != null && run { checker.model.updateSettings { it.withSearchAddress(input) ?: it }; true } },
+                onRemoveAddress = { key -> checker.model.updateSettings { it.withoutCustom(key) } },
+                onChoiceChange = { ids -> checker.model.updateSettings { it.copy(searchServices = ids) } },
+                onPickedServers = { ids -> checker.model.updateSettings { it.copy(searchServers = ids) } },
+                onScopeChange = { id -> checker.model.updateSettings { it.copy(searchScope = id) } },
                 onConnect = { serverId -> checker.onConnect(serverId); destination = DesktopSettingsDestination.Checker },
             )
         } else {

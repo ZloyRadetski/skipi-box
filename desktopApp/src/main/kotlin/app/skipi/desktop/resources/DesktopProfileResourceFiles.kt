@@ -7,10 +7,13 @@ import features.config.TrafficConfigState
 import features.resources.ResourceFileKind
 import features.resources.ResourceFileScope
 import features.resources.ResourceSnapshotFiles
+import features.resources.geo.GeoLibrary
+import features.resources.geo.GeoRuntime
 import features.resources.runtime.writeResourceFileAtomically
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import features.resources.resourceFileScope
 
 private val InterruptedDownloadName = Regex(""".+\.\d+\.tmp""")
 
@@ -22,10 +25,7 @@ internal class DesktopProfileResourceFiles(
 ) {
     fun snapshot(profile: TrafficConfigState): ResourceSnapshotFiles {
         return snapshot(
-            ResourceFileScope(
-                trafficConfigId = profile.id,
-                resourceFileSource = profile.resourceSettings.source,
-            ),
+            profile.resourceFileScope(),
         )
     }
 
@@ -34,8 +34,21 @@ internal class DesktopProfileResourceFiles(
             xrayRootDir = xrayRootDir,
             scope = scope,
             atomicWrite = ::writeAtomically,
+            geoLibrary = geoLibrary(),
         )
     }
+
+    /**
+     * The app's geo library: full geo files shared by every profile (downloads gzip-compressed under `xray/geo`, the
+     * bundled ones read from the app's resources), installed on first use.
+     */
+    fun geoLibrary(): GeoLibrary = GeoRuntime.install(xrayRootDir) {
+        GeoLibrary(xrayRootDir, ::openBundledAsset, bundleStamp = { app.ProjectInfo.VERSION_CODE.toString() })
+    }
+
+    /** What the routing files take, with [scope]'s profile as the one on screen. */
+    fun storageUsage(scope: ResourceFileScope): features.resources.ResourceStorageUsage =
+        features.resources.measureResourceStorage(xrayRootDir, snapshot(scope).dataDir)
 
     fun createDownloader(): DesktopResourceFileDownloader = DesktopResourceFileDownloader(::writeAtomically)
 
@@ -44,8 +57,9 @@ internal class DesktopProfileResourceFiles(
      * The automatic update anchors its interval here, so a start does not fetch files that are fresh.
      */
     fun lastGeoFetchAtMillis(profile: TrafficConfigState): Long {
-        val snapshot = snapshot(profile)
-        return minOf(snapshot.file(ResourceFileKind.GeoIp).lastModified(), snapshot.file(ResourceFileKind.GeoSite).lastModified())
+        // A file served by the bundled copy was never fetched (0): the first start after it fetches the fresh one.
+        val status = snapshot(profile).currentStatus()
+        return minOf(status.geoIp.updatedAtMillis, status.geoSite.updatedAtMillis)
     }
 
     /**
@@ -73,10 +87,7 @@ internal class DesktopProfileResourceFiles(
         bundledUpdatedAtMillis: Long,
         restoreAfterPackageUpdate: Boolean = false,
     ): ResourceSnapshotFiles = prepare(
-        scope = ResourceFileScope(
-            trafficConfigId = profile.id,
-            resourceFileSource = profile.resourceSettings.source,
-        ),
+        scope = profile.resourceFileScope(),
         bundledUpdatedAtMillis = bundledUpdatedAtMillis,
         restoreAfterPackageUpdate = restoreAfterPackageUpdate,
     )
@@ -103,6 +114,18 @@ internal class DesktopProfileResourceFiles(
             },
         )
         return snapshot
+    }
+
+    fun cleanUpGeoFiles(liveProfiles: List<ResourceFileScope>, bundledUpdatedAtMillis: Long) {
+        features.resources.cleanUpGeoFiles(
+            xrayRootDir = xrayRootDir,
+            library = geoLibrary(),
+            liveProfiles = liveProfiles,
+            bundledUpdatedAtMillis = bundledUpdatedAtMillis,
+            openAsset = ::openBundledAsset,
+            atomicWrite = ::writeAtomically,
+            onFailure = { what, error -> DesktopLogger.warn("ResourceFiles", "Geo clean-up failed for $what", error) },
+        )
     }
 
     private fun openBundledAsset(path: String): InputStream? {

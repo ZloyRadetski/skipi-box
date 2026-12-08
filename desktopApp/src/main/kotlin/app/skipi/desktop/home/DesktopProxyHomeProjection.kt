@@ -3,6 +3,7 @@
 
 package app.skipi.desktop
 
+import features.subscription.SubscriptionSectionEdits
 import app.skipi.app.home.ProxyGroupSummary
 import app.skipi.app.home.ProxyHomeCopyFormat
 import app.skipi.app.home.ProxyHomeGroupKind
@@ -61,6 +62,8 @@ internal fun projectDesktopProxyHomeProjection(
             canDelete = isPersistedGroup,
             canMove = isPersistedGroup,
             kind = kind,
+            sections = subscription?.metadata?.sections.orEmpty(),
+            sectionEdits = subscription?.sectionEdits ?: SubscriptionSectionEdits(),
             subscription = if (subscription != null && subscription.url.isNotBlank()) {
                 ProxySubscriptionSummary(
                     id = subscription.id.toString(),

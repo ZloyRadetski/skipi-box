@@ -3,6 +3,7 @@
 
 package features.tools
 
+import app.navigation.PageBackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +85,8 @@ fun CheckerPage(padding: PaddingValues) {
         onEditLists = { navigator.push(Route.CheckerLists) },
         pinned = settings.pinned,
         onPin = { site, pinned -> model.updateSettings { it.withPinned(site, pinned) } },
+        unpinnedServices = settings.unpinnedServices,
+        onPinService = { id, pinned -> model.updateSettings { it.withServicePinned(id, pinned) } },
     )
 }
 
@@ -103,10 +106,10 @@ fun CheckerSearchPage(padding: PaddingValues, route: Route.CheckerSearch) {
     val marked = route.serverIds.mapTo(hashSetOf(), Int::toString)
     SkipiCheckerSearchScreen(
         state = state,
-        choices = searchChoices(lists?.services.orEmpty(), settings.custom, settings::isEnabled, settings.pinned),
+        choices = searchChoices(lists?.services.orEmpty(), settings.custom, settings::isEnabled, settings.pinned, lists?.country?.let(settings::edit)),
         initialChoice = route.serviceId?.let(::setOf) ?: settings.searchServices,
-        scopes = checkerServerScopes(catalog.groups, catalog.servers, marked),
-        initialScope = null,
+        scopes = checkerServerScopes(catalog.groups, catalog.servers, marked, picked = settings.searchServers),
+        initialScope = if (marked.isEmpty()) settings.searchScope else null,
         servers = catalog.servers,
         padding = padding,
         isWideScreen = LocalIsWideScreen.current,
@@ -116,6 +119,12 @@ fun CheckerSearchPage(padding: PaddingValues, route: Route.CheckerSearch) {
         },
         onStop = model.search::stop,
         onNewSearch = model.search::clear,
+        onAddAddress = { input -> settings.withSearchAddress(input) != null && run { model.updateSettings { it.withSearchAddress(input) ?: it }; true } },
+        onRemoveAddress = { key -> model.updateSettings { it.withoutCustom(key) } },
+        onChoiceChange = { ids -> model.updateSettings { it.copy(searchServices = ids) } },
+        onPickedServers = { ids -> model.updateSettings { it.copy(searchServers = ids) } },
+        onScopeChange = { id -> model.updateSettings { it.copy(searchScope = id) } },
+        platformBackHandler = { back -> PageBackHandler(back) },
         onConnect = { serverId ->
             services.appScope.launch {
                 val previous = stateStore.currentState.selectedProxyServerId

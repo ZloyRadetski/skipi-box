@@ -59,10 +59,10 @@ internal fun ProxyStatusSynchronizer(
             updateAppState = updateAppState,
         )
     }
+    // The setting only decides whether the notification shows traffic numbers: its Pause and Disconnect buttons
+    // stay either way, so a change of it reposts the notification rather than removing it.
     LaunchedEffect(appContext, proxyRunning, enableTrafficStatsNotification) {
-        if (!enableTrafficStatsNotification) {
-            ProxyTrafficStatsService.reconcile(appContext, null)
-        } else if (proxyRunning) {
+        if (proxyRunning) {
             ProxyTrafficStatsRuntimeStore.read(appContext)?.let { runtime ->
                 ProxyTrafficStatsService.reconcile(appContext, runtime)
             }

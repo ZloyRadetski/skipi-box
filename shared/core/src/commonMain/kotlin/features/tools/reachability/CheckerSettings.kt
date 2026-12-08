@@ -18,8 +18,14 @@ data class CheckerSettings(
     val custom: List<String> = emptyList(),
     /** The services the last server search looked for. */
     val searchServices: Set<String> = emptySet(),
+    /** The servers (by id) the user picked one by one for the server search. */
+    val searchServers: Set<Int> = emptySet(),
+    /** Where the server search looked last: a scope id of the search screen; null until a search ran. */
+    val searchScope: String? = null,
     /** Sites (list addresses or own ones) shown as tiles beside the services, in the order they were pinned. */
     val pinned: List<String> = emptyList(),
+    /** Services (by id) the user unpinned: their tiles are gone, they are still checked and can be searched for. */
+    val unpinnedServices: Set<String> = emptySet(),
     /** The user's changes to the control sites, kept apart for each country's list. */
     val sites: Map<CheckerCountry, CountrySites> = emptyMap(),
 ) {
@@ -66,13 +72,29 @@ data class CheckerSettings(
 
     fun isPinned(site: String): Boolean = site in pinned
 
+    fun withServicePinned(id: String, pinned: Boolean): CheckerSettings =
+        copy(unpinnedServices = if (pinned) unpinnedServices - id else unpinnedServices + id)
+
+    fun isServicePinned(id: String): Boolean = id !in unpinnedServices
+
     /** Adds [input]; null when it names nothing that can be checked. */
     fun withCustom(input: String): CheckerSettings? {
         val key = CheckAddress.parse(input)?.key ?: return null
         return if (key in custom) this else copy(custom = custom + key)
     }
 
-    fun withoutCustom(key: String): CheckerSettings = copy(custom = custom - key, disabled = disabled - key, pinned = pinned - key)
+    /**
+     * Adds a web address typed in the server search to the own addresses and chooses it for the search; null when it
+     * is not a web address (a server can only be asked about those).
+     */
+    fun withSearchAddress(input: String): CheckerSettings? {
+        val web = CheckAddress.parse(input) as? CheckAddress.Web ?: return null
+        val added = withCustom(web.key) ?: return null
+        return added.copy(searchServices = searchServices + web.key)
+    }
+
+    fun withoutCustom(key: String): CheckerSettings =
+        copy(custom = custom - key, disabled = disabled - key, pinned = pinned - key, searchServices = searchServices - key)
 
     fun withEnabled(id: String, enabled: Boolean): CheckerSettings =
         copy(disabled = if (enabled) disabled - id else disabled + id)

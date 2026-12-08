@@ -2,6 +2,7 @@
 
 package app.skipi.desktop
 
+import features.subscription.SubscriptionSection
 import app.skipi.app.proxy.JvmProxyServerImportPipeline
 import app.skipi.app.proxy.ProxyServerImportListener
 import features.proxy.server.usecase.importer.CustomXrayConfigImportResult
@@ -40,6 +41,7 @@ internal object DesktopMihomoPayloadImporter {
         ProxyServerImportResult(
             urlCount = imported.proxyEntryCount,
             servers = imported.servers,
+            sections = imported.sections,
         )
     }
 
@@ -139,6 +141,7 @@ internal object DesktopMihomoPayloadImporter {
             rejectedProxyCount = rejectedProxyCount,
             pendingProviders = pendingProviders.distinctBy(DesktopMihomoProviderRequest::url),
             diagnostics = diagnostics,
+            sections = imported.sections,
         )
     }
 }
@@ -159,6 +162,8 @@ internal data class DesktopMihomoPayloadImportResult(
     val pendingProviders: List<DesktopMihomoProviderRequest>,
     /** Safe, user-facing diagnostics; server secrets are never included. */
     val diagnostics: List<String>,
+    /** Sections from the document's `proxy-groups`; null when it has none. */
+    val sections: List<SubscriptionSection>? = null,
 )
 
 private class MissingDesktopProviderBody(val url: String) : RuntimeException()

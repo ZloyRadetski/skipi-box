@@ -3,6 +3,7 @@
 
 package app.skipi.app.home
 
+import features.subscription.shown
 import features.proxy.server.list.isLatencyFailureText
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -20,9 +21,10 @@ internal class ProxyHomeCatalogProjector {
         query: String,
         selectedServerId: String?,
         collapsedGroupIds: Set<String>,
+        expandedSectionIds: Map<String, Map<String, Boolean>> = emptyMap(),
     ): ProxyHomeCatalogProjection {
         catalogCache.value?.let { cached ->
-            if (cached.matches(source, query, selectedServerId, collapsedGroupIds)) return cached
+            if (cached.matches(source, query, selectedServerId, collapsedGroupIds, expandedSectionIds)) return cached
         }
 
         val filteredServers = if (query.isNotEmpty()) {
@@ -76,11 +78,21 @@ internal class ProxyHomeCatalogProjector {
         }
 
         val pages = source.groups.map { group ->
+            val pageServers = groupBuckets[group.id] ?: emptyList()
             ProxyHomePageUiState(
                 group = group,
-                servers = groupBuckets[group.id] ?: emptyList(),
+                servers = pageServers,
                 subscription = group.subscription,
                 subscriptionExpanded = group.id !in collapsedGroupIds,
+                serverSections = if (group.sections.isEmpty() && group.sectionEdits.shown.own.isEmpty()) null
+                else layoutProxyHomeServerSections(
+                    servers = pageServers,
+                    sections = group.sections,
+                    edits = group.sectionEdits.shown,
+                    searching = query.isNotEmpty(),
+                    expandedSectionIds = expandedSectionIds[group.id].orEmpty(),
+                    selectedServerId = selectedServerId,
+                ),
             )
         }
         return ProxyHomeCatalogProjection(
@@ -90,6 +102,7 @@ internal class ProxyHomeCatalogProjector {
             query = query,
             selectedServerId = selectedServerId,
             collapsedGroupIds = collapsedGroupIds,
+            expandedSectionIds = expandedSectionIds,
             processedServers = processedServers,
             pages = pages,
         ).also { catalogCache.value = it }
@@ -144,6 +157,7 @@ internal class ProxyHomeCatalogProjection(
     val query: String,
     val selectedServerId: String?,
     val collapsedGroupIds: Set<String>,
+    val expandedSectionIds: Map<String, Map<String, Boolean>>,
     val processedServers: List<ProxyServerSummary>,
     val pages: List<ProxyHomePageUiState>,
 ) {
@@ -152,10 +166,12 @@ internal class ProxyHomeCatalogProjection(
         query: String,
         selectedServerId: String?,
         collapsedGroupIds: Set<String>,
+        expandedSectionIds: Map<String, Map<String, Boolean>>,
     ): Boolean = sortMode == source.sortMode &&
         this.query == query &&
         this.selectedServerId == selectedServerId &&
         this.collapsedGroupIds == collapsedGroupIds &&
+        this.expandedSectionIds == expandedSectionIds &&
         (servers === source.servers || servers == source.servers) &&
         (groups === source.groups || groups == source.groups)
 }

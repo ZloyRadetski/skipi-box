@@ -73,4 +73,27 @@
     <string name="home_connection_log_paused">paused</string>
     <string name="home_connection_log_paused_more">paused · %1$d more</string>
     <string name="home_connection_log_copied">copied</string>
+    <string name="home_section_expand">Show servers</string>
+    <string name="home_section_collapse">Hide servers</string>
+    <string name="home_section_has_selected">The selected server is here</string>
+    <string name="home_server_move_to_section">Move to section</string>
+    <string name="home_section_none">No section</string>
+    <string name="home_section_new">New section</string>
+    <string name="home_section_edit">Edit</string>
+    <string name="home_section_move_up">Move up</string>
+    <string name="home_section_drag">Drag to move the group</string>
+    <string name="home_section_follow_title">The provider arranges these sections</string>
+    <string name="home_section_follow_text">To change sections, turn off “Sections from the provider” in the subscription's settings.</string>
+    <string name="home_section_follow_settings">Settings</string>
+    <string name="home_section_move_down">Move down</string>
+    <string name="home_section_hide">Hide section</string>
+    <string name="home_section_delete">Delete section</string>
+    <string name="home_section_reset">As the provider made it</string>
+    <string name="home_section_title_hint">Section name</string>
+    <string name="home_section_emoji_hint">Or an emoji</string>
+    <string name="home_section_icons_services">Services</string>
+    <string name="home_section_icons_general">General</string>
+    <string name="home_section_icons_flags">Flags</string>
+    <string name="home_section_edit_title">Edit section</string>
+    <string name="home_section_new_title">New section</string>
 </resources>

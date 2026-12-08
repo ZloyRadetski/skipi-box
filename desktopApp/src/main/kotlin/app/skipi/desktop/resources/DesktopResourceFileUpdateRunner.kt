@@ -3,6 +3,8 @@
 
 package app.skipi.desktop
 
+import features.resources.runtime.ResourceFileDownloadResult
+import features.resources.runtime.downloadUnlessUnchanged
 import features.config.TrafficConfigCustomResourceFile
 import features.resources.ResourceFileDownloadCancelledException
 import features.resources.ResourceFileUpdateDownload
@@ -110,10 +112,18 @@ internal class DesktopResourceFileUpdateRunner(
                         val target = targets[fileIndex]
                         val started = progress.snapshot()
                         preparedFeedback.onProgress(started.fileName, started.percent, true)
-                        downloader.download(target.url, target.file, proxy, userAgent) { downloadedBytes, totalBytes ->
-                            val shown = progress.report(fileIndex, downloadedBytes, totalBytes)
-                            preparedFeedback.onProgress(shown.fileName, shown.percent, false)
+                        val planned = plan.downloads[fileIndex]
+                        val result = downloadUnlessUnchanged(
+                            validators = snapshot.geoValidators(planned),
+                            keepUnchanged = { snapshot.keepNotModified(planned) },
+                        ) { validators ->
+                            downloader.download(target.url, target.file, proxy, userAgent, validators) { downloadedBytes, totalBytes ->
+                                val shown = progress.report(fileIndex, downloadedBytes, totalBytes)
+                                preparedFeedback.onProgress(shown.fileName, shown.percent, false)
+                            }
                         }
+                        // A geo file moves into the shared library: the profile keeps only what its rules read.
+                        if (result is ResourceFileDownloadResult.Downloaded) snapshot.adoptDownloaded(planned, result.validators)
                         progress.finish(fileIndex)
                     },
                     notifyComplete = preparedFeedback.onComplete,

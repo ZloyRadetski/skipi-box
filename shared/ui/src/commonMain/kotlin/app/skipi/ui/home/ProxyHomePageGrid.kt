@@ -21,6 +21,17 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.skipi.app.home.ProxyServerSummary
+import app.skipi.ui.home.sections.EditableSectionHeader
+import app.skipi.ui.home.sections.LocalMoveServerToSection
+import app.skipi.ui.home.sections.SectionDialog
+import app.skipi.ui.home.sections.SectionDialogs
+import features.subscription.SubscriptionSectionEdits
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +46,22 @@ import app.skipi.app.home.ProxyHomeGroupKind
 import app.skipi.app.home.ProxyHomeImportSource
 import app.skipi.app.home.ProxyHomePageUiState
 import app.skipi.app.home.ProxyHomeServerKind
+import app.skipi.app.home.ProxyHomeServerSection
+import app.skipi.ui.home.sections.SectionHeaderRow
+import app.skipi.ui.home.sections.SectionListRow
+import app.skipi.ui.home.sections.DroppedSections
+import app.skipi.ui.home.sections.arrangedSections
+import app.skipi.ui.home.sections.sectionArrangement
+import app.skipi.ui.home.sections.sectionDragKeys
+import app.skipi.ui.home.sections.sectionDragRows
+import app.skipi.ui.home.sections.sectionListRows
+import app.skipi.ui.home.sections.SectionBlock
+import app.skipi.ui.home.sections.sectionBlockPart
+import app.skipi.ui.home.sections.serverNeighbors
+import app.skipi.ui.components.moveItem
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import features.subscription.withSectionsArranged
 import app.skipi.app.home.groupHeader
 import app.skipi.ui.components.longPressReorderDragHandle
 import app.skipi.ui.components.rememberReorderableGridStateByKey
@@ -88,7 +115,47 @@ internal fun PageServerGrid(
     val providerDivider = SkipiTheme.colors.onSurface.copy(alpha = 0.08f)
     val gridState = rememberLazyGridState()
     OnNavigationReselect { gridState.animateScrollToItem(0) }
-    val reorderEnabled = proxyHomeCanReorderServers(
+    // A subscription's sections are the user's to arrange, unless they follow the provider; other lists have none.
+    val sectionsChangeable = subscriptionGroup && rowContext.canUse(ProxyHomeActionId.EditSections)
+    val followingProvider = sectionsChangeable && page.group.sectionEdits.followProvider
+    val sectionsEditable = sectionsChangeable && !followingProvider
+    var sectionDialog by remember(page.group.id) { mutableStateOf<SectionDialog?>(null) }
+    val saveSectionEdits: (SubscriptionSectionEdits) -> Unit = { edits -> onAction(ProxyHomeAction.SetSectionEdits(page.group.id, edits)) }
+    // A section's place counts the servers in no section above it, so it moves only while all of them show.
+    val sectionDragEnabled = sectionsEditable && rowContext.searchQuery.isBlank() && !rowContext.selecting
+    // The rows that change places while a section is dragged, and a drop shown until the saved edits come back.
+    var sectionDrag by remember(page.group.id) { mutableStateOf<List<String>?>(null) }
+    var droppedSections by remember(page.group.id) { mutableStateOf<DroppedSections?>(null) }
+    val sectionRows = page.serverSections?.let { layout ->
+        val drag = sectionDrag
+        val dropped = droppedSections?.takeIf { it.from === layout }
+        when {
+            drag != null -> sectionDragRows(drag, layout)
+            dropped != null -> sectionListRows(dropped.shown)
+            else -> sectionListRows(layout)
+        }
+    }
+    // The drag handle keeps the callbacks it started with; they must still see the page as it is at the drop.
+    val currentPage by rememberUpdatedState(page)
+    fun startSectionDrag() {
+        sectionDrag = currentPage.serverSections?.let(::sectionDragKeys)
+    }
+    fun dropSection() {
+        val keys = sectionDrag ?: return
+        sectionDrag = null
+        val layout = currentPage.serverSections ?: return
+        val arrangement = sectionArrangement(keys, layout)
+        val saved = currentPage.group.sectionEdits
+        val edits = saved.withSectionsArranged(arrangement)
+        if (edits == saved) return
+        droppedSections = DroppedSections(from = layout, shown = arrangedSections(layout, arrangement))
+        onAction(ProxyHomeAction.SetSectionEdits(currentPage.group.id, edits))
+    }
+    val shownSectionOrder = page.serverSections?.sections.orEmpty().map(ProxyHomeServerSection::id)
+    // While the sections follow the provider, "move to section" stays offered and explains where to change that.
+    val gridRowContext = rowContext.copy(sectionsShown = sectionRows != null, sectionsEditable = sectionsChangeable)
+    // Dragging is for a plain list: in sections a server can show more than once and its place follows the list.
+    val reorderEnabled = sectionRows == null && proxyHomeCanReorderServers(
         sortMode = rowContext.sortMode,
         searchQuery = rowContext.searchQuery,
         visibleServerCount = pageServers.size,
@@ -100,6 +167,12 @@ internal fun PageServerGrid(
             bottom = contentPadding.calculateBottomPadding(),
         ),
     ) { fromKey, toKey ->
+        sectionDrag?.let { keys ->
+            val from = keys.indexOf(fromKey)
+            val to = keys.indexOf(toKey)
+            if (from >= 0 && to >= 0) sectionDrag = keys.moveItem(from, to)
+            return@rememberReorderableGridStateByKey
+        }
         if (!reorderEnabled) return@rememberReorderableGridStateByKey
         val fromServerId = pageServers.firstOrNull { server -> "server-${server.id}" == fromKey }?.id
             ?: return@rememberReorderableGridStateByKey
@@ -110,7 +183,13 @@ internal fun PageServerGrid(
     val pullRefreshBaseHeightPx = with(LocalDensity.current) {
         (pullRefreshPresentation.circleSize + 32.dp).toPx()
     }
+    val moveServerToSection: ((ProxyServerSummary) -> Unit)? = when {
+        sectionsEditable -> { server -> sectionDialog = SectionDialog.MoveServer(server) }
+        followingProvider -> { _ -> sectionDialog = SectionDialog.FollowingProvider }
+        else -> null
+    }
     Box(modifier = modifier.fillMaxSize()) {
+      CompositionLocalProvider(LocalMoveServerToSection provides moveServerToSection) {
       LazyVerticalGrid(
         columns = GridCells.Fixed(1),
         state = gridState,
@@ -159,7 +238,7 @@ internal fun PageServerGrid(
                             subscription = subscription,
                             expanded = page.subscriptionExpanded,
                             onToggleExpanded = { onAction(ProxyHomeAction.ToggleSubscriptionExpanded(page.group.id)) },
-                            context = rowContext,
+                            context = gridRowContext,
                             onAction = onAction,
                         )
                     }
@@ -183,6 +262,87 @@ internal fun PageServerGrid(
                                     .padding(horizontal = SkipiTheme.spacing.medium, vertical = SkipiTheme.spacing.large),
                             )
                         }
+                    }
+                } else if (sectionRows != null) {
+                    itemsIndexed(
+                        items = sectionRows,
+                        key = { _, row -> row.key },
+                        span = { _, _ -> GridItemSpan(maxLineSpan) },
+                        contentType = { _, row -> if (row is SectionListRow.Header) "subscription_section" else "subscription_server" },
+                    ) { rowIndex, row ->
+                      // Headers and servers in no section are the places a dragged section can take.
+                      val movable = row is SectionListRow.Header || (row is SectionListRow.Server && row.sectionId == null)
+                      ReorderableItem(
+                        state = reorderableState.reorderableState,
+                        key = row.key,
+                        enabled = sectionDragEnabled && movable,
+                        animateItemModifier = Modifier,
+                      ) { _ ->
+                        val sectionHandle = if (sectionDragEnabled && row is SectionListRow.Header) {
+                            Modifier.draggableHandle(
+                                onDragStarted = {
+                                    reorderableState.hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    startSectionDrag()
+                                },
+                                onDragStopped = {
+                                    reorderableState.hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                    dropSection()
+                                },
+                            )
+                        } else {
+                            null
+                        }
+                        SkipiSubscriptionServerPanelSegment(
+                            segment = if (rowIndex == sectionRows.lastIndex) {
+                                SkipiSubscriptionPanelSegment.LastBody
+                            } else {
+                                SkipiSubscriptionPanelSegment.Body
+                            },
+                            surfaceColor = providerSurface,
+                            borderColor = providerBorder,
+                            dividerColor = providerDivider,
+                        ) {
+                          SectionBlock(part = sectionBlockPart(sectionRows, rowIndex)) {
+                            when (row) {
+                                is SectionListRow.Header -> if (sectionsEditable) {
+                                    EditableSectionHeader(
+                                        section = row.section,
+                                        index = shownSectionOrder.indexOf(row.section.id),
+                                        count = shownSectionOrder.size,
+                                        group = page.group,
+                                        shownOrder = shownSectionOrder,
+                                        onToggle = { onAction(ProxyHomeAction.ToggleSection(page.group.id, row.section.id)) },
+                                        onOpenDialog = { sectionDialog = it },
+                                        onSave = saveSectionEdits,
+                                        dragHandle = sectionHandle,
+                                    )
+                                } else {
+                                    SectionHeaderRow(
+                                        section = row.section,
+                                        onToggle = { onAction(ProxyHomeAction.ToggleSection(page.group.id, row.section.id)) },
+                                        onLongClick = if (followingProvider) {
+                                            { sectionDialog = SectionDialog.FollowingProvider }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                                is SectionListRow.Server -> ServerListItem(
+                                    server = row.server,
+                                    context = gridRowContext,
+                                    serverIndex = rowIndex,
+                                    totalServers = sectionRows.size,
+                                    inSubscriptionGroup = true,
+                                    onAction = onAction,
+                                    neighbors = page.serverSections?.let { layout -> serverNeighbors(layout, row) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp),
+                                )
+                            }
+                          }
+                        }
+                      }
                     }
                 } else {
                     itemsIndexed(
@@ -216,7 +376,7 @@ internal fun PageServerGrid(
                             ) {
                                 ServerListItem(
                                     server = server,
-                                    context = rowContext,
+                                    context = gridRowContext,
                                     serverIndex = serverIndex,
                                     totalServers = pageServers.size,
                                     inSubscriptionGroup = true,
@@ -278,7 +438,7 @@ internal fun PageServerGrid(
                         )
                         ServerListItem(
                             server = server,
-                            context = rowContext,
+                            context = gridRowContext,
                             serverIndex = serverIndex,
                             totalServers = pageServers.size,
                             onAction = onAction,
@@ -292,6 +452,15 @@ internal fun PageServerGrid(
             }
         }
       }
+      }
+      SectionDialogs(
+          dialog = sectionDialog,
+          group = page.group,
+          onOpenDialog = { sectionDialog = it },
+          onSave = saveSectionEdits,
+          onOpenSettings = subscription?.takeIf { rowContext.canUse(ProxyHomeActionId.EditSubscription) }
+              ?.let { summary -> { onAction(ProxyHomeAction.EditSubscription(summary.id)) } },
+      )
       pullRefreshController?.let { controller ->
           SkipiPullRefreshHeader(
               controller = controller,

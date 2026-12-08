@@ -25,6 +25,7 @@ object SkipiMenuIcons {
     val Paste: ImageVector get() = Icons.Outlined.ContentPaste
     val Export: ImageVector get() = Icons.Outlined.FileUpload
     val File: ImageVector get() = Icons.Outlined.FolderOpen
+    val Section: ImageVector get() = Icons.Outlined.Folder
     val Download: ImageVector get() = Icons.Outlined.CloudDownload
     val QrCode: ImageVector get() = Icons.Outlined.QrCode
     val QrScan: ImageVector get() = Icons.Outlined.QrCodeScanner

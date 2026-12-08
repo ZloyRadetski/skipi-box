@@ -16,6 +16,7 @@ import app.skipi.ui.layout.pageContentPaddingWithCutout
 import app.skipi.ui.layout.pageListPadding
 import app.skipi.ui.layout.pageScrollModifiers
 import app.skipi.ui.resources.Res
+import app.skipi.ui.resources.settings_resource_storage_title
 import app.skipi.ui.resources.configs_geo_auto_update
 import app.skipi.ui.resources.configs_geo_auto_update_interval
 import app.skipi.ui.resources.configs_geo_auto_update_summary
@@ -52,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,6 +78,7 @@ import features.resources.ResourceFileUpdateRequest
 import features.resources.ResourceFileUpdateResult
 import features.resources.ResourceFileUpdateTarget
 import features.resources.ResourceFilesStatus
+import features.resources.ResourceStorageUsage
 import features.resources.addCustomResourceFile
 import features.resources.applyCustomResourceFileSourceDraft
 import features.resources.deleteCustomResourceFile
@@ -103,6 +106,7 @@ import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import features.resources.customGeoUrls
 
 /** Resource management UI shared by Android and Desktop; hosts supply local file operations. */
 @Composable
@@ -121,9 +125,11 @@ fun ResourceManagementScreen(
     formatTimestamp: (Long) -> String,
     onTip: suspend (String) -> Unit,
     onError: suspend (Throwable) -> Unit,
+    /** What the routing files take on the device, measured off the main thread; null hides the section. */
+    loadStorageUsage: (suspend (ResourceFileScope) -> ResourceStorageUsage?)? = null,
 ) {
     val resourceSettings = profile.resourceSettings
-    val resourceScope = ResourceFileScope(profile.id, resourceSettings.source)
+    val resourceScope = ResourceFileScope(profile.id, resourceSettings.source, resourceSettings.customGeoUrls())
     val queueState by queue.state.collectAsState()
     val sourceOptions = resourceFileSourceOptions()
     val topAppBarScrollBehavior = MiuixScrollBehavior()
@@ -499,6 +505,20 @@ fun ResourceManagementScreen(
                             },
                             onDelete = ::requestCustomFileDeletion,
                         )
+                    }
+                }
+                if (loadStorageUsage != null) {
+                    item(key = "resource_storage") {
+                        // Measured again after every update, replace or restore: those change what the files take.
+                        val usage by produceState<ResourceStorageUsage?>(null, resourceScope, status, queueState.completionRevision) {
+                            value = runCatching { loadStorageUsage(resourceScope) }.getOrNull()
+                        }
+                        usage?.let { measured ->
+                            Column {
+                                SmallTitle(text = stringResource(Res.string.settings_resource_storage_title))
+                                ResourceStorageCard(measured)
+                            }
+                        }
                     }
                 }
             }

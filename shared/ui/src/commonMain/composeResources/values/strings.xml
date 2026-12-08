@@ -1164,6 +1164,8 @@
     <string name="subscription_expiry_duration_weeks">%1$d w</string>
     <string name="subscription_notify_on_expiry">Expiry Notifications</string>
     <string name="subscription_notify_on_expiry_summary">Notify before this subscription expires</string>
+    <string name="subscription_follow_provider_sections">Sections from the provider</string>
+    <string name="subscription_follow_provider_sections_summary">Show the sections as the provider sends them. Your own sections and changes to the provider's are deleted; turn this off to arrange sections yourself</string>
     <string name="subscription_custom_reminders_toggle">Custom intervals for this subscription</string>
     <string name="subscription_custom_reminders_toggle_summary">Override global reminder intervals with custom list</string>
     <string name="about_telegram_channel">Telegram Channel</string>
@@ -1796,6 +1798,10 @@
     <string name="checker_search_where">Where to search</string>
     <string name="checker_scope_marked">Selected servers · %1$d</string>
     <string name="checker_scope_all">All servers · %1$d</string>
+    <string name="checker_scope_picked">Picked servers · %1$d</string>
+    <string name="checker_pick_servers">Choose servers</string>
+    <string name="checker_pick_hint">Choose the servers to search</string>
+    <string name="checker_pick_other">Not in a group</string>
     <string name="checker_scope_group">%1$s · %2$d</string>
     <string name="checker_search_start">Search</string>
     <string name="checker_search_progress">Checked %1$d of %2$d</string>
@@ -1808,6 +1814,8 @@
     <string name="checker_search_none">No server fits yet</string>
     <string name="checker_search_note">A server is only asked whether the address answers through it; why it fails is shown for the current connection only.</string>
     <string name="checker_search_needs_target">Choose at least one service or address</string>
+    <string name="checker_search_add_hint">Your domain</string>
+    <string name="checker_search_add_invalid">A server can be checked only for a domain or a link</string>
     <string name="checker_no_servers">There are no servers to search</string>
     <string name="checker_lists_services">Services</string>
     <string name="checker_lists_sites">Control sites: %1$s</string>
@@ -1832,4 +1840,17 @@
     <string name="subscription_group_save_failed">Could not save the subscription group.</string>
     <string name="subscription_group_delete_failed">Could not delete the subscription group.</string>
     <string name="subscription_group_change_failed">Could not change the subscription group.</string>
+    <string name="geo_install_title">Installing the provider's geo files</string>
+    <string name="geo_install_progress">%1$s · %2$s of %3$s</string>
+    <string name="geo_install_failed">%1$s could not be installed: %2$s</string>
+    <string name="geo_install_retry_action">Retry</string>
+    <string name="geo_install_dismiss_action">Hide</string>
+    <string name="settings_resource_storage_title">Space on the device</string>
+    <string name="settings_resource_storage_profile">This profile</string>
+    <string name="settings_resource_storage_other_profiles">Other profiles</string>
+    <string name="settings_resource_storage_shared">Downloaded geo files (shared)</string>
+    <string name="settings_resource_storage_other">Caches and leftovers</string>
+    <string name="settings_resource_storage_total">Total</string>
+    <string name="settings_resource_storage_note">Files bundled with the app are inside its package and are not counted. A profile keeps only the categories its rules read.</string>
+    <string name="settings_resource_storage_app_data">All app data</string>
 </resources>

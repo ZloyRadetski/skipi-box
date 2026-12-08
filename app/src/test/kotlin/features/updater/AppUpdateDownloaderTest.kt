@@ -64,4 +64,28 @@ class AppUpdateDownloaderTest {
         assertTrue(items.last() is AppUpdateDownloadProgress.Failed)
         assertEquals(emptyList(), directory.list().orEmpty().toList())
     }
+
+    @Test
+    fun aNewDownloadRemovesTheFilesOfEarlierUpdates() = runBlocking {
+        File(directory, "v180-SKIPI.apk").writeBytes(ByteArray(10))
+        File(directory, "v185-SKIPI.apk.part").writeBytes(ByteArray(10))
+
+        downloader().downloadApk(offer(sha256(payload))).toList()
+
+        assertEquals(listOf("v190-SKIPI.apk"), directory.list().orEmpty().toList())
+    }
+
+    @Test
+    fun atStartOnlyTheFileOfAnUpdateNotYetInstalledStays() {
+        File(directory, "v180-SKIPI.apk").writeBytes(ByteArray(10))
+        File(directory, "v190-SKIPI.apk.part").writeBytes(ByteArray(10))
+
+        AppUpdateDownloader.pruneUpdateFiles(directory, keep = offer(null))
+        assertEquals(listOf("v190-SKIPI.apk.part"), directory.list().orEmpty().toList())
+
+        // Installed, or no update pending: nothing is worth keeping.
+        AppUpdateDownloader.pruneUpdateFiles(directory, keep = null)
+        assertEquals(emptyList(), directory.list().orEmpty().toList())
+    }
 }
+

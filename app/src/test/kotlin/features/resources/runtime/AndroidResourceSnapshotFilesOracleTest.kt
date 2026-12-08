@@ -55,14 +55,15 @@ class AndroidResourceSnapshotFilesOracleTest {
     fun builtInFilesAreIsolatedByProfileWhileXrayCoreStaysGlobal() = withFilesContext { context, root ->
         val first = AndroidResourceFileStore(context, scope(trafficConfigId = 7))
         val sibling = AndroidResourceFileStore(context, scope(trafficConfigId = 12))
-        val source = File(root, "geoip-source.dat").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val source = File(root, "geoip-source.dat").apply { writeBytes(testGeoDat("FIRST")) }
 
         first.replace(ResourceFileKind.GeoIp, Uri.fromFile(source))
 
         assertEquals(File(File(root, "xray/profiles/7"), "geoip.dat"), first.file(ResourceFileKind.GeoIp))
         assertEquals(File(File(root, "xray/profiles/12"), "geoip.dat"), sibling.file(ResourceFileKind.GeoIp))
-        assertEquals(byteArrayOf(1, 2, 3).toList(), first.file(ResourceFileKind.GeoIp).readBytes().toList())
-        assertFalse(sibling.file(ResourceFileKind.GeoIp).exists())
+        // A picked geo file is the profile's own source in the shared library.
+        assertEquals(listOf("first"), context.geoLibrary().profile(first.dataDir).codes("geoip.dat"))
+        assertEquals(emptyList<String>(), context.geoLibrary().profile(sibling.dataDir).codes("geoip.dat"))
         assertEquals(File(root, "xray"), first.file(ResourceFileKind.XrayCore).parentFile)
         assertEquals(first.file(ResourceFileKind.XrayCore), sibling.file(ResourceFileKind.XrayCore))
     }
@@ -101,11 +102,12 @@ class AndroidResourceSnapshotFilesOracleTest {
             parentFile?.mkdirs()
             writeBytes(byteArrayOf(1))
         }
-        val source = File(root, "replacement.dat").apply { writeBytes(byteArrayOf(20, 21, 22)) }
+        val source = File(root, "replacement.dat").apply { writeBytes(testGeoDat("PICKED")) }
 
         store.replace(ResourceFileKind.GeoIp, Uri.fromFile(source))
 
-        assertEquals(listOf<Byte>(20, 21, 22), target.readBytes().toList())
+        assertEquals(listOf("picked"), context.geoLibrary().profile(store.dataDir).codes("geoip.dat"))
+        assertFalse(target.exists())
         assertTrue(source.isFile)
         assertFalse(File(target.parentFile, "${target.name}.replace.tmp").exists())
     }

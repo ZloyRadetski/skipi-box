@@ -29,10 +29,9 @@ internal class AndroidResourceFileDownloader(
         target: File,
         proxy: SocksProxyEndpoint? = null,
         userAgent: String? = null,
+        validators: ResourceFileValidators? = null,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ) {
-        downloader.download(url, target, proxy, userAgent, onProgress)
-    }
+    ): ResourceFileDownloadResult = downloader.download(url, target, proxy, userAgent, validators, onProgress)
 }
 
 /** Prefers the VPN tunnel when it is up, and the plain network once a VPN socket fails. */

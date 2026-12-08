@@ -410,7 +410,10 @@ private fun SubscriptionRecord.toStoredSubscription(existing: StoredSubscription
             embeddedConfigIsUrl = metadata?.embeddedConfig?.isUrl
                 ?: previousMetadata.embeddedConfigIsUrl,
             lastUpdatedAtMillis = lastUpdatedAtMillis ?: previousMetadata.lastUpdatedAtMillis,
+            sections = metadata?.sections ?: previousMetadata.sections,
+            fallbackUrl = metadata?.fallbackUrl ?: previousMetadata.fallbackUrl,
         ),
+        sectionEdits = sectionEdits,
     )
 }
 
@@ -860,10 +863,13 @@ private fun DesktopSubscriptionLibrary.toSubscriptionRecords(): List<Subscriptio
                     isUrl = metadata.embeddedConfigIsUrl,
                 )
             },
+            sections = stored.sections.takeIf(List<*>::isNotEmpty),
+            fallbackUrl = stored.fallbackUrl.takeIf(String::isNotEmpty),
         ),
         lastUpdatedAtMillis = stored.lastUpdatedAtMillis.takeIf { it > 0L },
         notifyOnExpiry = item.notifyOnExpiry,
         customExpiryReminders = item.customExpiryReminders,
+        sectionEdits = item.sectionEdits,
     )
 }
 

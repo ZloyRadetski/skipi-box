@@ -311,10 +311,13 @@ fun SubscriptionGroupState.toSubscriptionRecord() = SubscriptionRecord(
         trafficDownloadBytes = trafficDownloadBytes,
         trafficTotalBytes = trafficTotalBytes,
         trafficExpireAtSeconds = trafficExpireAtSeconds,
+        sections = sections.takeIf(List<*>::isNotEmpty),
+        fallbackUrl = fallbackUrl.takeIf(String::isNotEmpty),
     ),
     lastUpdatedAtMillis = lastUpdatedAtMillis.takeIf { it > 0L },
     notifyOnExpiry = notifyOnExpiry,
     customExpiryReminders = customExpiryReminders,
+    sectionEdits = sectionEdits,
 )
 
 fun AppState.toSubscriptionCatalog(): SubscriptionCatalog {
@@ -369,6 +372,9 @@ fun SubscriptionRecord.toAndroidGroup(existing: SubscriptionGroupState?): Subscr
         trafficExpireAtSeconds = metadata?.takeIf { it.userInfoReceived }?.trafficExpireAtSeconds ?: existing?.trafficExpireAtSeconds ?: -1L,
         notifyOnExpiry = notifyOnExpiry,
         customExpiryReminders = customExpiryReminders,
+        sections = metadata?.sections ?: existing?.sections.orEmpty(),
+        sectionEdits = sectionEdits,
+        fallbackUrl = metadata?.fallbackUrl ?: existing?.fallbackUrl.orEmpty(),
     )
 }
 

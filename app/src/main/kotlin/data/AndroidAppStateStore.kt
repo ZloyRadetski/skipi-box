@@ -278,6 +278,7 @@ class AndroidAppStateStore private constructor(
                 Migration5To6,
                 Migration6To7,
                 Migration7To8,
+                Migration8To9,
             )
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()

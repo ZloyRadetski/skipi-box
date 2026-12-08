@@ -73,4 +73,27 @@
     <string name="home_connection_log_paused">пауза</string>
     <string name="home_connection_log_paused_more">пауза · ещё %1$d</string>
     <string name="home_connection_log_copied">скопировано</string>
+    <string name="home_section_expand">Показать серверы</string>
+    <string name="home_section_collapse">Скрыть серверы</string>
+    <string name="home_section_has_selected">Здесь выбранный сервер</string>
+    <string name="home_server_move_to_section">Переместить в раздел</string>
+    <string name="home_section_none">Без раздела</string>
+    <string name="home_section_new">Новый раздел</string>
+    <string name="home_section_edit">Изменить</string>
+    <string name="home_section_move_up">Выше</string>
+    <string name="home_section_drag">Перетащите, чтобы переместить группу</string>
+    <string name="home_section_follow_title">Разделы задаёт провайдер</string>
+    <string name="home_section_follow_text">Чтобы менять разделы, выключите «Разделы от провайдера» в настройках подписки.</string>
+    <string name="home_section_follow_settings">Настройки</string>
+    <string name="home_section_move_down">Ниже</string>
+    <string name="home_section_hide">Скрыть раздел</string>
+    <string name="home_section_delete">Удалить раздел</string>
+    <string name="home_section_reset">Как у провайдера</string>
+    <string name="home_section_title_hint">Название раздела</string>
+    <string name="home_section_emoji_hint">Или эмодзи</string>
+    <string name="home_section_icons_services">Сервисы</string>
+    <string name="home_section_icons_general">Общие</string>
+    <string name="home_section_icons_flags">Флаги</string>
+    <string name="home_section_edit_title">Раздел</string>
+    <string name="home_section_new_title">Новый раздел</string>
 </resources>

@@ -16,6 +16,8 @@ data class MihomoProxyDocument(
     val inlinePayloadTexts: List<String>,
     val providers: List<MihomoProxyProvider>,
     val recognized: Boolean,
+    /** The raw `proxy-groups` entries. */
+    val proxyGroups: List<MihomoYamlMap> = emptyList(),
 )
 
 /** One `proxy-providers` entry, with its inline payload kept separate from I/O. */
@@ -83,6 +85,7 @@ fun Any?.toMihomoProxyDocument(): MihomoProxyDocument {
         inlinePayloadTexts = inlinePayloadTexts,
         providers = providers,
         recognized = recognized,
+        proxyGroups = rootMap["proxy-groups"].asList().orEmpty().mapNotNull { group -> group.asStringMap() },
     )
 }
 

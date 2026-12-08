@@ -8,6 +8,8 @@ import app.R
 import engine.hevtun.ensureLogDirectory
 import engine.hevtun.toConfigYaml
 import features.logs.AppLog
+import features.resources.geo.prepareGeoFilesForCore
+import features.resources.runtime.geoLibrary
 import engine.xray.initializeAndroidXrayCoreEnvironment
 import app.skipi.core.skipicore.CoreCallbackHandler
 import app.skipi.core.skipicore.CoreController
@@ -21,6 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.CoreTrafficSnapshot
 import platform.parseCoreTrafficSnapshot
+import java.io.File
 
 // Used by the standalone AmneziaWG latency probe; the VPN start path waits inside Core.
 internal const val NativeBridgeReadinessTimeoutMillis = 8_000L
@@ -44,6 +47,7 @@ internal object SkipiCoreRuntime {
         require(config.dataDir.isNotBlank()) {
             context.getString(R.string.error_skipi_core_data_dir_missing)
         }
+        prepareGeoFiles(context, config)
         context.initializeAndroidXrayCoreEnvironment(config.dataDir)
         val hevConfig = config.hevSocks5TunnelConfig
         hevConfig?.ensureLogDirectory()
@@ -247,6 +251,19 @@ internal object SkipiCoreRuntime {
         return runCatching {
             Skipicore.fastSelectBestOutbound(configJson, candidateTags, probeUrl, timeoutMs)
         }.getOrNull().orEmpty()
+    }
+
+    /**
+     * Cuts the profile's geo files to the categories this config reads, from their shared sources (a few megabytes
+     * instead of tens); nothing is redone when they already hold them. What cannot be served is logged: the rules
+     * that read it were already left out when the config was built.
+     */
+    private suspend fun prepareGeoFiles(context: Context, config: VpnServiceStartConfig) = withContext(Dispatchers.IO) {
+        context.geoLibrary()
+        val result = prepareGeoFilesForCore(File(config.dataDir), config.xrayConfigJson) ?: return@withContext
+        if (result.rebuilt.isNotEmpty()) AppLog.info(LogTag, "Geo files cut for this start: ${result.rebuilt.joinToString()}")
+        if (result.unavailable.isNotEmpty()) AppLog.warn(LogTag, "Geo sources not available: ${result.unavailable.joinToString()}")
+        result.missing.forEach { (file, codes) -> AppLog.warn(LogTag, "$file has no ${codes.joinToString()}") }
     }
 
     private const val LogTag = "SkipiCore"

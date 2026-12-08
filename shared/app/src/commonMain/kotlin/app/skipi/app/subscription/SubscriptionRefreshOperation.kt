@@ -11,6 +11,7 @@ import features.config.isSingleHttpUrl
 import features.config.resolveSkipiConfigPayload
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.usecase.ProxyServerImportContext
+import features.proxy.server.usecase.ProxyServerImportResult
 import features.proxy.server.usecase.ProxyServerImportSource
 import features.proxy.server.usecase.ProxyServerPayloadParser
 import features.proxy.server.usecase.ProxyServerProviderUrlFetcher
@@ -19,6 +20,8 @@ import features.subscription.SubscriptionFetchResponse
 import features.subscription.SubscriptionMetadata
 import features.subscription.SubscriptionEmbeddedConfig
 import features.subscription.subscriptionMetadata
+import features.subscription.subscriptionUrlOnDomain
+import features.subscription.withDocumentSections
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -102,24 +105,45 @@ suspend fun <FetchOptions> loadSubscriptionRefresh(
     fetchAutomaticResource: suspend (url: String, userAgent: String, options: FetchOptions) -> SubscriptionFetchResponse,
 ): LoadedSubscriptionRefresh {
     val subscription = request.subscription
-    val rootResponse = fetchResponse(subscription.url, subscription.userAgent, request.fetchOptions)
     val context = ProxyServerImportContext(
         source = ProxyServerImportSource.SubscriptionUrl,
         providerUrlFetcher = ProxyServerProviderUrlFetcher { providerUrl ->
             fetchAutomaticResource(providerUrl, subscription.userAgent, request.fetchOptions).body
         },
     )
-    val imported = importProxyServerPayloadText(
-        text = rootResponse.body,
-        context = context,
-        parsers = parsers,
-    )
+    suspend fun download(fetch: suspend () -> SubscriptionFetchResponse): FetchedSubscription {
+        val response = fetch()
+        val imported = importProxyServerPayloadText(text = response.body, context = context, parsers = parsers)
+        // Some format parsers fall back to inline data after catching a provider callback exception.
+        // Ensure cancellation of the caller job is still observed before a successful load can escape.
+        currentCoroutineContext().ensureActive()
+        return FetchedSubscription(imported, response.subscriptionMetadata().withDocumentSections(imported.sections))
+    }
+    // The provider's own addresses are named by its answers, not typed by the user: they go through the automatic
+    // fetcher, which refuses private addresses.
+    suspend fun downloadNamed(url: String) = download { fetchAutomaticResource(url, subscription.userAgent, request.fetchOptions) }
 
-    // Some format parsers fall back to inline data after catching a provider callback exception.
-    // Ensure cancellation of the caller job is still observed before a successful load can escape.
-    currentCoroutineContext().ensureActive()
+    val primary = try {
+        Result.success(download { fetchResponse(subscription.url, subscription.userAgent, request.fetchOptions) })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Throwable) {
+        Result.failure(failure)
+    }
+    // The spare address is tried when the own one fails or answers without servers.
+    val fallbackUrl = subscription.metadata?.fallbackUrl?.takeIf { it.isNotBlank() && it != subscription.url }
+    val fallback = if (fallbackUrl != null && primary.getOrNull()?.hasServers != true) {
+        downloadOrNull { downloadNamed(fallbackUrl) }?.takeIf(FetchedSubscription::hasServers)
+    } else {
+        null
+    }
+    val fetched = fallback ?: primary.getOrThrow()
+    // A provider that moved to a new domain: the subscription moves only once the new address has answered with servers.
+    val movedUrl = fetched.metadata.domain?.let { domain -> subscriptionUrlOnDomain(subscription.url, domain) }
+    val moved = movedUrl?.let { url -> downloadOrNull { downloadNamed(url) }?.takeIf(FetchedSubscription::hasServers) }
+    val imported = (moved ?: fetched).imported
+    val metadata = moved?.metadata?.copy(movedToUrl = movedUrl) ?: fetched.metadata
 
-    val metadata = rootResponse.subscriptionMetadata()
     val embeddedConfig = metadata.embeddedConfig?.let { embedded ->
         resolveEmbeddedSubscriptionConfig(
             subscriptionId = subscription.id,
@@ -143,6 +167,22 @@ suspend fun <FetchOptions> loadSubscriptionRefresh(
         metadata = metadata,
         resolvedEmbeddedConfig = embeddedConfig,
     )
+}
+
+private class FetchedSubscription(
+    val imported: ProxyServerImportResult,
+    val metadata: SubscriptionMetadata,
+) {
+    val hasServers: Boolean get() = imported.servers.isNotEmpty()
+}
+
+/** The download, or null when it fails; cancellation still propagates. */
+private suspend fun downloadOrNull(block: suspend () -> FetchedSubscription): FetchedSubscription? = try {
+    block()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Throwable) {
+    null
 }
 
 /** Reconciles against a host-supplied latest aggregate using the shared Android collection policy. */

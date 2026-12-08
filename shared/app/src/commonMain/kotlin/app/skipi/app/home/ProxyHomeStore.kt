@@ -3,6 +3,7 @@
 
 package app.skipi.app.home
 
+import features.subscription.isSectionExpanded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,6 +105,7 @@ class ProxyHomeStore(
                 }
             }
             is ProxyHomeAction.ToggleSubscriptionExpanded -> toggleSubscriptionExpanded(action.groupId)
+            is ProxyHomeAction.ToggleSection -> toggleSection(action.groupId, action.sectionId)
             ProxyHomeAction.DismissMessage -> dismissMessage()
             is ProxyHomeAction.ToggleServerMark -> toggleServerMark(action.serverId)
             ProxyHomeAction.MarkAllServers -> updatePresentation { current ->
@@ -148,6 +150,44 @@ class ProxyHomeStore(
                 current.collapsedSubscriptionGroupIds + groupId
             }
             current.copy(collapsedSubscriptionGroupIds = nextCollapsed)
+        }
+    }
+
+    /**
+     * Opens or closes a section at once, and keeps its state with the subscription when the host can: each save
+     * carries every section opened or closed this session, so a save the host has not sent back yet is not lost.
+     */
+    private fun toggleSection(groupId: String, sectionId: String) {
+        val group = input.value.groups.firstOrNull { it.id == groupId } ?: return
+        val section = (group.sections + group.sectionEdits.own).firstOrNull { it.id == sectionId } ?: return
+        val opened = presentation.value.expandedSectionIds[groupId].orEmpty()
+        val open = !(opened[sectionId] ?: group.sectionEdits.isSectionExpanded(section))
+        val nextOpened = opened + (sectionId to open)
+        updatePresentation { current ->
+            current.copy(expandedSectionIds = current.expandedSectionIds + (groupId to nextOpened))
+        }
+        if (ProxyHomeActionId.EditSections !in input.value.availableActions) return
+        val edits = group.sectionEdits.copy(expanded = group.sectionEdits.expanded + nextOpened)
+        if (edits == group.sectionEdits) return
+        // Not through the busy gate: a quick second toggle must be saved too.
+        val effect = ProxyHomeEffect.SetSectionEdits(groupId, edits)
+        scope.launch {
+            val failure = try {
+                effectHandler.handle(effect).exceptionOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                failure
+            }
+            if (failure != null) {
+                val platformMessage = failure.message?.takeIf(String::isNotBlank)
+                updateTransient {
+                    it.copy(
+                        localError = if (platformMessage == null) ProxyHomeLocalError.OperationFailed else null,
+                        localErrorMessage = platformMessage,
+                    )
+                }
+            }
         }
     }
 
@@ -262,6 +302,7 @@ class ProxyHomeStore(
             query = if (isSearchActive) visibleQuery else "",
             selectedServerId = selectedServerId,
             collapsedGroupIds = local.collapsedSubscriptionGroupIds,
+            expandedSectionIds = local.expandedSectionIds,
         )
         val processedServers = catalog.processedServers
         val pages = catalog.pages

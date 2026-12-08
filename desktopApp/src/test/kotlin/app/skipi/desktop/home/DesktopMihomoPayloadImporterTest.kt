@@ -16,6 +16,27 @@ import kotlin.test.assertTrue
 
 class DesktopMihomoPayloadImporterTest {
     @Test
+    fun theRefreshParserCarriesTheDocumentsProxyGroupsAsSections() {
+        val yaml = """
+            proxies:
+              - {name: YT DE, type: socks5, server: de.example.com, port: 1080}
+              - {name: Moscow, type: socks5, server: msk.example.com, port: 1080}
+            proxy-groups:
+              - {name: "🎮 Games", type: select, proxies: [YT DE]}
+        """.trimIndent()
+
+        val result = kotlinx.coroutines.runBlocking {
+            DesktopMihomoPayloadImporter.subscriptionPayloadParser()(
+                yaml,
+                features.proxy.server.usecase.ProxyServerImportContext(features.proxy.server.usecase.ProxyServerImportSource.SubscriptionUrl),
+            )
+        }
+
+        assertEquals(listOf("Games"), result.sections?.map { it.title })
+        assertEquals(listOf("🎮"), result.sections?.map { it.icon })
+    }
+
+    @Test
     fun importsScalarAliasesAndBlockScalarCredentialsForSocksAndHttp() {
         val result = DesktopMihomoPayloadImporter.import(anchoredYamlFixture)
 

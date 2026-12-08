@@ -160,7 +160,13 @@ fun SkipiCheckerListsScreen(
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(vertical = 4.dp)) {
                                 lists.services.forEach { service ->
-                                    ToggleRow(service.name, settings.isEnabled(service.id), { on -> onSettings { it.withEnabled(service.id, on) } })
+                                    ToggleRow(
+                                        title = service.name,
+                                        enabled = settings.isEnabled(service.id),
+                                        onEnabled = { on -> onSettings { it.withEnabled(service.id, on) } },
+                                        pinned = settings.isServicePinned(service.id),
+                                        onPin = { pinned -> onSettings { it.withServicePinned(service.id, pinned) } },
+                                    )
                                 }
                             }
                         }

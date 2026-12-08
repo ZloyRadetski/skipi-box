@@ -3,6 +3,8 @@
 
 package features.resources.runtime
 
+import features.resources.runtime.ResourceFileDownloadResult
+import features.resources.runtime.downloadUnlessUnchanged
 import engine.network.SocksProxyEndpoint
 import android.content.Context
 import android.net.Uri
@@ -159,11 +161,21 @@ internal class AndroidResourceFileRepository(
                         val download = downloads[index]
                         val started = progress.snapshot()
                         notifier.showProgress(started.fileName, progress = started.percent, force = true)
-                        downloader.download(download.url, download.targetFile, downloadProxy, userAgent) { downloadedBytes, totalBytes ->
-                            val shown = progress.report(index, downloadedBytes, totalBytes)
-                            notifier.showProgress(fileName = shown.fileName, progress = shown.percent)
+                        val planned = plan.downloads[index]
+                        val result = downloadUnlessUnchanged(
+                            validators = store.geoValidators(planned),
+                            keepUnchanged = { store.keepNotModified(planned) },
+                        ) { validators ->
+                            downloader.download(download.url, download.targetFile, downloadProxy, userAgent, validators) { downloadedBytes, totalBytes ->
+                                val shown = progress.report(index, downloadedBytes, totalBytes)
+                                notifier.showProgress(fileName = shown.fileName, progress = shown.percent)
+                            }
                         }
-                        download.applyPermissions()
+                        if (result is ResourceFileDownloadResult.Downloaded) {
+                            download.applyPermissions()
+                            // A geo file moves into the shared library: the profile keeps only what its rules read.
+                            store.adoptDownloaded(planned, result.validators)
+                        }
                         progress.finish(index)
                     },
                     notifyComplete = { notifier.showComplete() },

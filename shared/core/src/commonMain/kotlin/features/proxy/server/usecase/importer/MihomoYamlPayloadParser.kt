@@ -3,6 +3,7 @@
 
 package features.proxy.server.usecase.importer
 
+import features.proxy.server.model.displayRemarks
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.usecase.EmptyProxyServerImportResult
 import features.proxy.server.usecase.ProxyServerImportContext
@@ -111,7 +112,17 @@ fun mihomoYamlPayloadParser(
             ),
         )
     }
-    ProxyServerImportResult(urlCount = urlCount, servers = servers)
+    ProxyServerImportResult(
+        urlCount = urlCount,
+        servers = servers,
+        sections = mihomoProxyGroupSections(
+            groups = document.proxyGroups,
+            serverNames = servers.map { it.displayRemarks() },
+            providerServerNames = providers.zip(providerResults) { provider, result ->
+                provider.name to result.servers.map { it.displayRemarks() }
+            }.toMap(),
+        ),
+    )
 }
 
 private suspend fun MihomoProxyProvider.import(

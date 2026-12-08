@@ -107,6 +107,10 @@ class ProxyTrafficStatsService : Service() {
     private var isScreenInteractive = true
     private var ownsForegroundNotification = false
 
+    /** Whether the shown notification carries traffic numbers; with them off it only keeps the tunnel's buttons. */
+    private var showingStats = true
+    private val statsEnabled: Boolean get() = stateStore.state.value.enableTrafficStatsNotification
+
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -180,7 +184,8 @@ class ProxyTrafficStatsService : Service() {
             return START_NOT_STICKY
         }
 
-        if (runtime == activeRuntime && (runtime.paused || pollingJob?.isActive == true)) {
+        val stats = statsEnabled
+        if (runtime == activeRuntime && stats == showingStats && (runtime.paused || !stats || pollingJob?.isActive == true)) {
             return START_STICKY
         }
         if (runtime != activeRuntime) {
@@ -192,6 +197,7 @@ class ProxyTrafficStatsService : Service() {
             lastNotificationPublishedAtElapsedRealtime = 0L
         }
         activeRuntime = runtime
+        showingStats = stats
         startStats(runtime)
         return START_STICKY
     }
@@ -222,7 +228,8 @@ class ProxyTrafficStatsService : Service() {
         }
         lastNotificationPublishedAtElapsedRealtime = SystemClock.elapsedRealtime()
 
-        if (runtime.paused) return
+        // Without statistics nothing is sampled: the system's own timer counts the connection time.
+        if (runtime.paused || !showingStats) return
 
         val sessionAccumulator = accumulator
         pollingJob = serviceScope.launch {
@@ -466,38 +473,21 @@ class ProxyTrafficStatsService : Service() {
             connectionDurationString(runtime),
         )
         val pausedText = getString(R.string.proxy_traffic_stats_notification_paused)
+        if (!showingStats) return buildNotificationWithoutStats(runtime, pausedText)
         val contentText = if (runtime.paused) pausedText else "$durationText · $speedText"
         val expandedText = if (runtime.paused) {
             "$pausedText\n$durationText\n$totalText"
         } else {
             "$durationText\n$speedText\n$totalText"
         }
-        val action = if (runtime.paused) {
-            Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_qs_proxy),
-                getString(R.string.proxy_traffic_stats_notification_resume),
-                resumeIntent,
-            ).build()
-        } else {
-            Notification.Action.Builder(
-                Icon.createWithResource(this, R.drawable.ic_qs_proxy),
-                getString(R.string.proxy_traffic_stats_notification_pause),
-                pauseIntent,
-            ).build()
-        }
-        val disconnectAction = Notification.Action.Builder(
-            Icon.createWithResource(this, R.drawable.ic_qs_proxy),
-            getString(R.string.proxy_traffic_stats_notification_disconnect),
-            disconnectIntent,
-        ).build()
         return notificationBuilder()
             .setSmallIcon(R.drawable.ic_qs_proxy)
             .setContentTitle(activeTargetName.ifBlank { runtime.serverName }.ifBlank { getString(R.string.app_name) })
             .setContentText(contentText)
             .setStyle(Notification.BigTextStyle().bigText(expandedText))
             .setContentIntent(contentIntent)
-            .addAction(action)
-            .addAction(disconnectAction)
+            .addAction(pauseOrResumeAction(runtime))
+            .addAction(disconnectAction())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setLocalOnly(true)
@@ -505,6 +495,48 @@ class ProxyTrafficStatsService : Service() {
             .setCategory(Notification.CATEGORY_STATUS)
             .build()
     }
+
+    /** The tunnel's buttons without traffic numbers: "running" with a live timer, or "paused". */
+    private fun buildNotificationWithoutStats(runtime: ProxyTrafficStatsRuntime, pausedText: String): Notification {
+        val builder = notificationBuilder()
+            .setSmallIcon(R.drawable.ic_qs_proxy)
+            .setContentTitle(activeTargetName.ifBlank { runtime.serverName }.ifBlank { getString(R.string.app_name) })
+            .setContentText(if (runtime.paused) pausedText else getString(R.string.quick_settings_tile_running))
+            .setContentIntent(contentIntent)
+            .addAction(pauseOrResumeAction(runtime))
+            .addAction(disconnectAction())
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setLocalOnly(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+        if (runtime.paused) {
+            builder.setShowWhen(false)
+        } else {
+            val connectedFor = (SystemClock.elapsedRealtime() - runtime.startedAtElapsedRealtime).coerceAtLeast(0L)
+            builder.setShowWhen(true).setUsesChronometer(true).setWhen(System.currentTimeMillis() - connectedFor)
+        }
+        return builder.build()
+    }
+
+    private fun pauseOrResumeAction(runtime: ProxyTrafficStatsRuntime): Notification.Action = if (runtime.paused) {
+        Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_qs_proxy),
+            getString(R.string.proxy_traffic_stats_notification_resume),
+            resumeIntent,
+        ).build()
+    } else {
+        Notification.Action.Builder(
+            Icon.createWithResource(this, R.drawable.ic_qs_proxy),
+            getString(R.string.proxy_traffic_stats_notification_pause),
+            pauseIntent,
+        ).build()
+    }
+
+    private fun disconnectAction(): Notification.Action = Notification.Action.Builder(
+        Icon.createWithResource(this, R.drawable.ic_qs_proxy),
+        getString(R.string.proxy_traffic_stats_notification_disconnect),
+        disconnectIntent,
+    ).build()
 
     @Suppress("DEPRECATION")
     private fun notificationBuilder(): Notification.Builder {

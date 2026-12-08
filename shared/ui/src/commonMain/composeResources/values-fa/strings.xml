@@ -1016,6 +1016,8 @@
     <string name="subscription_expiry_duration_weeks">%1$d هفته</string>
     <string name="subscription_notify_on_expiry">اعلان انقضا</string>
     <string name="subscription_notify_on_expiry_summary">یادآوری قبل از به پایان رسیدن این اشتراک</string>
+    <string name="subscription_follow_provider_sections">بخش‌ها از ارائه‌دهنده</string>
+    <string name="subscription_follow_provider_sections_summary">بخش‌ها همان‌طور که ارائه‌دهنده می‌فرستد نمایش داده می‌شوند. بخش‌ها و تغییرات شما حذف می‌شوند؛ برای چیدن بخش‌ها خاموشش کنید</string>
     <string name="subscription_custom_reminders_toggle">فواصل زمانی سفارشی برای این اشتراک</string>
     <string name="subscription_custom_reminders_toggle_summary">جایگزینی فواصل عمومی با لیست اختصاصی</string>
     <string name="proxy_group_display_mode_title">نمایش در گروه‌های پروکسی</string>
@@ -1765,6 +1767,10 @@
     <string name="checker_search_where">کجا جستجو شود</string>
     <string name="checker_scope_marked">سرورهای انتخاب‌شده · %1$d</string>
     <string name="checker_scope_all">همه سرورها · %1$d</string>
+    <string name="checker_scope_picked">سرورهای انتخاب‌شده · %1$d</string>
+    <string name="checker_pick_servers">انتخاب سرورها</string>
+    <string name="checker_pick_hint">سرورهای مورد جستجو را انتخاب کنید</string>
+    <string name="checker_pick_other">بدون گروه</string>
     <string name="checker_scope_group">%1$s · %2$d</string>
     <string name="checker_search_start">جستجو</string>
     <string name="checker_search_progress">%1$d از %2$d بررسی شد</string>
@@ -1777,6 +1783,8 @@
     <string name="checker_search_none">هنوز هیچ سروری مناسب نیست</string>
     <string name="checker_search_note">برای هر سرور فقط بررسی می‌شود که آیا نشانی از طریق آن پاسخ می‌دهد؛ علت خطا فقط برای اتصال فعلی نمایش داده می‌شود.</string>
     <string name="checker_search_needs_target">حداقل یک سرویس یا نشانی انتخاب کنید</string>
+    <string name="checker_search_add_hint">دامنه شما</string>
+    <string name="checker_search_add_invalid">سرور را فقط می‌توان برای یک دامنه یا پیوند بررسی کرد</string>
     <string name="checker_no_servers">سروری برای جستجو وجود ندارد</string>
     <string name="checker_lists_services">سرویس‌ها</string>
     <string name="checker_lists_sites">سایت‌های کنترلی: %1$s</string>
@@ -1801,4 +1809,17 @@
     <string name="subscription_group_save_failed">ذخیرهٔ گروه اشتراک ممکن نشد.</string>
     <string name="subscription_group_delete_failed">حذف گروه اشتراک ممکن نشد.</string>
     <string name="subscription_group_change_failed">تغییر گروه اشتراک ممکن نشد.</string>
+    <string name="geo_install_title">در حال نصب فایل‌های geo ارائه‌دهنده</string>
+    <string name="geo_install_progress">%1$s · %2$s از %3$s</string>
+    <string name="geo_install_failed">نصب %1$s ممکن نشد: %2$s</string>
+    <string name="geo_install_retry_action">تلاش دوباره</string>
+    <string name="geo_install_dismiss_action">پنهان کردن</string>
+    <string name="settings_resource_storage_title">فضای دستگاه</string>
+    <string name="settings_resource_storage_profile">این پروفایل</string>
+    <string name="settings_resource_storage_other_profiles">پروفایل‌های دیگر</string>
+    <string name="settings_resource_storage_shared">فایل‌های geo دانلودشده (مشترک)</string>
+    <string name="settings_resource_storage_other">کش و باقی‌مانده‌ها</string>
+    <string name="settings_resource_storage_total">مجموع</string>
+    <string name="settings_resource_storage_note">فایل‌هایی که همراه برنامه هستند داخل بسته آن قرار دارند و اینجا شمرده نمی‌شوند. هر پروفایل فقط دسته‌هایی را نگه می‌دارد که قوانینش می‌خوانند.</string>
+    <string name="settings_resource_storage_app_data">همه داده‌های برنامه</string>
 </resources>

@@ -84,6 +84,18 @@ class SkipiApplication : Application(), SingletonImageLoader.Factory {
         // reconciler looks at them, otherwise an empty list would cancel scheduled work.
         stateStore.awaitReadyBlocking()
         AppSettingsPreferences(applicationContext).getOrCreateSubscriptionHwid()
+        // A downloaded update's APK is kept only until it is installed: each is a whole APK.
+        runCatching {
+            val pending = stateStore.state.value.availableAppUpdate?.takeIf { update ->
+                features.updater.AppReleaseVersions.isVersionNewer(
+                    currentVersionName = ProjectInfo.VERSION_NAME,
+                    currentVersionCode = ProjectInfo.VERSION_CODE,
+                    remoteVersionName = update.versionName,
+                    remoteVersionCode = update.versionCode,
+                )
+            }
+            features.updater.AppUpdateDownloader.pruneUpdateFiles(applicationContext, keep = pending)
+        }.onFailure { error -> features.logs.AppLog.warn("AppUpdate", "Could not delete old update files", error) }
         val retentionDays = stateStore.state.value.logRetentionDays
         AndroidLogcatRepository.initialize(applicationContext, retentionDays)
         AndroidCoreLogRepository.initialize(applicationContext, retentionDays)

@@ -63,6 +63,44 @@ class DesktopProxyHomeProjectionTest {
     }
 
     @Test
+    fun aSubscriptionGroupCarriesItsSectionsAndTheUsersEdits() {
+        val sections = listOf(features.subscription.SubscriptionSection(id = "yt", title = "YouTube", servers = listOf("YT *")))
+        val edits = features.subscription.SubscriptionSectionEdits(hidden = setOf("gov"))
+        val serverLibrary = DesktopServerLibrary(servers = listOf(storedServer(id = 11, remarks = "YT DE", subscriptionId = 2)))
+        val subscriptionLibrary = DesktopSubscriptionLibrary(
+            subscriptions = listOf(
+                DesktopStoredSubscription(
+                    id = 2,
+                    url = "https://work.example/sub",
+                    name = "Work",
+                    metadata = features.subscription.StoredSubscriptionMetadata(sections = sections),
+                    sectionEdits = edits,
+                ),
+            ),
+        )
+        val groupCatalog = DesktopProxyGroups.create(serverLibrary, subscriptionLibrary)
+        val decodedServers = serverLibrary.servers.map { stored -> stored to stored.decode().getOrNull() }
+        val projection = projectDesktopProxyHomeProjection(
+            groupCatalog = groupCatalog,
+            decodedServers = decodedServers,
+            subscriptionLibrary = subscriptionLibrary,
+            selectedServerId = null,
+            latencyByServerId = emptyMap(),
+            testingServerIds = emptySet(),
+            presentationFormatter = ProxyServerPresentationFormatter(groupNames = emptyMap(), labels = projectionTestPresentationLabels()),
+            presentationNodes = decodedServers.mapNotNull { (stored, server) ->
+                server?.let { ProxyServerPresentationNode(id = stored.id, groupId = stored.subscriptionId, server = it) }
+            },
+            refreshingSubscriptionIds = emptySet(),
+            pingingSubscriptionIds = emptySet(),
+        )
+
+        val group = projection.groups.single { it.subscription != null }
+        assertEquals(sections, group.sections)
+        assertEquals(edits, group.sectionEdits)
+    }
+
+    @Test
     fun projectionMatchesAndroidAllMembershipAndServerSearchAndSortFields() {
         val workServer = storedServer(
             id = 11,

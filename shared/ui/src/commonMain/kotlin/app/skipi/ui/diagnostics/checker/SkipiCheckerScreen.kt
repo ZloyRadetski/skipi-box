@@ -23,6 +23,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.QuestionMark
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.ui.graphics.vector.ImageVector
+import app.skipi.ui.components.SkipiIcon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +70,6 @@ import app.skipi.ui.resources.checker_column_direct
 import app.skipi.ui.resources.checker_column_vpn
 import app.skipi.ui.resources.checker_current_server
 import app.skipi.ui.resources.checker_details
-import app.skipi.ui.resources.checker_direct_score
 import app.skipi.ui.resources.checker_edit_lists
 import app.skipi.ui.resources.checker_failed
 import app.skipi.ui.resources.checker_find_server
@@ -123,6 +137,9 @@ fun SkipiCheckerScreen(
     /** Sites shown as tiles beside the services. */
     pinned: List<String>,
     onPin: (site: String, pinned: Boolean) -> Unit,
+    /** Services whose tiles the user took away. */
+    unpinnedServices: Set<String>,
+    onPinService: (id: String, pinned: Boolean) -> Unit,
 ) {
     DiagnosticsPageScaffold(
         title = stringResource(Res.string.checker_title),
@@ -149,7 +166,7 @@ fun SkipiCheckerScreen(
                         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             CheckerHeader(country ?: state.report?.country, currentServer, onCountry)
                             VerdictCard(state, onCheck, onStop)
-                            state.report?.let { report -> ServiceTiles(report, pinned, onFindServer, onPin) }
+                            state.report?.let { report -> ServiceTiles(report, pinned, unpinnedServices, onFindServer, onPin, onPinService) }
                             CheckerPrimaryButton(
                                 text = stringResource(Res.string.checker_find_server),
                                 onClick = { onFindServer(null) },
@@ -195,7 +212,7 @@ private fun CheckerHeader(country: CheckerCountry?, currentServer: String?, onCo
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box {
             Row(
@@ -216,7 +233,12 @@ private fun CheckerHeader(country: CheckerCountry?, currentServer: String?, onCo
                     fontWeight = FontWeight.Medium,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
-                Text("▾", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                SkipiIcon(
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    fallbackTint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(18.dp),
+                )
             }
             SkipiMenu(
                 expanded = choosing,
@@ -237,21 +259,34 @@ private fun CheckerHeader(country: CheckerCountry?, currentServer: String?, onCo
                 alignToAnchorStart = true,
             )
         }
-        Text(
-            text = if (currentServer != null) {
-                stringResource(Res.string.checker_current_server, currentServer)
-            } else {
-                stringResource(Res.string.checker_vpn_off)
-            },
-            fontSize = 13.sp,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        // The path the check takes: through the running server, or straight out when the tunnel is off.
+        Row(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                .heightIn(min = 40.dp)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatusDot(if (currentServer != null) SkipiTheme.colors.success else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Text(
+                text = if (currentServer != null) {
+                    stringResource(Res.string.checker_current_server, currentServer)
+                } else {
+                    stringResource(Res.string.checker_vpn_off)
+                },
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
+/** The verdict on the network: a ring with its sign, what it means, how each group of sites fared, and the check button. */
 @Composable
 private fun VerdictCard(state: ConnectionCheckState, onCheck: () -> Unit, onStop: () -> Unit) {
     val report = state.report
@@ -270,6 +305,24 @@ private fun VerdictCard(state: ConnectionCheckState, onCheck: () -> Unit, onStop
                     MiuixTheme.colorScheme.onSurface,
                 )
             }
+            val progress = state.progress
+            val icon = when {
+                state.running -> Icons.Rounded.NetworkCheck
+                report != null -> report.verdict.icon()
+                state.failure != null -> Icons.Rounded.Close
+                else -> Icons.Rounded.NetworkCheck
+            }
+            CheckerStatusRing(
+                icon = icon,
+                accent = if (state.running) SkipiTheme.colors.accent else color,
+                // Before the first answer the lists and the country are still being read: the ring waits empty.
+                fraction = when {
+                    state.running -> progress?.let { it.done.toFloat() / it.total.coerceAtLeast(1) } ?: 0f
+                    report != null || state.failure != null -> 1f
+                    else -> null
+                },
+            )
+            Spacer(Modifier.height(14.dp))
             Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = color, textAlign = TextAlign.Center)
             if (summary.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
@@ -279,36 +332,81 @@ private fun VerdictCard(state: ConnectionCheckState, onCheck: () -> Unit, onStop
                     lineHeight = 18.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 460.dp),
+                )
+            }
+            if (state.running && progress != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(Res.string.checker_checking, progress.done, progress.total),
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
             if (report != null && !state.running) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    report.scoreLine(),
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                )
+                Spacer(Modifier.height(16.dp))
+                GroupScores(report, Modifier.widthIn(max = 460.dp))
             }
-            Spacer(Modifier.height(16.dp))
-            val progress = state.progress
+            Spacer(Modifier.height(18.dp))
             if (state.running) {
-                // Before the first answer the lists and the country are still being read: the bar waits at the start.
-                CheckerProgressBar(progress?.let { it.done.toFloat() / it.total.coerceAtLeast(1) } ?: 0f)
-                if (progress != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(Res.string.checker_checking, progress.done, progress.total),
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
                 CheckerPrimaryButton(stringResource(Res.string.checker_stop), onStop, primary = false)
             } else {
                 CheckerPrimaryButton(stringResource(Res.string.checker_check), onCheck)
             }
         }
+    }
+}
+
+/** How many sites of each control group opened directly, a tile each. */
+@Composable
+private fun GroupScores(report: ConnectionReport, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(Res.string.checker_column_direct),
+            fontSize = 12.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (group in ControlGroup.entries) {
+                val score = report.scores[group] ?: GroupScore(0, 0)
+                ScoreTile(group.label(), score, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScoreTile(label: String, score: GroupScore, modifier: Modifier = Modifier) {
+    val color = when {
+        score.total == 0 -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+        score.reached == score.total -> SkipiTheme.colors.success
+        score.reached == 0 -> SkipiTheme.colors.error
+        else -> SkipiTheme.colors.warning
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            label,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "${score.reached}/${score.total}",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+        )
+        CheckerProgressBar(score.reached.toFloat() / score.total.coerceAtLeast(1), color = color)
     }
 }
 
@@ -342,15 +440,12 @@ private fun NetworkVerdict.color() = when (this) {
 }
 
 @Composable
-private fun ConnectionReport.scoreLine(): String {
-    fun score(group: ControlGroup) = scores[group] ?: GroupScore(0, 0)
-    val local = score(ControlGroup.Local)
-    val foreign = score(ControlGroup.Foreign)
-    val blocked = score(ControlGroup.Blocked)
-    return stringResource(
-        Res.string.checker_direct_score,
-        local.reached, local.total, foreign.reached, foreign.total, blocked.reached, blocked.total,
-    )
+private fun NetworkVerdict.icon(): ImageVector = when (this) {
+    NetworkVerdict.Open -> Icons.Rounded.Check
+    NetworkVerdict.Blacklist -> Icons.Rounded.Shield
+    NetworkVerdict.Whitelist -> Icons.Rounded.Lock
+    NetworkVerdict.NoInternet -> Icons.Rounded.WifiOff
+    NetworkVerdict.Unclear -> Icons.Rounded.QuestionMark
 }
 
 /** Two tiles a row; tapping one shows why it fails and offers a server where it works. */
@@ -358,14 +453,30 @@ private fun ConnectionReport.scoreLine(): String {
 private fun ServiceTiles(
     report: ConnectionReport,
     pinned: List<String>,
+    unpinnedServices: Set<String>,
     onFindServer: (String?) -> Unit,
     onPin: (String, Boolean) -> Unit,
+    onPinService: (String, Boolean) -> Unit,
 ) {
-    val tiles = checkerTiles(report, pinned)
+    val tiles = checkerTiles(report, pinned, unpinnedServices)
     if (tiles.isEmpty()) return
     var opened by remember(report) { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SmallTitle(stringResource(Res.string.checker_services_title), insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp))
+        Row(
+            Modifier.fillMaxWidth().padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SmallTitle(
+                stringResource(Res.string.checker_services_title),
+                modifier = Modifier.weight(1f),
+                insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            )
+            Text(
+                "${tiles.count { it.status == ServiceStatus.Available }}/${tiles.size}",
+                fontSize = 13.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
         tiles.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { tile ->
@@ -373,7 +484,12 @@ private fun ServiceTiles(
                         tile = tile,
                         selected = opened == tile.id,
                         onClick = { opened = if (opened == tile.id) null else tile.id },
-                        onUnpin = if (tile.unpinnable) ({ onPin(tile.id, false) }) else null,
+                        onUnpin = {
+                            when (tile.kind) {
+                                CheckerTileKind.Service -> onPinService(tile.id, false)
+                                CheckerTileKind.Site -> onPin(tile.id, false)
+                            }
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -384,9 +500,9 @@ private fun ServiceTiles(
     }
 }
 
-/** A tile; a pinned site's one offers to unpin it on a long press or a right click ([onUnpin] null for the others). */
+/** A tile: the first letter on the status colour, the name and the status; a long press or a right click unpins it. */
 @Composable
-private fun ServiceTile(tile: CheckerTile, selected: Boolean, onClick: () -> Unit, onUnpin: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun ServiceTile(tile: CheckerTile, selected: Boolean, onClick: () -> Unit, onUnpin: () -> Unit, modifier: Modifier = Modifier) {
     val color = tile.status.color()
     var menu by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -394,42 +510,59 @@ private fun ServiceTile(tile: CheckerTile, selected: Boolean, onClick: () -> Uni
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (selected) color.copy(alpha = 0.16f) else SkipiTheme.colors.surface)
-                .onSecondaryClick(enabled = onUnpin != null) { menu = true }
-                .combinedClickable(onClick = onClick, onLongClick = onUnpin?.let { { menu = true } })
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 14.dp),
+                .background(if (selected) color.copy(alpha = 0.14f) else SkipiTheme.colors.surface)
+                .onSecondaryClick { menu = true }
+                .combinedClickable(onClick = onClick, onLongClick = { menu = true })
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StatusDot(color)
-            Text(
-                tile.title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    tile.title.firstOrNull()?.uppercase().orEmpty(),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    tile.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    tile.status.label(),
+                    fontSize = 12.sp,
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        if (onUnpin != null) {
-            SkipiMenu(
-                expanded = menu,
-                onDismissRequest = { menu = false },
-                sections = listOf(
-                    SkipiMenuSection(
-                        listOf(
-                            SkipiMenuItem(
-                                title = stringResource(Res.string.checker_unpin),
-                                icon = SkipiMenuIcons.Unpin,
-                                onClick = onUnpin,
-                            ),
+        SkipiMenu(
+            expanded = menu,
+            onDismissRequest = { menu = false },
+            sections = listOf(
+                SkipiMenuSection(
+                    listOf(
+                        SkipiMenuItem(
+                            title = stringResource(Res.string.checker_unpin),
+                            icon = SkipiMenuIcons.Unpin,
+                            onClick = onUnpin,
                         ),
                     ),
                 ),
-                closeOnSelection = true,
-            )
-        }
+            ),
+            closeOnSelection = true,
+        )
     }
 }
 
@@ -498,12 +631,14 @@ private fun SiteDetails(
             if (sites.isEmpty()) continue
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             group.label(),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         ColumnLabel(stringResource(Res.string.checker_column_direct))
@@ -545,7 +680,7 @@ private fun SiteRow(site: SiteCheck, tunnel: Boolean) {
         Modifier
             .fillMaxWidth()
             .clickable { opened = !opened }
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 7.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -563,16 +698,23 @@ private fun SiteRow(site: SiteCheck, tunnel: Boolean) {
     }
 }
 
+/** A tick or a cross on its colour, centred in a result column. */
 @Composable
 private fun ResultMark(reached: Boolean) {
-    Text(
-        if (reached) "✓" else "✕",
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = if (reached) SkipiTheme.colors.success else SkipiTheme.colors.error,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.width(ResultColumnWidth),
-    )
+    val color = if (reached) SkipiTheme.colors.success else SkipiTheme.colors.error
+    Box(Modifier.width(ResultColumnWidth), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(22.dp).clip(CircleShape).background(color.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            SkipiIcon(
+                imageVector = if (reached) Icons.Rounded.Check else Icons.Rounded.Close,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
 }
 
 private val ResultColumnWidth = 72.dp

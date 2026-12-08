@@ -15,6 +15,7 @@ import features.logs.AppLog
 import engine.xray.XrayConfigRequest
 import engine.xray.XraySpeedTestConfigFactory
 import engine.xray.initializeAndroidXrayCoreEnvironment
+import features.resources.geo.prepareGeoFilesForCore
 import features.resources.runtime.prepareXrayResourceFilePaths
 import features.resources.runtime.XrayResourceFileScope
 import engine.xray.prepareXrayCoreLogPaths
@@ -80,6 +81,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
 import utils.runCatchingCancellable
+import features.resources.resourceFileScope
 
 private val dnsDispatcher = Dispatchers.IO.limitedParallelism(32)
 // Bounded thread pool: avoids spinning up thousands of native threads when
@@ -111,10 +113,7 @@ internal class AndroidProxyLatencyTester(
     private val appContext = context.applicationContext
     private fun xrayDataDir(appState: AppState): String {
         val scope = appState.activeTrafficConfig()?.let { config ->
-            XrayResourceFileScope(
-                trafficConfigId = config.id,
-                resourceFileSource = config.resourceSettings.source,
-            )
+            config.resourceFileScope()
         }
         val resourceFilePaths = appContext.prepareXrayResourceFilePaths(scope = scope)
         appContext.initializeAndroidXrayCoreEnvironment(resourceFilePaths.dataDir)
@@ -633,6 +632,8 @@ internal class AndroidProxyLatencyTester(
             runBoundedNativeProbe(httpPingExecutor, nativeProbeSlots) {
                 val millis = runCatching {
                     val configJson = XraySpeedTestConfigFactory.buildXraySpeedTestConfig(request)
+                    // A probe's DNS may read geo categories too: the folder must hold them.
+                    request.dataDir?.takeIf(String::isNotBlank)?.let { prepareGeoFilesForCore(java.io.File(it), configJson) }
                     Skipicore.measureOutboundDelay(configJson, pingUrl)
                 }.onSuccess { delay ->
                     AppLog.debug(LogTag, "Real connection latency test serverId=$serverId result=${delay}ms")

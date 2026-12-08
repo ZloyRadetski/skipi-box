@@ -5,6 +5,7 @@ package app.skipi.desktop
 
 import kotlin.concurrent.withLock
 import java.nio.file.Path
+import features.resources.geo.prepareGeoFilesForCore
 import platform.TunnelTraffic
 import platform.aggregateCoreInboundTraffic
 import platform.parseCoreTrafficSnapshot
@@ -172,6 +173,13 @@ internal class DesktopCoreController(
         val core = loadNative(runtime)
         check(core.apiVersion == DesktopCoreApiVersion) {
             "Unsupported SKIPI Core desktop ABI ${core.apiVersion}; expected $DesktopCoreApiVersion"
+        }
+        // The profile's geo files hold only the categories this config reads, cut from their shared sources.
+        assetsDirectory?.let { directory ->
+            prepareGeoFilesForCore(directory.toFile(), configJson)?.let { prepared ->
+                if (prepared.rebuilt.isNotEmpty()) DesktopLogger.info("CoreController", "Geo files cut for this start: ${prepared.rebuilt.joinToString()}")
+                if (prepared.unavailable.isNotEmpty()) DesktopLogger.warn("CoreController", "Geo sources not available: ${prepared.unavailable.joinToString()}")
+            }
         }
         core.initializeAssets(assetsDirectory?.toString() ?: runtime.directory.toString())
         val handle = if (hev != null) {

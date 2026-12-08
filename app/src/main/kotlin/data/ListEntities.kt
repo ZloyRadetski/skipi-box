@@ -3,6 +3,10 @@
 
 package data
 
+import features.subscription.decodeStoredSubscriptionSectionEdits
+import features.subscription.decodeStoredSubscriptionSections
+import features.subscription.encodeStoredSubscriptionSectionEdits
+import features.subscription.encodeStoredSubscriptionSections
 import androidx.room.Entity
 import androidx.room.ColumnInfo
 import androidx.room.Index
@@ -47,6 +51,12 @@ internal data class SubscriptionGroupEntity(
     @ColumnInfo(defaultValue = "1") val notifyOnExpiry: Boolean = true,
     @ColumnInfo(defaultValue = "''") val customExpiryReminders: String = "",
     @ColumnInfo(defaultValue = "''") val deviceHeaders: String = "",
+    /** The provider's sections, see [encodeStoredSubscriptionSections]. */
+    @ColumnInfo(defaultValue = "''") val sections: String = "",
+    /** The user's changes to them, see [encodeStoredSubscriptionSectionEdits]. */
+    @ColumnInfo(defaultValue = "''") val sectionEdits: String = "",
+    /** The provider's spare address of the subscription. */
+    @ColumnInfo(defaultValue = "''") val fallbackUrl: String = "",
 ) {
     fun toState(): SubscriptionGroupState {
         return SubscriptionGroupState(
@@ -77,6 +87,9 @@ internal data class SubscriptionGroupEntity(
             customExpiryReminders = customExpiryReminders.takeIf { it.isNotBlank() }
                 ?.split(";")
                 ?.mapNotNull { SubscriptionExpiryReminder.fromSerializedStringOrNull(it) },
+            sections = decodeStoredSubscriptionSections(sections),
+            sectionEdits = decodeStoredSubscriptionSectionEdits(sectionEdits),
+            fallbackUrl = fallbackUrl,
         )
     }
 
@@ -109,6 +122,9 @@ internal data class SubscriptionGroupEntity(
                 trafficExpireAtSeconds = group.trafficExpireAtSeconds,
                 notifyOnExpiry = group.notifyOnExpiry,
                 customExpiryReminders = group.customExpiryReminders?.joinToString(";") { it.toSerializedString() }.orEmpty(),
+                sections = encodeStoredSubscriptionSections(group.sections),
+                sectionEdits = encodeStoredSubscriptionSectionEdits(group.sectionEdits),
+                fallbackUrl = group.fallbackUrl,
             )
         }
     }

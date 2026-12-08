@@ -3,6 +3,9 @@
 
 package app.skipi.desktop
 
+import features.subscription.SubscriptionSection
+import features.subscription.SubscriptionSectionEdits
+import features.subscription.SubscriptionServerMove
 import features.backup.AppBackupWarning
 import features.backup.decodeAppBackup
 import features.backup.encodeAppBackup
@@ -97,6 +100,28 @@ class DesktopBackupTest {
         val restored = roundTrip(userData()).userData.subscriptions.subscriptions
         assertEquals("on", restored.single { it.url == "https://seven.example/sub" }.deviceHeaders)
         assertEquals("", restored.single { it.url == "https://one.example/sub" }.deviceHeaders)
+    }
+
+    @Test
+    fun sectionsAndTheUsersSectionEditsSurviveBackupAndRestore() {
+        val sections = listOf(SubscriptionSection(id = "yt", title = "YouTube", icon = "youtube", servers = listOf("YT *")))
+        val edits = SubscriptionSectionEdits(hidden = setOf("yt"), moves = listOf(SubscriptionServerMove(5, "YT DE", "")))
+        val data = userData().let { data ->
+            data.copy(
+                subscriptions = data.subscriptions.copy(
+                    subscriptions = data.subscriptions.subscriptions.map { subscription ->
+                        if (subscription.url != "https://seven.example/sub") subscription
+                        else subscription.copy(metadata = subscription.metadata.copy(sections = sections, fallbackUrl = "https://backup.example.net/s"), sectionEdits = edits)
+                    },
+                ),
+            )
+        }
+
+        val restored = roundTrip(data).userData.subscriptions.subscriptions.single { it.url == "https://seven.example/sub" }
+
+        assertEquals(sections, restored.metadata.sections)
+        assertEquals(edits, restored.sectionEdits)
+        assertEquals("https://backup.example.net/s", restored.metadata.fallbackUrl)
     }
 
     @Test

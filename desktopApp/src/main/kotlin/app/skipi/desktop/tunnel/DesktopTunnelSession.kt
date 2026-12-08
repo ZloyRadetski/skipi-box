@@ -57,6 +57,12 @@ internal class DesktopTunnelSession(
 ) {
     private lateinit var tunnel: DesktopTunnelController
 
+    /**
+     * Runs before every connect: waits for the provider geo files the profile needs and nothing serves yet (the
+     * banner shows their progress). Its failure does not stop the connect.
+     */
+    var beforeConnect: suspend () -> Unit = {}
+
     var coreState by mutableStateOf(coreController.state())
     var coreMessage by mutableStateOf("")
     var desiredRunning by mutableStateOf(coreState.isRunning)
@@ -250,6 +256,7 @@ internal class DesktopTunnelSession(
                 return
             }
             withContext(Dispatchers.IO) {
+                runCatching { beforeConnect() }
                 tunnel.connect(TunnelConnectRequest(selectedProfileId))
             }.onSuccess {
                 coreState = readCoreState()
@@ -420,6 +427,7 @@ internal class DesktopTunnelSession(
                         coreMessage = desktopText(Res.string.desktop_core_connecting)
                         DesktopLogger.info("Tunnel", "Connecting to profile $profileId")
                         withContext(Dispatchers.IO) {
+                            runCatching { beforeConnect() }
                             tunnel.connect(TunnelConnectRequest(profileId))
                         }.onSuccess {
                             coreState = readCoreState()

@@ -6,6 +6,7 @@ package app.skipi.ui.subscription
 import app.skipi.app.model.SubscriptionRecord
 import features.subscription.DefaultSubscriptionGroupId
 import features.subscription.SubscriptionExpiryReminder
+import features.subscription.SubscriptionSectionEdits
 
 /** UI projection of an app subscription group; contains no persistence or platform types. */
 data class SubscriptionGroupUiState(
@@ -34,6 +35,8 @@ data class SubscriptionGroupUiState(
     val trafficExpireAtSeconds: Long = -1L,
     val notifyOnExpiry: Boolean = true,
     val customExpiryReminders: List<SubscriptionExpiryReminder>? = null,
+    /** Sections show as the provider sends them; see [SubscriptionSectionEdits.followProvider]. */
+    val followProviderSections: Boolean = true,
 )
 
 /**
@@ -71,6 +74,7 @@ fun SubscriptionRecord.toSubscriptionGroupUiState(defaultGroupName: String): Sub
         trafficExpireAtSeconds = fetchedMetadata?.takeIf { it.userInfoReceived }?.trafficExpireAtSeconds ?: -1L,
         notifyOnExpiry = notifyOnExpiry,
         customExpiryReminders = customExpiryReminders,
+        followProviderSections = sectionEdits.followProvider,
     )
 }
 
@@ -98,6 +102,8 @@ fun SubscriptionGroupUiState.toSubscriptionRecord(
     lastUpdatedAtMillis = existing?.lastUpdatedAtMillis,
     notifyOnExpiry = notifyOnExpiry,
     customExpiryReminders = customExpiryReminders,
+    // Only the switch: saving merges it into the stored changes, which the editor never holds.
+    sectionEdits = SubscriptionSectionEdits(followProvider = followProviderSections),
 )
 
 data class SubscriptionProviderPresentation(

@@ -123,6 +123,47 @@ class ProxyHomeAndroidInputTest {
     }
 
     @Test
+    fun aSubscriptionGroupCarriesItsSectionsAndTheUsersEdits() {
+        val sections = listOf(features.subscription.SubscriptionSection(id = "yt", title = "YouTube", servers = listOf("YT *")))
+        val edits = features.subscription.SubscriptionSectionEdits(hidden = setOf("gov"))
+        val workGroup = SubscriptionGroupState(
+            id = 2,
+            name = "Work",
+            url = "https://example.com/work",
+            userAgent = "",
+            updateInterval = "",
+            enabled = true,
+            sections = sections,
+            sectionEdits = edits,
+        )
+        val state = AppState(
+            subscriptionGroups = listOf(workGroup),
+            proxyServers = listOf(
+                ProxyServerState(id = 5, server = VLESS(remarks = "YT DE", id = "u", server = "de.example", port = "443"), groupId = 2),
+            ),
+        )
+        val groups = proxyServerListGroups(
+            state = state.toProxyServerListState(),
+            selectedGroupId = 2,
+            searchValue = "",
+            allGroupName = "All",
+            defaultGroupName = "Manual",
+            autoBalancerGroupName = "Auto balancers",
+        )
+
+        val input = state.toProxyHomeInput(
+            groupState = groups,
+            tunnelSnapshot = TunnelSnapshot(phase = TunnelPhase.Disconnected),
+            tunnelBusy = false,
+            isTestingLatency = false,
+        )
+
+        val group = input.groups.single { it.id == "2" }
+        kotlin.test.assertEquals(sections, group.sections)
+        kotlin.test.assertEquals(edits, group.sectionEdits)
+    }
+
+    @Test
     fun legacyConnectionDisplayModeSelectsTheLegacyWidget() {
         val state = AppState(connectionDisplayMode = ConnectionDisplayModeLegacy)
         val groups = proxyServerListGroups(

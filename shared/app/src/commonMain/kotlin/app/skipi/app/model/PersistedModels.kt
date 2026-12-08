@@ -3,6 +3,7 @@
 
 package app.skipi.app.model
 
+import features.subscription.SubscriptionSectionEdits
 import features.multilink.MultilinkSettings
 import features.updater.AppUpdateChannel
 import features.networkautomation.model.NetworkAutomationRule
@@ -249,6 +250,8 @@ data class SubscriptionRecord(
     val lastUpdatedAtMillis: Long? = null,
     val notifyOnExpiry: Boolean,
     val customExpiryReminders: List<SubscriptionExpiryReminder>?,
+    /** The user's changes to the provider's sections; the provider's own are in [metadata]. */
+    val sectionEdits: SubscriptionSectionEdits = SubscriptionSectionEdits(),
 )
 
 /**

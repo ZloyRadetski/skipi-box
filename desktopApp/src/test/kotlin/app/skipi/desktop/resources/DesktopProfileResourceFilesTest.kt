@@ -53,38 +53,33 @@ class DesktopProfileResourceFilesTest {
     }
 
     @Test
-    fun snapshotUsesTheSuppliedProfileIdAndKeepsItsFilesSeparateFromAnotherProfile() = withXrayRoot { root ->
+    fun aPickedGeoFileIsTheSourceOfItsOwnProfileOnly() = withXrayRoot { root ->
         val files = DesktopProfileResourceFiles(xrayRootDir = root)
         val requested = profile(id = 7, source = ResourceFileSourceRoscomvpnGithub)
         val other = profile(id = 12, source = ResourceFileSourceRoscomvpnGithub)
         val requestedSnapshot = files.snapshot(requested)
         val otherSnapshot = files.snapshot(other)
 
-        requestedSnapshot.replace(ResourceFileKind.GeoIp) { "requested-profile".encodeToByteArray().inputStream() }
+        requestedSnapshot.replace(ResourceFileKind.GeoIp) { testGeoDat("REQUESTED").inputStream() }
 
         assertEquals(root.resolve("profiles/7/geoip.dat"), requestedSnapshot.file(ResourceFileKind.GeoIp))
         assertEquals(root.resolve("profiles/12/geoip.dat"), otherSnapshot.file(ResourceFileKind.GeoIp))
-        assertEquals("requested-profile", requestedSnapshot.file(ResourceFileKind.GeoIp).readText())
-        assertFalse(otherSnapshot.file(ResourceFileKind.GeoIp).exists())
+        assertEquals(listOf("requested"), files.geoLibrary().profile(requestedSnapshot.dataDir).codes("geoip.dat"))
+        assertEquals(emptyList(), files.geoLibrary().profile(otherSnapshot.dataDir).codes("geoip.dat"))
     }
 
     @Test
-    fun successfulReplacementReplacesExistingBytesAndEmptyReplacementPreservesThem() = withXrayRoot { root ->
-        val snapshot = DesktopProfileResourceFiles(xrayRootDir = root).snapshot(profile(id = 3))
-        val target = snapshot.file(ResourceFileKind.GeoSite).apply {
-            parentFile?.mkdirs()
-            writeText("before")
-        }
+    fun aPickedFileThatIsNoGeoFileOrEmptyIsRefusedAndThePreviousOneStays() = withXrayRoot { root ->
+        val files = DesktopProfileResourceFiles(xrayRootDir = root)
+        val snapshot = files.snapshot(profile(id = 3))
 
-        snapshot.replace(ResourceFileKind.GeoSite) { "after".encodeToByteArray().inputStream() }
-        val emptyError = runCatching {
-            snapshot.replace(ResourceFileKind.GeoSite) { byteArrayOf().inputStream() }
-        }.exceptionOrNull()
+        snapshot.replace(ResourceFileKind.GeoSite) { testGeoDat("AFTER").inputStream() }
+        val junkError = runCatching { snapshot.replace(ResourceFileKind.GeoSite) { "after".encodeToByteArray().inputStream() } }.exceptionOrNull()
+        val emptyError = runCatching { snapshot.replace(ResourceFileKind.GeoSite) { byteArrayOf().inputStream() } }.exceptionOrNull()
 
-        assertEquals("after", target.readText())
+        assertTrue(junkError is IllegalStateException)
         assertTrue(emptyError is IllegalStateException)
-        assertFalse(java.io.File(target.parentFile, "${target.name}.replace.tmp").exists())
-        assertEquals("after", target.readText())
+        assertEquals(listOf("after"), files.geoLibrary().profile(snapshot.dataDir).codes("geosite.dat"))
     }
 
     @Test

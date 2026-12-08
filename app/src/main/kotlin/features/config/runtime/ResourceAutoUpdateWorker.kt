@@ -11,7 +11,9 @@ import features.resources.resourceFileUpdateOptions
 import features.resources.resourceFileUpdateSource
 import features.resources.runtime.AndroidResourceFileRepository
 import features.resources.runtime.XrayResourceFileScope
+import features.resources.runtime.prebuildProfileGeoFiles
 import utils.runCatchingCancellable
+import features.resources.resourceFileScope
 
 internal class ResourceAutoUpdateWorker(
     appContext: Context,
@@ -30,10 +32,7 @@ internal class ResourceAutoUpdateWorker(
         }
         return runCatchingCancellable {
             val resourceSettings = config.resourceSettings
-            val scope = XrayResourceFileScope(
-                trafficConfigId = config.id,
-                resourceFileSource = resourceSettings.source,
-            )
+            val scope = config.resourceFileScope()
             val options = state.resourceFileUpdateOptions(resourceSettings.userAgent)
             val source = resourceSettings.resourceFileUpdateSource()
             val repository = AndroidResourceFileRepository(application.applicationContext)
@@ -43,6 +42,8 @@ internal class ResourceAutoUpdateWorker(
                 options = options,
                 customResourceFiles = resourceSettings.customFiles,
             )
+            // A new version is cut now, not on the next Connect.
+            application.applicationContext.prebuildProfileGeoFiles(scope, config.rawConfig)
             Result.success()
         }.getOrElse {
             Result.retry()

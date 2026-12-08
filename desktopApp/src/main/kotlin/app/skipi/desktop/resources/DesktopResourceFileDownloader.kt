@@ -4,6 +4,8 @@
 package app.skipi.desktop
 
 import features.resources.runtime.JvmResourceFileDownloader
+import features.resources.runtime.ResourceFileDownloadResult
+import features.resources.runtime.ResourceFileValidators
 import java.io.File
 import java.io.OutputStream
 
@@ -23,8 +25,7 @@ internal class DesktopResourceFileDownloader(
         target: File,
         proxy: DesktopSubscriptionSocksProxy? = null,
         userAgent: String? = null,
+        validators: ResourceFileValidators? = null,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ) {
-        downloader.download(url, target, proxy?.toEndpoint(), userAgent, onProgress)
-    }
+    ): ResourceFileDownloadResult = downloader.download(url, target, proxy?.toEndpoint(), userAgent, validators, onProgress)
 }

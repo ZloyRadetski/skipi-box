@@ -8,6 +8,7 @@ import app.AppState
 import features.config.TrafficConfigState
 import features.resources.runtime.XrayResourceFileScope
 import features.resources.runtime.xrayResourceFilesDir
+import features.resources.resourceFileScope
 
 /** Android file and profile-scope adapter for the portable routing suggestion rules. */
 object RoutingSuggestionsProvider {
@@ -77,9 +78,6 @@ object RoutingSuggestionsProvider {
 
     private fun TrafficConfigState?.resourceFileScopeOrNull(): XrayResourceFileScope? =
         this?.let { profile ->
-            XrayResourceFileScope(
-                trafficConfigId = profile.id,
-                resourceFileSource = profile.resourceSettings.source,
-            )
+            profile.resourceFileScope()
         }
 }

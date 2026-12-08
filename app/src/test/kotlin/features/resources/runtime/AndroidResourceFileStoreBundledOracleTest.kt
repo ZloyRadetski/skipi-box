@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 class AndroidResourceFileStoreBundledOracleTest {
 
     @Test
-    fun v2FlyAssetsRestoreAllNonCoreFilesAndCommitTheProfileSourceMarker() = withFilesContext { context ->
+    fun v2FlyAssetsServeEveryGeoFileWithoutCopiesAndCommitTheProfileSourceMarker() = withFilesContext { context ->
         val store = AndroidResourceFileStore(context, scope(trafficConfigId = 21, source = ResourceFileSourceV2FlyGithub))
 
         val paths = store.preparePaths(
@@ -38,11 +38,14 @@ class AndroidResourceFileStoreBundledOracleTest {
         )
 
         assertEquals(store.dataDir.absolutePath, paths.dataDir)
-        builtInKinds.forEach { kind ->
-            val target = store.file(kind)
-            assertTrue("${kind.fileName} should be restored from the packaged V2Fly asset", target.isFile)
-            assertTrue("${kind.fileName} should be nonempty after XZ decompression", target.length() > 0L)
+        // Geo files are read from the packaged assets through the shared library, never copied in whole.
+        val geo = context.geoLibrary().profile(store.dataDir)
+        geoKinds.forEach { kind ->
+            assertTrue("${kind.fileName} should be served by the packaged V2Fly asset", geo.isAvailable(kind.fileName))
+            assertTrue("${kind.fileName} should list its categories", geo.codes(kind.fileName).isNotEmpty())
+            assertFalse("${kind.fileName} is not copied whole", store.file(kind).exists())
         }
+        textKinds.forEach { kind -> assertTrue("${kind.fileName} should be restored", store.file(kind).length() > 0L) }
         assertEquals("1", File(store.dataDir, ResourceSourceMarkerFileName).readText())
         assertTrue(store.file(ResourceFileKind.XrayCore).parentFile!!.isDirectory)
     }
@@ -56,15 +59,11 @@ class AndroidResourceFileStoreBundledOracleTest {
             restoreAfterPackageUpdate = false,
         )
 
-        val geoIpOnlyCnPrivate = store.file(ResourceFileKind.GeoIpOnlyCnPrivate)
-        assertFalse(geoIpOnlyCnPrivate.exists())
+        // Every preset reads the CN/private list of the V2Fly bundle.
         assertEquals("4", File(store.dataDir, ResourceSourceMarkerFileName).readText())
-        listOf(
-            ResourceFileKind.GeoIp,
-            ResourceFileKind.GeoSite,
-            ResourceFileKind.DirectCidrIpv4,
-            ResourceFileKind.DirectCidrIpv6,
-        ).forEach { kind ->
+        val geo = context.geoLibrary().profile(store.dataDir)
+        geoKinds.forEach { kind -> assertTrue("${kind.fileName} should be served by the bundle", geo.isAvailable(kind.fileName)) }
+        textKinds.forEach { kind ->
             assertTrue("${kind.fileName} should be restored from the provider bundle", store.file(kind).length() > 0L)
         }
     }
@@ -130,5 +129,7 @@ class AndroidResourceFileStoreBundledOracleTest {
         const val ResourceSourceMarkerFileName = ".resource-source"
         const val LegacyMigrationMarkerFileName = ".profile-resources-migrated-v1"
         val builtInKinds = ResourceFileKind.entries.filter { it != ResourceFileKind.XrayCore }
+        val geoKinds = listOf(ResourceFileKind.GeoIp, ResourceFileKind.GeoSite, ResourceFileKind.GeoIpOnlyCnPrivate)
+        val textKinds = listOf(ResourceFileKind.DirectCidrIpv4, ResourceFileKind.DirectCidrIpv6)
     }
 }

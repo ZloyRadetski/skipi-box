@@ -145,6 +145,9 @@ fun SubscriptionGroupEditorDialog(
     var notifyOnExpiry by remember(show, group?.id) {
         mutableStateOf(group?.notifyOnExpiry ?: true)
     }
+    var followProviderSections by remember(show, group?.id) {
+        mutableStateOf(group?.followProviderSections ?: true)
+    }
     var useCustomReminders by remember(show, group?.id) {
         mutableStateOf(group?.customExpiryReminders != null)
     }
@@ -194,6 +197,7 @@ fun SubscriptionGroupEditorDialog(
             autoOverrideRules = autoOverrideRules,
             notifyOnExpiry = notifyOnExpiry,
             customExpiryReminders = if (useCustomReminders) customReminders else null,
+            followProviderSections = followProviderSections,
         ) ?: SubscriptionGroupUiState(
                 id = nextGroupId,
                 name = name.trim().ifBlank { unnamedGroupName },
@@ -208,6 +212,7 @@ fun SubscriptionGroupEditorDialog(
                 enabled = true,
                 notifyOnExpiry = notifyOnExpiry,
                 customExpiryReminders = if (useCustomReminders) customReminders else null,
+                followProviderSections = followProviderSections,
             )
         onSave(savedGroup, group == null)
         onDismissRequest()
@@ -228,6 +233,7 @@ fun SubscriptionGroupEditorDialog(
             deviceHeadersChoice != SubscriptionDeviceHeadersMode.fromSerialized(group?.deviceHeaders) ||
             autoOverrideRules != (group?.autoOverrideRules ?: true) ||
             notifyOnExpiry != (group?.notifyOnExpiry ?: true) ||
+            followProviderSections != (group?.followProviderSections ?: true) ||
             (if (useCustomReminders) customReminders else null) != group?.customExpiryReminders
 
     val askingDismiss = unsavedChangesBack(
@@ -357,6 +363,14 @@ fun SubscriptionGroupEditorDialog(
                             )
                         }
                         if (hasUrl) {
+                            SubscriptionOptionsCard {
+                                SwitchPreference(
+                                    title = stringResource(Res.string.subscription_follow_provider_sections),
+                                    summary = stringResource(Res.string.subscription_follow_provider_sections_summary),
+                                    checked = followProviderSections,
+                                    onCheckedChange = { followProviderSections = it },
+                                )
+                            }
                             TextField(
                                 state = rememberTextFieldState(initialText = ageSecretKey),
                                 inputTransformation = InputTransformation {

@@ -168,6 +168,7 @@ internal fun DesktopProxyHome(
     onDeleteAllServers: ((Set<Int>) -> Unit)? = null,
     onDeleteServers: ((Set<Int>) -> Unit)? = null,
     onSetServersPinned: ((Set<Int>, Boolean) -> Unit)? = null,
+    onSetSectionEdits: ((Int, features.subscription.SubscriptionSectionEdits) -> Unit)? = null,
     onCancelLatencyTests: (() -> Unit)? = null,
     onTestConnection: ((Int) -> Unit)? = null,
     onPrepareSubscription: suspend (DesktopSubscriptionInstallUri) -> Result<String>,
@@ -359,6 +360,7 @@ internal fun DesktopProxyHome(
         onRestartService = onRestartService,
         onResetTunnel = onResetTunnel,
         onDeleteAllServers = onDeleteAllServers,
+        onSetSectionEdits = onSetSectionEdits,
     )
     val availableActions = desktopProxyHomeAvailableActions(
         capabilityActions = desktopCapabilities.actions,
@@ -540,6 +542,7 @@ internal fun DesktopProxyHome(
         onDeleteServers = onDeleteServers,
         onSetServersPinned = onSetServersPinned,
         pinnedServerIds = serverLibrary.pinnedServerIds,
+        onSetSectionEdits = onSetSectionEdits,
         onCancelLatencyTests = { homeLatencyCoordinator.cancel() },
         onTestConnection = onTestConnection,
         onConfirmToolDeletion = { tool -> pendingToolDeletion = tool },

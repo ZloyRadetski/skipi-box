@@ -3,6 +3,7 @@
 
 package app.skipi.app.subscription
 
+import features.subscription.withFollowProvider
 import app.skipi.app.model.ProxyServerCatalog
 import app.skipi.app.model.ProxyServerRecord
 import app.skipi.app.model.SubscriptionCatalog
@@ -91,6 +92,8 @@ object SubscriptionCatalogOperations {
             builtIn = current.builtIn,
             metadata = current.metadata,
             lastUpdatedAtMillis = current.lastUpdatedAtMillis,
+            // The editor holds only the "provider's layout" switch: the section changes are the stored ones.
+            sectionEdits = current.sectionEdits.withFollowProvider(subscription.sectionEdits.followProvider),
         )
         val nextCatalog = upsert(catalog, saved)
         val nextProxyCatalog = updateLinkedCustomOverrides(proxyCatalog, saved)
@@ -177,4 +180,13 @@ private fun positiveIncrementSaturated(value: Int): Int = when {
     value >= Int.MAX_VALUE -> Int.MAX_VALUE
     value < 0 -> 1
     else -> value + 1
+}
+
+/** The user's section changes for one subscription; the catalog is unchanged when it is not there. */
+fun app.skipi.app.model.SubscriptionCatalog.withSectionEdits(
+    subscriptionId: Int,
+    edits: features.subscription.SubscriptionSectionEdits,
+): app.skipi.app.model.SubscriptionCatalog {
+    if (subscriptions.none { it.id == subscriptionId }) return this
+    return copy(subscriptions = subscriptions.map { if (it.id == subscriptionId) it.copy(sectionEdits = edits) else it })
 }

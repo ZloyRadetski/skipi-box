@@ -10,4 +10,6 @@ data class SubscriptionServerImportResult(
     val urlCount: Int,
     val servers: List<ProxyServer<*>>,
     val rejectedUrlCount: Int,
+    /** Sections the payload itself describes (Mihomo `proxy-groups`); null when it describes none. */
+    val sections: List<SubscriptionSection>? = null,
 )

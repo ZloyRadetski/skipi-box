@@ -34,6 +34,7 @@ import features.proxy.server.model.Custom
 import system.toAndroidUserId
 import java.io.File
 import kotlinx.serialization.json.JsonObject
+import features.resources.resourceFileScope
 
 
 internal data class ActiveAmneziaWgBridge(
@@ -100,10 +101,7 @@ internal object VpnXrayConfigFactory {
         )
         val coreLogPaths = context.prepareXrayCoreLogPaths()
         val resourceScope = appState.activeTrafficConfig()?.let { config ->
-            XrayResourceFileScope(
-                trafficConfigId = config.id,
-                resourceFileSource = config.resourceSettings.source,
-            )
+            config.resourceFileScope()
         }
         val resourceFilePaths = context.prepareXrayResourceFilePaths(scope = resourceScope)
         appState.validateXrayExternalRoutingResources(resourceFilePaths.dataDir)

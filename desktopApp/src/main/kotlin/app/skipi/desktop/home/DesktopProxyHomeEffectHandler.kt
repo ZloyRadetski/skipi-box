@@ -90,6 +90,8 @@ internal class DesktopProxyHomeEffectContext(
     val onDeleteServers: ((Set<Int>) -> Unit)? = null,
     val onSetServersPinned: ((Set<Int>, Boolean) -> Unit)? = null,
     val pinnedServerIds: Set<Int> = emptySet(),
+    /** Keeps the user's section changes for a subscription, by its id. */
+    val onSetSectionEdits: ((Int, features.subscription.SubscriptionSectionEdits) -> Unit)? = null,
     val onTestServer: ((String) -> Result<Unit>)? = null,
     val onCancelLatencyTests: (() -> Unit)? = null,
     val onTestConnection: ((Int) -> Unit)? = null,
@@ -173,6 +175,15 @@ internal class DesktopProxyHomeEffectContext(
         } ?: unsupported(desktopText(Res.string.desktop_home_clear_list_not_connected))
         is ProxyHomeEffect.SetServersPinned -> invoke {
             onSetServersPinned?.invoke(effect.serverIds.mapNotNullTo(linkedSetOf()) { it.toIntOrNull() }, effect.pinned)
+        }
+        is ProxyHomeEffect.SetSectionEdits -> {
+            val subscriptionId = effect.groupId.removePrefix("subscription:").takeIf { it != effect.groupId }?.toIntOrNull()
+            val save = onSetSectionEdits
+            if (subscriptionId == null || save == null) {
+                unsupported(desktopText(Res.string.desktop_home_subscription_not_found))
+            } else {
+                invoke { save(subscriptionId, effect.edits) }
+            }
         }
         is ProxyHomeEffect.ShowServerQr -> showServerQr(effect.id)
         is ProxyHomeEffect.CopyServer -> effect.id.toIntOrNull()?.let { id ->

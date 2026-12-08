@@ -25,6 +25,8 @@ class ServerRowMenuTest {
         busy: Set<ProxyHomeActionId> = emptySet(),
         sort: ProxyHomeSortMode = ProxyHomeSortMode.Default,
         search: String = "",
+        sectionsShown: Boolean = false,
+        sectionsEditable: Boolean = false,
     ) = ServerRowContext(
         sortMode = sort,
         searchQuery = search,
@@ -32,6 +34,8 @@ class ServerRowMenuTest {
         busyActions = busy,
         availableCopyFormats = setOf(ProxyHomeCopyFormat.Url, ProxyHomeCopyFormat.QrCode),
         displayOptions = ProxyHomeDisplayOptions(),
+        sectionsShown = sectionsShown,
+        sectionsEditable = sectionsEditable,
     )
 
     @Test
@@ -90,5 +94,57 @@ class ServerRowMenuTest {
         assertEquals(true, offered(ProxyHomeActionId.TestVisibleServers))
         assertEquals(true, offered(ProxyHomeActionId.PinServer))
         assertEquals(false, offered(ProxyHomeActionId.EditServer))
+    }
+
+    @Test
+    fun aServerOfASubscriptionWhoseSectionsCanBeEditedCanBeMovedToASection() {
+        assertEquals(true, "move-to-section" in serverMenuActionIds(server, context(sectionsEditable = true), 1, 3))
+        assertEquals(false, "move-to-section" in serverMenuActionIds(server, context(), 1, 3))
+        val withoutRight = context(actions = ProxyHomeActionId.entries.toSet() - ProxyHomeActionId.EditSections, sectionsEditable = true)
+        assertEquals(false, "move-to-section" in serverMenuActionIds(server, withoutRight, 1, 3))
+    }
+
+    @Test
+    fun inSectionsAServerMovesPastItsNeighboursInItsOwnSectionOnly() {
+        val sections = context(sectionsShown = true, sectionsEditable = true)
+        val moves = { neighbors: ServerNeighbors? ->
+            serverMenuActionIds(server, sections, 5, 9, neighbors).filter { it.startsWith("move-") && it != "move-to-section" }
+        }
+
+        assertEquals(listOf("move-up", "move-down"), moves(ServerNeighbors(above = "6", below = "8")))
+        assertEquals(listOf("move-down"), moves(ServerNeighbors(above = null, below = "8")))
+        assertEquals(emptyList(), moves(ServerNeighbors(above = null, below = null)))
+        assertEquals(emptyList(), moves(null))
+    }
+
+    @Test
+    fun inSectionsMovingNeedsTheDefaultSortNoSearchAndReordering() {
+        val neighbors = ServerNeighbors(above = "6", below = "8")
+        fun moves(context: ServerRowContext) = serverMenuActionIds(server, context, 5, 9, neighbors)
+            .filter { it == "move-up" || it == "move-down" }
+
+        assertEquals(emptyList(), moves(context(sectionsShown = true, sort = ProxyHomeSortMode.Latency)))
+        assertEquals(emptyList(), moves(context(sectionsShown = true, search = "x")))
+        assertEquals(
+            emptyList(),
+            moves(context(sectionsShown = true, actions = ProxyHomeActionId.entries.toSet() - ProxyHomeActionId.ReorderServer)),
+        )
+    }
+
+    @Test
+    fun inSectionsAnArrowDropsTheServerOnItsNeighbour() {
+        val actions = mutableListOf<app.skipi.app.home.ProxyHomeAction>()
+        val neighbors = ServerNeighbors(above = "6", below = "8")
+
+        handleServerMenuAction("move-up", server, { actions += it }, neighbors = neighbors)
+        handleServerMenuAction("move-down", server, { actions += it }, neighbors = neighbors)
+
+        assertEquals<List<app.skipi.app.home.ProxyHomeAction>>(
+            listOf(
+                app.skipi.app.home.ProxyHomeAction.ReorderServer("7", "6"),
+                app.skipi.app.home.ProxyHomeAction.ReorderServer("7", "8"),
+            ),
+            actions,
+        )
     }
 }

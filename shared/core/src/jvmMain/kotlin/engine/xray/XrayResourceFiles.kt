@@ -3,14 +3,23 @@
 
 package engine.xray
 
+import features.resources.geo.GeoRuntime
 import features.routing.usecase.GeoDatParser
 import java.io.File
 
-/** Whether [dataDir] holds the resource file a routing rule names, with something in it. */
+/**
+ * Whether rules can read the resource file [fileName] of [dataDir]: a geo file bound to a source that is available
+ * (the file itself is cut from it when the core starts), or a file with something in it.
+ */
 fun hasXrayResourceFile(dataDir: File, fileName: String): Boolean {
+    GeoRuntime.isAvailable(dataDir, fileName)?.let { return it }
     val file = File(dataDir, fileName)
     return file.isFile && file.length() > 0
 }
+
+/** Every category the geo file [fileName] of [dataDir] offers: its source's when it is bound, else its own. */
+fun xrayResourceFileTags(dataDir: File, fileName: String): List<String> =
+    GeoRuntime.codesOf(dataDir, fileName) ?: GeoDatParser.parseTags(File(dataDir, fileName))
 
 /**
  * Looks a geo tag up in a `.dat` file of [dataDir], for [XrayResourceRoutingRuleValidator]. A rule whose file
@@ -28,7 +37,7 @@ fun fileSystemXrayResourceTagLookup(
         )
         return@lookup false
     }
-    val exists = GeoDatParser.parseTags(File(dataDir, fileName)).any { it.equals(tag, ignoreCase = true) }
+    val exists = xrayResourceFileTags(dataDir, fileName).any { it.equals(tag, ignoreCase = true) }
     if (!exists) {
         onWarning("Geo tag '$tag' not found in '$fileName', skipping rule '$originalRule' to prevent Xray crash")
     }

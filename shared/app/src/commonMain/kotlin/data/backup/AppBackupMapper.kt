@@ -162,6 +162,9 @@ private fun SubscriptionGroupState.toBackup(): AppBackupSubscriptionGroup {
         trafficExpireAtSeconds = trafficExpireAtSeconds,
         notifyOnExpiry = notifyOnExpiry,
         customExpiryReminders = customExpiryReminders,
+        sections = sections,
+        sectionEdits = sectionEdits,
+        fallbackUrl = fallbackUrl,
     )
 }
 
@@ -409,6 +412,9 @@ private fun AppBackupSubscriptionGroup.toState(): SubscriptionGroupState {
         trafficExpireAtSeconds = trafficExpireAtSeconds,
         notifyOnExpiry = notifyOnExpiry,
         customExpiryReminders = customExpiryReminders,
+        sections = sections,
+        sectionEdits = sectionEdits,
+        fallbackUrl = fallbackUrl,
     )
 }
 

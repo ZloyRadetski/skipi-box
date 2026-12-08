@@ -15,6 +15,9 @@ import engine.proxy.mode.AndroidModeProxyEngine
 import engine.proxy.ProxyEngineStartRequest
 import engine.proxy.ProxyEngineStatus
 import features.logs.AppLog
+import app.activeTrafficConfig
+import features.resources.resourceFileScope
+import features.resources.runtime.installProfileGeoFiles
 
 internal class VpnXrayEngine(
     private val context: Context,
@@ -29,6 +32,7 @@ internal class VpnXrayEngine(
             error(context.getString(R.string.error_vpn_permission_denied))
         }
         val configStartedAt = SystemClock.elapsedRealtime()
+        context.installProfileGeoFiles(request.appState.activeTrafficConfig()?.resourceFileScope())
         val config = VpnXrayConfigFactory.create(context, request)
         val configReadyAt = SystemClock.elapsedRealtime()
         AppLog.info(

@@ -3,6 +3,7 @@
 
 package features.routing.usecase
 
+import features.resources.geo.GeoRuntime
 import java.io.File
 
 /**
@@ -10,6 +11,9 @@ import java.io.File
  * Missing or empty files yield no tags instead of an error.
  */
 fun geoTagReader(dataDir: File): (String) -> List<String> = { fileName ->
-    val file = File(dataDir, fileName)
-    if (file.isFile && file.length() > 0) GeoDatParser.parseTags(file) else emptyList()
+    // A bound file holds only the categories in use: suggestions offer every one of its source.
+    GeoRuntime.codesOf(dataDir, fileName) ?: run {
+        val file = File(dataDir, fileName)
+        if (file.isFile && file.length() > 0) GeoDatParser.parseTags(file) else emptyList()
+    }
 }

@@ -20,6 +20,13 @@ import features.config.withUpdatedTrafficConfig
 import engine.network.toPortOrNull
 import java.text.DateFormat
 import java.util.Date
+import java.io.File
+import androidx.compose.ui.platform.LocalContext
+import features.resources.measureResourceStorage
+import features.resources.measureAppFolders
+import features.resources.runtime.xrayResourceFilesDir
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ResourceManagementPage(
@@ -31,6 +38,7 @@ fun ResourceManagementPage(
     val services = LocalAppServices.current
     val navigator = LocalNavigator.current
     val updateAppState = LocalUpdateAppState.current
+    val appContext = LocalContext.current.applicationContext
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
 
     ResourceManagementScreen(
@@ -58,6 +66,13 @@ fun ResourceManagementPage(
         },
         onTip = { message -> services.tipNotifier.show(message) },
         onError = { error -> services.tipNotifier.showError(error) },
+        loadStorageUsage = { scope ->
+            withContext(Dispatchers.IO) {
+                val (appData, folders) = measureAppFolders(appContext.dataDir)
+                measureResourceStorage(File(appContext.filesDir, "xray"), appContext.xrayResourceFilesDir(scope))
+                    .copy(appDataBytes = appData, appFolders = folders)
+            }
+        },
     )
 }
 

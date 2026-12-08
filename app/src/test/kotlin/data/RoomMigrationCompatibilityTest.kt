@@ -34,12 +34,13 @@ class RoomMigrationCompatibilityTest {
         Migration5To6,
         Migration6To7,
         Migration7To8,
+        Migration8To9,
     )
 
     @Test
-    fun version1DatabaseOpensAtVersion8AndKeepsHomeData() {
+    fun version1DatabaseOpensAtVersion9AndKeepsHomeData() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val name = "migration-v1-to-v8.db"
+        val name = "migration-v1-to-v9.db"
         context.deleteDatabase(name)
 
         context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { legacyDb ->
@@ -68,13 +69,13 @@ class RoomMigrationCompatibilityTest {
             .build()
         try {
             val migrated = database.openHelper.writableDatabase
-            assertEquals(8, migrated.version)
+            assertEquals(9, migrated.version)
             assertPreservedHomeData(migrated)
 
             migrated.query(
                 "SELECT hwid, ageSecretKey, profileTitle, announce, trafficTotalBytes, autoOverrideRules, " +
                     "notifyOnExpiry, customExpiryReminders, supportUrl, supportEmail, profileWebPageUrl, announceUrl, " +
-                    "deviceHeaders " +
+                    "deviceHeaders, sections, sectionEdits, fallbackUrl " +
                     "FROM subscription_groups WHERE id = 42",
             ).use { cursor ->
                 assertTrue(cursor.moveToFirst())
@@ -91,6 +92,9 @@ class RoomMigrationCompatibilityTest {
                 assertEquals("", cursor.getString(10))
                 assertEquals("", cursor.getString(11))
                 assertEquals("", cursor.getString(12))
+                assertEquals("", cursor.getString(13))
+                assertEquals("", cursor.getString(14))
+                assertEquals("", cursor.getString(15))
             }
         } finally {
             database.close()
@@ -99,10 +103,10 @@ class RoomMigrationCompatibilityTest {
     }
 
     @Test
-    fun exportedVersions4Through7MigrateTo8AndKeepHomeData() {
+    fun exportedVersions4Through8MigrateTo9AndKeepHomeData() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        for (fromVersion in 4..7) {
-            val name = context.getDatabasePath("migration-v${fromVersion}-to-v8.db").absolutePath
+        for (fromVersion in 4..8) {
+            val name = context.getDatabasePath("migration-v${fromVersion}-to-v9.db").absolutePath
             val legacy = migrationHelper.createDatabase(name, fromVersion)
             try {
                 insertHomeData(legacy)
@@ -113,9 +117,9 @@ class RoomMigrationCompatibilityTest {
             }
 
             val suffix = migrations.filter { migration -> migration.startVersion >= fromVersion }.toTypedArray()
-            val migrated = migrationHelper.runMigrationsAndValidate(name, 8, true, *suffix)
+            val migrated = migrationHelper.runMigrationsAndValidate(name, 9, true, *suffix)
             try {
-                assertEquals("Unexpected database version after migration from v$fromVersion", 8, migrated.version)
+                assertEquals("Unexpected database version after migration from v$fromVersion", 9, migrated.version)
                 assertPreservedHomeData(migrated)
             } finally {
                 migrated.close()

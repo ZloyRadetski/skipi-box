@@ -46,6 +46,52 @@ class SubscriptionProviderLibraryTest {
     }
 
     @Test
+    fun fetchedSectionsAreStoredAndAResponseWithoutThemKeepsTheStoredOnes() {
+        val sections = listOf(SubscriptionSection(id = "yt", title = "YouTube", servers = listOf("YT *")))
+        val first = SubscriptionProviderLibraries.addOrReplace(
+            library = SubscriptionProviderLibrary(emptyList()),
+            url = "https://example.com/sub",
+            metadata = SubscriptionMetadata(sections = sections),
+            nowMillis = 1,
+        )
+        val second = SubscriptionProviderLibraries.addOrReplace(
+            library = first,
+            url = "https://example.com/sub",
+            metadata = SubscriptionMetadata(),
+            nowMillis = 2,
+        )
+
+        assertEquals(sections, first.subscriptions.single().metadata.sections)
+        assertEquals(sections, second.subscriptions.single().metadata.sections)
+    }
+
+    @Test
+    fun theFallbackIsStoredAndKeptUntilAnEmptyLineRemovesIt() {
+        fun refresh(library: SubscriptionProviderLibrary, fallbackUrl: String?) = SubscriptionProviderLibraries.addOrReplace(
+            library = library,
+            url = "https://example.com/sub",
+            metadata = SubscriptionMetadata(fallbackUrl = fallbackUrl),
+            nowMillis = 1,
+        )
+        val first = refresh(SubscriptionProviderLibrary(emptyList()), "https://backup.example.net/sub")
+        val kept = refresh(first, null)
+        val removed = refresh(kept, "")
+
+        assertEquals("https://backup.example.net/sub", first.subscriptions.single().metadata.fallbackUrl)
+        assertEquals("https://backup.example.net/sub", kept.subscriptions.single().metadata.fallbackUrl)
+        assertEquals("", removed.subscriptions.single().metadata.fallbackUrl)
+    }
+
+    @Test
+    fun anOlderStoredFileWithoutSectionsReadsAsNone() {
+        val stored = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            .decodeFromString(StoredSubscriptionMetadata.serializer(), """{"announce":"Hi"}""")
+
+        assertEquals(emptyList(), stored.sections)
+        assertEquals(SubscriptionSectionEdits(), StoredSubscription(id = 1, url = "").sectionEdits)
+    }
+
+    @Test
     fun providerEditCarriesTheDeviceHeadersChoice() {
         val stored = StoredSubscription(id = 1, url = "https://example.com/one", deviceHeaders = "off")
         val library = SubscriptionProviderLibrary(listOf(stored))

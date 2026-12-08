@@ -73,6 +73,9 @@ import utils.toTrimmedNonEmptyDistinctList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
+import app.activeTrafficConfig
+import features.resources.resourceFileScope
+import features.resources.runtime.installProfileGeoFiles
 
 @SuppressLint("VpnServicePolicy")
 class SkipiVpnService : VpnService() {
@@ -103,6 +106,10 @@ class SkipiVpnService : VpnService() {
     private var multilink: AndroidMultilink? = null
     private var pendingNetworkHandover: PendingNetworkHandover? = null
     private val physicalNetworkHandoverTracker = PhysicalNetworkHandoverTracker<Network>()
+
+    /** Failed handover recoveries in a row on the current network, and the earliest time to try again (elapsed realtime). */
+    private var handoverRecoveryFailures = 0
+    private var handoverRetryNotBefore = 0L
     @Volatile
     private var ownsForegroundNotification = false
     private val nativeHealth = NativeRuntimeHealth.Process
@@ -256,6 +263,7 @@ class SkipiVpnService : VpnService() {
                     val selectedServer = resolvedState.proxyServers
                         .firstOrNull { server -> server.id == resolvedState.selectedProxyServerId }
                         ?: error(getString(R.string.skipi_control_missing_server))
+                    applicationContext.installProfileGeoFiles(resolvedState.activeTrafficConfig()?.resourceFileScope())
                     val config = VpnXrayConfigFactory.create(
                         context = applicationContext,
                         request = ProxyEngineStartRequest(
@@ -889,7 +897,13 @@ class SkipiVpnService : VpnService() {
         if (!config.enableSeamlessNetworkSwitching || networkHandoverCallback != null) return
         val connectivityManager = getSystemService(ConnectivityManager::class.java) ?: return
         val initialNetwork = connectivityManager.activePhysicalNetwork()
-        physicalNetworkHandoverTracker.reset(initialNetwork, connectivityManager.linkFingerprint(initialNetwork))
+        physicalNetworkHandoverTracker.reset(
+            initialNetwork,
+            connectivityManager.linkFingerprint(initialNetwork),
+            connectivityManager.isValidated(initialNetwork),
+        )
+        handoverRecoveryFailures = 0
+        handoverRetryNotBefore = 0L
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
@@ -998,9 +1012,25 @@ class SkipiVpnService : VpnService() {
             // snapshot under the operation lock avoids recovering an upstream
             // that a concurrent full VPN restart has already replaced.
             val currentNetwork = connectivityManager.activePhysicalNetwork()
-            physicalNetworkHandoverTracker.observe(currentNetwork, connectivityManager.linkFingerprint(currentNetwork))
+            val changed = physicalNetworkHandoverTracker.observe(
+                currentNetwork,
+                connectivityManager.linkFingerprint(currentNetwork),
+                connectivityManager.isValidated(currentNetwork),
+            )
+            if (changed) {
+                // A new path: whatever failed on the previous one starts over without waiting.
+                handoverRecoveryFailures = 0
+                handoverRetryNotBefore = 0L
+            }
             updateUnderlyingNetworks(currentNetwork)
             if (currentNetwork == null || !physicalNetworkHandoverTracker.hasPendingRecovery(currentNetwork)) {
+                return@withLock
+            }
+            // After a failed recovery the retry keeps its pause: on cellular, signal-strength callbacks come every
+            // few seconds and would otherwise restart the core over and over.
+            val waitMillis = handoverRetryNotBefore - android.os.SystemClock.elapsedRealtime()
+            if (waitMillis > 0) {
+                scheduleNetworkHandoverReconciliation(callback, waitMillis)
                 return@withLock
             }
 
@@ -1014,7 +1044,7 @@ class SkipiVpnService : VpnService() {
             }
 
             physicalNetworkHandoverTracker.acknowledgeRecovery(currentNetwork)
-            reloadRuntimeAfterNetworkHandover(config, currentNetwork)
+            reloadRuntimeAfterNetworkHandover(config, currentNetwork, callback)
         }
     }
 
@@ -1044,6 +1074,7 @@ class SkipiVpnService : VpnService() {
     private suspend fun reloadRuntimeAfterNetworkHandover(
         config: VpnServiceStartConfig,
         network: Network,
+        callback: ConnectivityManager.NetworkCallback,
     ) {
         AppLog.info(LogTag, "Physical network changed to $network; recreating TUN and proxy runtime")
         runCatchingCancellable {
@@ -1070,13 +1101,20 @@ class SkipiVpnService : VpnService() {
                 tunFd = newTun.fd,
             )
         }.onSuccess {
+            handoverRecoveryFailures = 0
+            handoverRetryNotBefore = 0L
             AppLog.info(LogTag, "Recovered VPN runtime after physical network handover")
         }.onFailure { error ->
             AppLog.error(LogTag, "Failed to recover VPN runtime after physical network handover", error)
             if (handoverRecoveryFailureAction(config.enableKillSwitch) == HandoverRecoveryFailureAction.HoldBlackhole) {
-                // The TUN is still established with no core behind it, so
-                // traffic is dropped until the next network change retries.
-                AppLog.warn(LogTag, "Kill switch: keeping the TUN up without a core after a failed recovery")
+                // The TUN is still established with no core behind it, so traffic is dropped, not leaked. The
+                // recovery is tried again on this same network: before, only another network change retried it,
+                // and the phone stayed offline until airplane mode made one.
+                val delayMillis = handoverRetryDelayMillis(handoverRecoveryFailures++)
+                handoverRetryNotBefore = android.os.SystemClock.elapsedRealtime() + delayMillis
+                physicalNetworkHandoverTracker.retryRecovery(network)
+                scheduleNetworkHandoverReconciliation(callback, delayMillis)
+                AppLog.warn(LogTag, "Kill switch: keeping the TUN up without a core; retrying the recovery in ${delayMillis}ms")
                 return@onFailure
             }
             stopVpn(ForegroundNotificationDisposition.Remove)

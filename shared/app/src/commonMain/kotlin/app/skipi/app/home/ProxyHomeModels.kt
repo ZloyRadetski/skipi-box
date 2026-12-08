@@ -3,6 +3,8 @@
 
 package app.skipi.app.home
 
+import features.subscription.SubscriptionSection
+import features.subscription.SubscriptionSectionEdits
 import kotlin.time.TimeMark
 import platform.TunnelPhase
 import platform.TunnelSnapshot
@@ -113,6 +115,8 @@ data class ProxyHomePresentation(
     val searchQuery: String = "",
     val isSearchVisible: Boolean = false,
     val collapsedSubscriptionGroupIds: Set<String> = emptySet(),
+    /** Sections opened (true) or closed this session, by group id; they win over what the group's edits keep. */
+    val expandedSectionIds: Map<String, Map<String, Boolean>> = emptyMap(),
     /** Servers picked for a joint action; the screen is in selection mode while this is not empty. */
     val markedServerIds: Set<String> = emptySet(),
 )
@@ -177,6 +181,10 @@ data class ProxyGroupSummary(
     /** Subscription data has one owner: its group summary. */
     val subscription: ProxySubscriptionSummary? = null,
     val kind: ProxyHomeGroupKind = ProxyHomeGroupKind.Other,
+    /** The provider's sections of this group's servers. */
+    val sections: List<SubscriptionSection> = emptyList(),
+    /** The user's changes to [sections]. */
+    val sectionEdits: SubscriptionSectionEdits = SubscriptionSectionEdits(),
 )
 
 data class ProxySubscriptionSummary(
@@ -262,6 +270,7 @@ enum class ProxyHomeServerTool {
 
 /** Explicit capabilities supplied by a host; commands without a capability are rejected. */
 enum class ProxyHomeActionId {
+    EditSections,
     ToggleTunnel,
     SelectServer,
     TestServer,
@@ -299,6 +308,8 @@ data class ProxyHomePageUiState(
     val servers: List<ProxyServerSummary>,
     val subscription: ProxySubscriptionSummary?,
     val subscriptionExpanded: Boolean,
+    /** [servers] split into sections; null when the group has none to show. */
+    val serverSections: ProxyHomeServerSections? = null,
 )
 
 /** UI state is derived from the authoritative host input plus local presentation state. */
@@ -355,6 +366,9 @@ sealed interface ProxyHomeAction {
     data class SetSearchQuery(val query: String) : ProxyHomeAction
     data class SetSearchVisible(val visible: Boolean) : ProxyHomeAction
     data class ToggleSubscriptionExpanded(val groupId: String) : ProxyHomeAction
+    data class ToggleSection(val groupId: String, val sectionId: String) : ProxyHomeAction
+    /** Keeps the user's changes to one group's sections. */
+    data class SetSectionEdits(val groupId: String, val edits: SubscriptionSectionEdits) : ProxyHomeAction
     data object DismissMessage : ProxyHomeAction
     data class ToggleServerMark(val serverId: String) : ProxyHomeAction
     /** Marks every server the current page shows. */
@@ -418,6 +432,7 @@ sealed interface ProxyHomeEffect {
     /** Already confirmed by the shared screen. */
     data class DeleteServers(val serverIds: List<String>) : ProxyHomeEffect
     data class SetServersPinned(val serverIds: List<String>, val pinned: Boolean) : ProxyHomeEffect
+    data class SetSectionEdits(val groupId: String, val edits: SubscriptionSectionEdits) : ProxyHomeEffect
     data class ShowServerQr(val id: String) : ProxyHomeEffect
     data class CopyServer(val id: String, val format: ProxyHomeCopyFormat) : ProxyHomeEffect
     data class EditSubscription(val id: String) : ProxyHomeEffect

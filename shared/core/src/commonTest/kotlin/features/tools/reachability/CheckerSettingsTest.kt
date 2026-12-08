@@ -138,4 +138,41 @@ class CheckerCountrySitesTest {
         assertEquals(settings, CheckerSettings.decode(settings.encode()))
         assertEquals(CheckerSettings(country = CheckerCountry.Russia), settings.reset())
     }
+
+    // The services are pinned until the user unpins one; the choice survives a restart and the lists' reset brings
+    // them back.
+    @Test
+    fun aServiceIsUnpinnedAndPinnedAgain() {
+        val off = CheckerSettings().withServicePinned("chatgpt", pinned = false)
+        assertEquals(false, off.isServicePinned("chatgpt"))
+        assertEquals(true, off.isServicePinned("gemini"))
+        assertEquals(off, CheckerSettings.decode(off.encode()))
+        assertEquals(CheckerSettings(), off.withServicePinned("chatgpt", pinned = true))
+        assertEquals(true, off.reset().isServicePinned("chatgpt"))
+    }
+
+    // A domain typed in the server search joins the own addresses and is chosen for the next search; a server can
+    // only be asked about web addresses.
+    @Test
+    fun aDomainTypedInTheSearchIsKeptAndChosen() {
+        val settings = CheckerSettings(searchServices = setOf("chatgpt")).withSearchAddress(" Example.com ")!!
+        assertEquals(listOf("https://example.com/"), settings.custom)
+        assertEquals(setOf("chatgpt", "https://example.com/"), settings.searchServices)
+        assertEquals(settings, CheckerSettings.decode(settings.encode()))
+        assertNull(CheckerSettings().withSearchAddress("1.2.3.4:443"))
+        assertNull(CheckerSettings().withSearchAddress("not a host"))
+    }
+
+    @Test
+    fun anOwnAddressRemovedIsNoLongerChosenForTheSearch() {
+        val settings = CheckerSettings().withSearchAddress("example.com")!!.withoutCustom("https://example.com/")
+        assertEquals(CheckerSettings(), settings)
+    }
+
+    // The servers picked for the search and where it looked last are there when the user comes back.
+    @Test
+    fun thePickedServersAndTheLastScopeAreKept() {
+        val settings = CheckerSettings(searchServers = setOf(4, 9), searchScope = "picked")
+        assertEquals(settings, CheckerSettings.decode(settings.encode()))
+    }
 }

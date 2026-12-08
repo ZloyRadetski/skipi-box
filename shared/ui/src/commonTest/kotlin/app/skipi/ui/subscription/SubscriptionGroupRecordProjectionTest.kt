@@ -173,4 +173,18 @@ class SubscriptionGroupRecordProjectionTest {
         notifyOnExpiry = false,
         customExpiryReminders = listOf(SubscriptionExpiryReminder(2, ExpiryReminderUnit.Weeks)),
     )
+
+    @Test
+    fun `the providers section layout switch goes to the editor and back`() {
+        val off = subscription(id = 3, title = "Feed", builtIn = false).copy(
+            sectionEdits = features.subscription.SubscriptionSectionEdits(hidden = setOf("yt"), followProvider = false),
+        )
+
+        val ui = off.toSubscriptionGroupUiState("Default group")
+
+        assertEquals(false, ui.followProviderSections)
+        assertEquals(true, subscription(id = 4, title = "New", builtIn = false).toSubscriptionGroupUiState("Default group").followProviderSections)
+        assertEquals(false, ui.toSubscriptionRecord(off).sectionEdits.followProvider)
+        assertEquals(true, ui.copy(followProviderSections = true).toSubscriptionRecord(off).sectionEdits.followProvider)
+    }
 }

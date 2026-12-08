@@ -32,6 +32,8 @@ import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.HTTP
 import features.proxy.server.model.StrategyGroup
 import features.subscription.SubscriptionMetadata
+import features.subscription.SubscriptionSection
+import features.subscription.SubscriptionSectionEdits
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -324,6 +326,8 @@ class AndroidAppRepositoryMappingTest {
             trafficExpireAtSeconds = 2_000,
             notifyOnExpiry = false,
             customExpiryReminders = listOf(SubscriptionExpiryReminder(3, ExpiryReminderUnit.Days)),
+            sections = listOf(SubscriptionSection(id = "yt", title = "YouTube", servers = listOf("YT *"))),
+            sectionEdits = SubscriptionSectionEdits(hidden = setOf("yt")),
         )
 
         val expected = SubscriptionRecord(
@@ -351,10 +355,12 @@ class AndroidAppRepositoryMappingTest {
                 trafficDownloadBytes = original.trafficDownloadBytes,
                 trafficTotalBytes = original.trafficTotalBytes,
                 trafficExpireAtSeconds = original.trafficExpireAtSeconds,
+                sections = original.sections,
             ),
             lastUpdatedAtMillis = original.lastUpdatedAtMillis,
             notifyOnExpiry = original.notifyOnExpiry,
             customExpiryReminders = original.customExpiryReminders,
+            sectionEdits = original.sectionEdits,
         )
 
         val mapped = original.toSubscriptionRecord()

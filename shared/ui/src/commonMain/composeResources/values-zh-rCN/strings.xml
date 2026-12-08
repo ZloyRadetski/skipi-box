@@ -1049,6 +1049,8 @@
     <string name="subscription_expiry_duration_weeks">%1$d 周</string>
     <string name="subscription_notify_on_expiry">到期通知</string>
     <string name="subscription_notify_on_expiry_summary">在此订阅到期前发出提醒</string>
+    <string name="subscription_follow_provider_sections">使用提供方的分区</string>
+    <string name="subscription_follow_provider_sections_summary">按提供方发送的方式显示分区。您自己的分区和对提供方分区的修改会被删除；关闭后可自行整理分区</string>
     <string name="subscription_custom_reminders_toggle">为此订阅使用自定义间隔</string>
     <string name="subscription_custom_reminders_toggle_summary">使用自定义提醒间隔列表覆盖全局设置</string>
     <string name="proxy_group_display_mode_title">在代理组中显示</string>
@@ -1766,6 +1768,10 @@
     <string name="checker_search_where">搜索范围</string>
     <string name="checker_scope_marked">已选服务器 · %1$d</string>
     <string name="checker_scope_all">全部服务器 · %1$d</string>
+    <string name="checker_scope_picked">已选服务器 · %1$d</string>
+    <string name="checker_pick_servers">选择服务器</string>
+    <string name="checker_pick_hint">选择要搜索的服务器</string>
+    <string name="checker_pick_other">未分组</string>
     <string name="checker_scope_group">%1$s · %2$d</string>
     <string name="checker_search_start">搜索</string>
     <string name="checker_search_progress">已检测 %1$d / %2$d</string>
@@ -1778,6 +1784,8 @@
     <string name="checker_search_none">暂无符合的服务器</string>
     <string name="checker_search_note">对每台服务器只检测地址能否通过它响应；失败原因仅对当前连接显示。</string>
     <string name="checker_search_needs_target">请至少选择一个服务或地址</string>
+    <string name="checker_search_add_hint">你的域名</string>
+    <string name="checker_search_add_invalid">只能针对域名或链接检查服务器</string>
     <string name="checker_no_servers">没有可搜索的服务器</string>
     <string name="checker_lists_services">服务</string>
     <string name="checker_lists_sites">对照网站：%1$s</string>
@@ -1802,4 +1810,17 @@
     <string name="subscription_group_save_failed">无法保存订阅组。</string>
     <string name="subscription_group_delete_failed">无法删除订阅组。</string>
     <string name="subscription_group_change_failed">无法修改订阅组。</string>
+    <string name="geo_install_title">正在安装服务商的 geo 文件</string>
+    <string name="geo_install_progress">%1$s · %2$s / %3$s</string>
+    <string name="geo_install_failed">无法安装 %1$s：%2$s</string>
+    <string name="geo_install_retry_action">重试</string>
+    <string name="geo_install_dismiss_action">隐藏</string>
+    <string name="settings_resource_storage_title">设备上的空间</string>
+    <string name="settings_resource_storage_profile">此配置</string>
+    <string name="settings_resource_storage_other_profiles">其他配置</string>
+    <string name="settings_resource_storage_shared">已下载的 geo 文件（共享）</string>
+    <string name="settings_resource_storage_other">缓存和残留</string>
+    <string name="settings_resource_storage_total">总计</string>
+    <string name="settings_resource_storage_note">应用内置的文件位于安装包中，不计入此处。每个配置只保留其规则读取的分类。</string>
+    <string name="settings_resource_storage_app_data">全部应用数据</string>
 </resources>

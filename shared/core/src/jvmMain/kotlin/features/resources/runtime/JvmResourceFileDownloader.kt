@@ -46,8 +46,10 @@ class JvmResourceFileDownloader(
         target: File,
         proxy: SocksProxyEndpoint? = null,
         userAgent: String? = null,
+        validators: ResourceFileValidators? = null,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ) {
+    ): ResourceFileDownloadResult {
+        var result: ResourceFileDownloadResult? = null
         runResourceFileDownloadWithProxyFallback(
             proxy = proxy,
             usernameOf = SocksProxyEndpoint::username,
@@ -61,12 +63,13 @@ class JvmResourceFileDownloader(
             },
             onProxyFallback = onProxyFallback,
             downloadViaProxy = { selectedProxy ->
-                transfer(target, selectedProxy, userAgent).download(url, onProgress)
+                result = transfer(target, selectedProxy, userAgent).download(url, validators, onProgress)
             },
             downloadDirect = {
-                transfer(target, null, userAgent).download(url, onProgress)
+                result = transfer(target, null, userAgent).download(url, validators, onProgress)
             },
         )
+        return result ?: error("Download ended without a result")
     }
 
     private fun transfer(
@@ -76,8 +79,11 @@ class JvmResourceFileDownloader(
     ): ResourceFileDownloadTransfer = ResourceFileDownloadTransfer(
         attempts = ResourceFileDownloadAttemptFactory {
             val route = beginRoute()
-            ResourceFileDownloadConnectionOpener { uri ->
-                UrlResourceFileDownloadConnection(uri, proxy, userAgent, route)
+            object : ResourceFileDownloadConnectionOpener {
+                override fun open(uri: URI) = UrlResourceFileDownloadConnection(uri, proxy, userAgent, route, emptyMap())
+
+                override fun open(uri: URI, requestHeaders: Map<String, String>) =
+                    UrlResourceFileDownloadConnection(uri, proxy, userAgent, route, requestHeaders)
             }
         },
         publishAtomically = { write -> publishAtomically(target, write) },
@@ -92,6 +98,7 @@ private class UrlResourceFileDownloadConnection(
     private val proxy: SocksProxyEndpoint?,
     private val userAgent: String?,
     private val route: ResourceFileDirectRoute,
+    private val requestHeaders: Map<String, String>,
 ) : ResourceFileDownloadConnection {
     private var connection = open()
 
@@ -120,6 +127,8 @@ private class UrlResourceFileDownloadConnection(
     override val inputStream: InputStream
         get() = connection.inputStream
 
+    override fun header(name: String): String? = connection.getHeaderField(name)
+
     override fun disconnect() {
         ResourceFileDownloadCancellation.untrack(connection)
         connection.disconnect()
@@ -134,6 +143,7 @@ private class UrlResourceFileDownloadConnection(
             instanceFollowRedirects = false
             requestMethod = "GET"
             setRequestProperty("User-Agent", userAgent ?: ResourceFileDefaultUserAgent)
+            requestHeaders.forEach(::setRequestProperty)
         }
     }
 }

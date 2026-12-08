@@ -24,3 +24,7 @@ internal fun ConnectivityManager.linkFingerprint(network: Network?): String? {
         addresses = properties.linkAddresses.map { link -> link.address.address },
     )
 }
+
+/** Whether the system found internet on [network]; null when it is gone or tells nothing. */
+internal fun ConnectivityManager.isValidated(network: Network?): Boolean? =
+    network?.let(::getNetworkCapabilities)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)

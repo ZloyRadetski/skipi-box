@@ -4,11 +4,14 @@
 package features.proxy.server.usecase
 
 import features.proxy.server.model.ProxyServer
+import features.subscription.SubscriptionSection
 
 /** Portable result of recognizing proxy server entries in one import payload. */
 data class ProxyServerImportResult(
     val urlCount: Int,
     val servers: List<ProxyServer<*>>,
+    /** Sections the payload itself describes (Mihomo `proxy-groups`); null when it describes none. */
+    val sections: List<SubscriptionSection>? = null,
 )
 
 /** Identifies the trust and decoding policy for an incoming proxy payload. */

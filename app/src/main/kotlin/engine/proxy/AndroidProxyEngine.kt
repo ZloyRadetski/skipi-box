@@ -109,7 +109,7 @@ class AndroidProxyEngine(
         withContext(Dispatchers.Default) {
             vpnXrayEngine.status()
                 .copy(runMode = RunModeVpnService)
-                .withTrafficStatsReconciled(appState)
+                .withTrafficStatsReconciled()
         }
     }
 
@@ -215,10 +215,8 @@ class AndroidProxyEngine(
                     ProxyTrafficStatsRuntimeStore.write(appContext, trafficStatsRuntime)
                 }
                 engineScope.launch {
-                    ProxyTrafficStatsService.reconcile(
-                        appContext,
-                        trafficStatsRuntime.takeIf { status.running && resolvedRequest.appState.enableTrafficStatsNotification },
-                    )
+                    // The notification carries Pause and Disconnect even when it shows no traffic numbers.
+                    ProxyTrafficStatsService.reconcile(appContext, trafficStatsRuntime.takeIf { status.running })
                 }
             }
             if (startResult.isSuccess) {
@@ -263,19 +261,16 @@ class AndroidProxyEngine(
         )
     }
 
-    private fun ProxyEngineStatus.withTrafficStatsReconciled(appState: AppState?): ProxyEngineStatus {
+    private fun ProxyEngineStatus.withTrafficStatsReconciled(): ProxyEngineStatus {
         if (!running) {
             if (ProxyTrafficStatsRuntimeStore.read(appContext)?.paused != true) {
                 ProxyTrafficStatsService.reconcile(appContext, null)
                 ProxyTrafficStatsRuntimeStore.clear(appContext)
             }
         } else {
-            if (appState?.enableTrafficStatsNotification == true) {
-                ProxyTrafficStatsRuntimeStore.read(appContext)?.let { runtime ->
-                    ProxyTrafficStatsService.reconcile(appContext, runtime)
-                }
-            } else {
-                ProxyTrafficStatsService.reconcile(appContext, null)
+            // With traffic numbers off the notification still carries Pause and Disconnect.
+            ProxyTrafficStatsRuntimeStore.read(appContext)?.let { runtime ->
+                ProxyTrafficStatsService.reconcile(appContext, runtime)
             }
         }
         return this

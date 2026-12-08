@@ -1153,6 +1153,8 @@
     <string name="subscription_expiry_duration_weeks">%1$d нед.</string>
     <string name="subscription_notify_on_expiry">Уведомления об окончании</string>
     <string name="subscription_notify_on_expiry_summary">Напоминать о скором истечении срока действия этой подписки</string>
+    <string name="subscription_follow_provider_sections">Разделы от провайдера</string>
+    <string name="subscription_follow_provider_sections_summary">Показывать разделы так, как их присылает провайдер. Ваши разделы и изменения разделов провайдера удаляются; выключите, чтобы настраивать разделы самому</string>
     <string name="subscription_custom_reminders_toggle">Свои интервалы для этой подписки</string>
     <string name="subscription_custom_reminders_toggle_summary">Использовать индивидуальный список интервалов вместо глобального</string>
     <string name="about_telegram_channel">Telegram-канал</string>
@@ -1786,6 +1788,10 @@
     <string name="checker_search_where">Где искать</string>
     <string name="checker_scope_marked">Выбранные серверы · %1$d</string>
     <string name="checker_scope_all">Все серверы · %1$d</string>
+    <string name="checker_scope_picked">Выбранные серверы · %1$d</string>
+    <string name="checker_pick_servers">Выбрать серверы</string>
+    <string name="checker_pick_hint">Выберите серверы для поиска</string>
+    <string name="checker_pick_other">Без группы</string>
     <string name="checker_scope_group">%1$s · %2$d</string>
     <string name="checker_search_start">Искать</string>
     <string name="checker_search_progress">Проверено %1$d из %2$d</string>
@@ -1798,6 +1804,8 @@
     <string name="checker_search_none">Пока ни один сервер не подходит</string>
     <string name="checker_search_note">Сервер проверяется только тем, отвечает ли адрес через него; причина сбоя видна только для текущего подключения.</string>
     <string name="checker_search_needs_target">Выберите хотя бы один сервис или адрес</string>
+    <string name="checker_search_add_hint">Свой домен</string>
+    <string name="checker_search_add_invalid">Сервер можно проверить только для домена или ссылки</string>
     <string name="checker_no_servers">Нет серверов для поиска</string>
     <string name="checker_lists_services">Сервисы</string>
     <string name="checker_lists_sites">Контрольные сайты: %1$s</string>
@@ -1822,4 +1830,17 @@
     <string name="subscription_group_save_failed">Не удалось сохранить группу подписки.</string>
     <string name="subscription_group_delete_failed">Не удалось удалить группу подписки.</string>
     <string name="subscription_group_change_failed">Не удалось изменить группу подписки.</string>
+    <string name="geo_install_title">Устанавливаются гео-файлы провайдера</string>
+    <string name="geo_install_progress">%1$s · %2$s из %3$s</string>
+    <string name="geo_install_failed">Не удалось установить %1$s: %2$s</string>
+    <string name="geo_install_retry_action">Повторить</string>
+    <string name="geo_install_dismiss_action">Скрыть</string>
+    <string name="settings_resource_storage_title">Место на устройстве</string>
+    <string name="settings_resource_storage_profile">Этот профиль</string>
+    <string name="settings_resource_storage_other_profiles">Другие профили</string>
+    <string name="settings_resource_storage_shared">Скачанные гео-файлы (общие)</string>
+    <string name="settings_resource_storage_other">Кэш и остатки</string>
+    <string name="settings_resource_storage_total">Всего</string>
+    <string name="settings_resource_storage_note">Встроенные в приложение файлы лежат в его пакете и здесь не считаются. Профиль хранит только категории, которые читают его правила.</string>
+    <string name="settings_resource_storage_app_data">Все данные приложения</string>
 </resources>

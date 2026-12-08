@@ -18,6 +18,8 @@ import features.subscription.ExpiryReminderUnit
 import features.subscription.SubscriptionEmbeddedConfig
 import features.subscription.SubscriptionExpiryReminder
 import features.subscription.SubscriptionMetadata
+import features.subscription.SubscriptionSection
+import features.subscription.SubscriptionSectionEdits
 import app.skipi.app.subscription.SubscriptionCatalogOperations
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -385,6 +387,49 @@ class DesktopApplicationRepositoriesTest {
         assertEquals("Provider profile title", repository.subscriptions.value.single().metadata?.profileTitle)
         assertEquals("Provider profile title", library.subscriptions.single().metadata.profileTitle)
         assertEquals("Display title", library.subscriptions.single().name)
+    }
+
+    @Test
+    fun subscriptionRepositoryKeepsSectionsAndTheUsersSectionEdits(): Unit = runBlocking {
+        val stored = listOf(SubscriptionSection(id = "old", title = "Old"))
+        val sent = listOf(SubscriptionSection(id = "yt", title = "YouTube", servers = listOf("YT *")))
+        val edits = SubscriptionSectionEdits(hidden = setOf("yt"))
+        var library = DesktopSubscriptionLibrary(
+            subscriptions = listOf(
+                StoredSubscription(id = 3, url = "https://example.com/sub", metadata = StoredSubscriptionMetadata(sections = stored)),
+            ),
+        )
+        val repository = DesktopSubscriptionRepository(
+            initialLibrary = library,
+            readLibrary = { library },
+            saveLibrary = { library = it; Result.success(Unit) },
+            publishLibrary = { library = it },
+        )
+
+        assertEquals(stored, repository.subscriptions.value.single().metadata?.sections)
+        repository.upsert(
+            subscriptionRecord(id = 3, title = "T", url = "https://example.com/sub", metadata = SubscriptionMetadata())
+                .copy(sectionEdits = edits),
+        )
+        assertEquals(stored, library.subscriptions.single().metadata.sections)
+        repository.upsert(
+            subscriptionRecord(id = 3, title = "T", url = "https://example.com/sub", metadata = SubscriptionMetadata(sections = sent))
+                .copy(sectionEdits = edits),
+        )
+        repository.upsert(
+            subscriptionRecord(
+                id = 3, title = "T", url = "https://moved.example.com/sub",
+                metadata = SubscriptionMetadata(sections = sent, fallbackUrl = "https://backup.example.net/sub"),
+            ).copy(sectionEdits = edits),
+        )
+        assertEquals("https://moved.example.com/sub", library.subscriptions.single().url)
+        assertEquals("https://backup.example.net/sub", library.subscriptions.single().metadata.fallbackUrl)
+        assertEquals("https://backup.example.net/sub", repository.subscriptions.value.single().metadata?.fallbackUrl)
+
+        assertEquals(sent, library.subscriptions.single().metadata.sections)
+        assertEquals(edits, library.subscriptions.single().sectionEdits)
+        assertEquals(sent, repository.subscriptions.value.single().metadata?.sections)
+        assertEquals(edits, repository.subscriptions.value.single().sectionEdits)
     }
 
     @Test

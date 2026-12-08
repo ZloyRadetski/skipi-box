@@ -13,6 +13,7 @@ import app.skipi.app.tools.checker.SiteCheck
 import features.tools.reachability.CheckerCountry
 import features.tools.reachability.CheckerService
 import features.tools.reachability.ControlGroup
+import features.tools.reachability.CountryList
 import features.tools.reachability.NetworkVerdict
 import features.tools.reachability.ProbeResult
 import features.tools.reachability.ProbeStage
@@ -36,13 +37,14 @@ class CheckerUiModelTest {
     )
 
     @Test
-    fun scopesAreTheMarkedServersEachGroupAndEverything() {
-        val scopes = checkerServerScopes(groups, servers, marked = setOf("2", "4"))
+    fun scopesAreTheMarkedServersEachGroupEverythingAndThePickedOnes() {
+        val scopes = checkerServerScopes(groups, servers, marked = setOf("2", "4"), picked = setOf(1))
         assertEquals(
             listOf(
                 CheckerServerScope(CheckerServerScope.MarkedId, null, listOf(2, 4)),
                 CheckerServerScope("sub", "Основная", listOf(1, 2)),
                 CheckerServerScope(CheckerServerScope.AllId, null, listOf(1, 2, 4)),
+                CheckerServerScope(CheckerServerScope.PickedId, null, listOf(1)),
             ),
             scopes,
         )
@@ -50,7 +52,7 @@ class CheckerUiModelTest {
 
     @Test
     fun withoutMarkedServersThereIsNoSuchScope() {
-        assertEquals(listOf("sub", CheckerServerScope.AllId), checkerServerScopes(groups, servers, marked = emptySet()).map { it.id })
+        assertEquals(listOf("sub", CheckerServerScope.AllId, CheckerServerScope.PickedId), checkerServerScopes(groups, servers, marked = emptySet()).map { it.id })
     }
 
     @Test
@@ -100,20 +102,24 @@ class CheckerUiModelTest {
     }
 
     @Test
-    fun onlyPinnedSitesCanBeUnpinnedFromTheirTile() {
+    fun everyTileCanBeUnpinnedAndAnUnpinnedServiceHasNone() {
         val report = ConnectionReport(
             country = CheckerCountry.Russia,
             verdict = NetworkVerdict.Open,
             scores = emptyMap(),
-            services = listOf(ServiceCheck(CheckerService("gemini", "Gemini", "https://gemini.google.com/"), ServiceStatus.Available, ProbeResult.Connected(1))),
+            services = listOf(
+                ServiceCheck(CheckerService("gemini", "Gemini", "https://gemini.google.com/"), ServiceStatus.Available, ProbeResult.Connected(1)),
+                ServiceCheck(CheckerService("claude", "Claude", "https://claude.ai/"), ServiceStatus.Available, ProbeResult.Connected(1)),
+            ),
             sites = listOf(SiteCheck("ya.ru", ControlGroup.Local, direct = ProbeResult.Connected(5), tunnel = null)),
             tunnel = false,
         )
 
-        val tiles = checkerTiles(report, pinned = listOf("ya.ru")).associateBy { it.id }
+        val tiles = checkerTiles(report, pinned = listOf("ya.ru"), unpinnedServices = setOf("claude")).associateBy { it.id }
 
-        assertEquals(true, tiles.getValue("ya.ru").unpinnable)
-        assertEquals(false, tiles.getValue("gemini").unpinnable)
+        assertEquals(setOf("gemini", "ya.ru"), tiles.keys)
+        assertEquals(CheckerTileKind.Service, tiles.getValue("gemini").kind)
+        assertEquals(CheckerTileKind.Site, tiles.getValue("ya.ru").kind)
     }
 
     @Test
@@ -126,6 +132,55 @@ class CheckerUiModelTest {
         )
         assertEquals(listOf("gemini", "https://my.example.org/", "ya.ru"), choices.map { it.id })
         assertEquals("ya.ru", choices.last().title)
+        // Only the user's own addresses can be taken away from the search; a pinned list site cannot.
+        assertEquals(listOf(false, true, false), choices.map { it.removable })
+    }
+
+    // Every web address the checker knows can be searched for: the services, the user's own and pinned ones, and
+    // the country's list sites, each once, in that order of groups.
+    @Test
+    fun everySiteOfTheCountrysListCanBeSearchedForInItsGroup() {
+        val choices = searchChoices(
+            services = listOf(
+                CheckerService("gemini", "Gemini", "https://gemini.google.com/"),
+                CheckerService("off", "Off", "https://off.example/"),
+            ),
+            custom = emptyList(),
+            isEnabled = { it != "off" },
+            pinned = listOf("x.com"),
+            country = CountryList(
+                version = 1,
+                country = CheckerCountry.Russia,
+                local = listOf("ya.ru", "1.2.3.4:443"),
+                foreign = listOf("github.com"),
+                blocked = listOf("https://x.com/", "discord.com"),
+            ),
+        )
+        assertEquals(listOf("gemini", "x.com", "discord.com", "github.com", "ya.ru"), choices.map { it.id })
+        assertEquals(
+            listOf(SearchChoiceGroup.Services, SearchChoiceGroup.Own, SearchChoiceGroup.Blocked, SearchChoiceGroup.Foreign, SearchChoiceGroup.Local),
+            choices.map { it.group },
+        )
+    }
+
+    // Servers are picked in the balancer's server picker: a section per group, then the servers in no group;
+    // balancers are left out, and the sections are plain ones, so a header picks the servers it shows.
+    @Test
+    fun serversArePickedInTheBalancersPickerAGroupASection() {
+        val scopes = checkerServerScopes(groups, servers, marked = emptySet())
+        val sections = checkerPickerGroups(servers, scopes, ungroupedTitle = "Без группы")
+        assertEquals(listOf("Основная", "Без группы"), sections.map { it.title })
+        assertEquals(listOf(listOf(1, 2), listOf(4)), sections.map { section -> section.items.map { it.id } })
+        assertEquals(listOf(null, null), sections.map { it.subscriptionGroupId })
+        assertEquals("vless", sections.first().items.first().subtitle)
+    }
+
+    @Test
+    fun thePickedScopeHoldsOnlyServersThatStillExist() {
+        val scopes = checkerServerScopes(groups, servers, marked = emptySet(), picked = setOf(4, 3, 99))
+        val picked = scopes.single { it.id == CheckerServerScope.PickedId }
+        assertEquals(listOf(4), picked.serverIds)
+        assertEquals(CheckerServerScope.AllId, scopes[scopes.size - 2].id)
     }
 
     @Test

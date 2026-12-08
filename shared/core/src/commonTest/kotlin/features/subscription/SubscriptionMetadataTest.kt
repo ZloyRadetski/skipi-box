@@ -155,3 +155,12 @@ class SubscriptionMetadataLiteralPercentTest {
         assertEquals("50%OFF", metadata.announce)
     }
 }
+
+class SubscriptionMetadataBase64LookalikeTest {
+    @Test
+    fun aWordThatDecodesToBytesThatAreNotTextStaysTheTitle() {
+        val metadata = SubscriptionFetchResponse(body = "", headers = mapOf("profile-title" to "nonsense")).subscriptionMetadata()
+
+        assertEquals("nonsense", metadata.profileTitle)
+    }
+}

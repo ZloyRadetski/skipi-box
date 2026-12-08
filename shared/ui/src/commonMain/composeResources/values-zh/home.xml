@@ -71,4 +71,27 @@
     <string name="home_connection_log_paused">已暂停</string>
     <string name="home_connection_log_paused_more">已暂停 · 还有 %1$d 条</string>
     <string name="home_connection_log_copied">已复制</string>
+    <string name="home_section_expand">显示服务器</string>
+    <string name="home_section_collapse">隐藏服务器</string>
+    <string name="home_section_has_selected">所选服务器在此</string>
+    <string name="home_server_move_to_section">移动到分区</string>
+    <string name="home_section_none">无分区</string>
+    <string name="home_section_new">新建分区</string>
+    <string name="home_section_edit">编辑</string>
+    <string name="home_section_move_up">上移</string>
+    <string name="home_section_drag">拖动以移动分组</string>
+    <string name="home_section_follow_title">分区由提供方设定</string>
+    <string name="home_section_follow_text">要修改分区，请在订阅设置中关闭“使用提供方的分区”。</string>
+    <string name="home_section_follow_settings">设置</string>
+    <string name="home_section_move_down">下移</string>
+    <string name="home_section_hide">隐藏分区</string>
+    <string name="home_section_delete">删除分区</string>
+    <string name="home_section_reset">恢复为提供商的设置</string>
+    <string name="home_section_title_hint">分区名称</string>
+    <string name="home_section_emoji_hint">或一个表情符号</string>
+    <string name="home_section_icons_services">服务</string>
+    <string name="home_section_icons_general">通用</string>
+    <string name="home_section_icons_flags">旗帜</string>
+    <string name="home_section_edit_title">编辑分区</string>
+    <string name="home_section_new_title">新建分区</string>
 </resources>

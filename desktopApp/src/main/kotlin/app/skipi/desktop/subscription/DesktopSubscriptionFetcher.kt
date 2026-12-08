@@ -24,6 +24,7 @@ import features.subscription.SubscriptionFetchPolicy
 import features.subscription.SubscriptionMetadata
 import features.subscription.SubscriptionServerImportResult
 import features.subscription.subscriptionMetadata
+import features.subscription.withDocumentSections
 import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URI
@@ -101,7 +102,7 @@ class DesktopSubscriptionFetcher(
         return DesktopSubscriptionUpdate(
             response = response,
             importResult = imported.result,
-            metadata = response.subscriptionMetadata(),
+            metadata = response.subscriptionMetadata().withDocumentSections(imported.result.sections),
             importDiagnostics = imported.diagnostics,
         )
     }
@@ -215,6 +216,7 @@ class DesktopSubscriptionFetcher(
                 urlCount = imported.proxyEntryCount,
                 servers = imported.servers,
                 rejectedUrlCount = imported.rejectedProxyCount,
+                sections = imported.sections,
             ),
             diagnostics = imported.diagnostics.distinct(),
         )

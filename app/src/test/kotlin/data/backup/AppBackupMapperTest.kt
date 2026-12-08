@@ -37,6 +37,28 @@ class AppBackupMapperTest {
     }
 
     @Test
+    fun backupAndRestore_preservesSectionsAndTheUsersSectionEdits() {
+        val group = app.SubscriptionGroupState(
+            id = 4,
+            name = "Provider",
+            url = "https://example.test/sub",
+            userAgent = "",
+            updateInterval = "",
+            enabled = true,
+            sections = listOf(features.subscription.SubscriptionSection(id = "yt", title = "YouTube", servers = listOf("YT *"))),
+            sectionEdits = features.subscription.SubscriptionSectionEdits(hidden = setOf("yt")),
+            fallbackUrl = "https://backup.example.net/sub",
+        )
+        val state = AppState(subscriptionGroups = listOf(group))
+
+        val restored = state.toAppBackupFile(0L, "1.0", 1).toRestorePreview().restoredState.subscriptionGroups.single { it.id == 4 }
+
+        assertEquals(group.sections, restored.sections)
+        assertEquals(group.sectionEdits, restored.sectionEdits)
+        assertEquals(group.fallbackUrl, restored.fallbackUrl)
+    }
+
+    @Test
     fun backupAndRestore_preservesTheSavedColourThemes() {
         val state = AppState(customThemes = "first-code\nsecond-code")
         val backupFile = state.toAppBackupFile(createdAtMillis = 0L, appVersionName = "1.0", appVersionCode = 1)

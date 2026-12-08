@@ -9,18 +9,23 @@ package engine.vpn
  *
  * A handover is a different network, or the same network moving to another
  * link (interface or address), as a cellular cell change does: Android keeps
- * the same network object while the sockets of the old path stall.
+ * the same network object while the sockets of the old path stall. The same
+ * network regaining internet after losing it (signal gone and back) counts too:
+ * behind a carrier NAT even the address stays, but the connections to the
+ * server died with the path.
  */
 class PhysicalNetworkHandoverTracker<T> {
     private var initialized = false
     private var currentNetwork: T? = null
     private var currentLink: String? = null
+    private var currentValidated: Boolean? = null
     private var recoveryPending = false
 
-    fun reset(network: T?, link: String? = null) {
+    fun reset(network: T?, link: String? = null, validated: Boolean? = null) {
         initialized = true
         currentNetwork = network
         currentLink = link
+        currentValidated = validated
         recoveryPending = false
     }
 
@@ -28,6 +33,7 @@ class PhysicalNetworkHandoverTracker<T> {
         initialized = false
         currentNetwork = null
         currentLink = null
+        currentValidated = null
         recoveryPending = false
     }
 
@@ -35,25 +41,37 @@ class PhysicalNetworkHandoverTracker<T> {
      * Returns true only after a usable network replaces the previous one, or the
      * current one moves to another [link]. A loss itself does not restart the
      * runtime; recovery waits for an upstream. An unknown link ([link] or the
-     * previous one null) is adopted without a reload.
+     * previous one null) is adopted without a reload, and so is an unknown
+     * [validated] state (whether the system found internet on the network).
      */
-    fun observe(network: T?, link: String? = null): Boolean {
+    fun observe(network: T?, link: String? = null, validated: Boolean? = null): Boolean {
         if (!initialized) {
-            reset(network, link)
+            reset(network, link, validated)
             return false
         }
         if (currentNetwork == network) {
             val moved = network != null && link != null && currentLink != null && link != currentLink
+            val regained = network != null && validated == true && currentValidated == false
             if (link != null) currentLink = link
-            if (moved) recoveryPending = true
-            return moved
+            if (validated != null) currentValidated = validated
+            val reload = moved || regained
+            if (reload) recoveryPending = true
+            return reload
         }
 
         val previousNetwork = currentNetwork
         currentNetwork = network
         currentLink = link
+        currentValidated = validated
         recoveryPending = network != null && previousNetwork != network
         return recoveryPending
+    }
+
+    /** A recovery on [network] failed: it is pending again, for the service to retry on the same network. */
+    fun retryRecovery(network: T?) {
+        if (network != null && currentNetwork == network) {
+            recoveryPending = true
+        }
     }
 
     /**
@@ -103,3 +121,14 @@ private fun ByteArray.toHex(length: Int): String = buildString {
 }
 
 private const val HexDigits = "0123456789abcdef"
+
+/**
+ * How long to wait before retrying a failed handover recovery, by the number of failures before it ([attempt] from
+ * 0): soon at first, as a network often needs a moment to carry traffic, then every half minute.
+ */
+fun handoverRetryDelayMillis(attempt: Int): Long = when (attempt) {
+    0 -> 2_000L
+    1 -> 5_000L
+    2 -> 10_000L
+    else -> 30_000L
+}

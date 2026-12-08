@@ -8,6 +8,8 @@ import features.config.TrafficConfigCustomResourceFile
 import features.proxy.server.model.ProxyServer
 import kotlinx.serialization.Serializable
 import features.subscription.SubscriptionExpiryReminder
+import features.subscription.SubscriptionSection
+import features.subscription.SubscriptionSectionEdits
 import features.resources.ResourceFileKind
 import features.resources.ResourceFileStatus
 import features.resources.ResourceFilesStatus
@@ -41,6 +43,12 @@ data class SubscriptionGroupState(
     val trafficExpireAtSeconds: Long = -1L,
     val notifyOnExpiry: Boolean = true,
     val customExpiryReminders: List<SubscriptionExpiryReminder>? = null,
+    /** The provider's sections of this subscription's servers. */
+    val sections: List<SubscriptionSection> = emptyList(),
+    /** The user's changes to [sections]. */
+    val sectionEdits: SubscriptionSectionEdits = SubscriptionSectionEdits(),
+    /** The provider's spare address, fetched when [url] fails; empty when there is none. */
+    val fallbackUrl: String = "",
 )
 
 data class ProxyServerState(

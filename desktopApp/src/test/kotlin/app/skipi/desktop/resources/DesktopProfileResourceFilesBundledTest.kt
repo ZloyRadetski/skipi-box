@@ -13,12 +13,15 @@ import java.util.Comparator
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DesktopProfileResourceFilesBundledTest {
 
+    // Geo files are bound to the profile's source and read from the bundled ones, not copied in: the core gets them
+    // cut to its rules when it starts. The small text lists are still copied.
     @Test
-    fun prepareRestoresTheProfileBundledSnapshotFromDesktopClasspathAssets() = withXrayRoot { root ->
+    fun prepareBindsTheProfileToItsBundledSourceFromDesktopClasspathAssets() = withXrayRoot { root ->
         val profile = profile(id = 31)
         val files = DesktopProfileResourceFiles(xrayRootDir = root)
 
@@ -29,22 +32,27 @@ class DesktopProfileResourceFilesBundledTest {
         )
 
         assertEquals(File(root, "profiles/31"), prepared.dataDir)
-        builtInKinds.forEach { kind ->
-            assertTrue(prepared.file(kind).isFile, "${kind.fileName} should be restored")
-            assertTrue(prepared.file(kind).length() > 0L, "${kind.fileName} should be nonempty")
-        }
+        val status = prepared.currentStatus()
+        listOf(status.geoIp, status.geoSite, status.geoIpOnlyCnPrivate).forEach { assertTrue(it.exists) }
+        geoKinds.forEach { kind -> assertFalse(prepared.file(kind).exists(), "${kind.fileName} is not copied whole") }
+        textKinds.forEach { kind -> assertTrue(prepared.file(kind).length() > 0L, "${kind.fileName} should be restored") }
+        assertTrue(files.geoLibrary().profile(prepared.dataDir).codes(ResourceFileKind.GeoSite.fileName).isNotEmpty())
         assertEquals(ResourceFileSourceV2FlyGithub.toString(), File(prepared.dataDir, ".resource-source").readText())
     }
 
     @Test
-    fun prepareUsesTheSuppliedBundleTimestampWhenCheckingPackageUpdateRestores() = withXrayRoot { root ->
+    fun aGeoFileDownloadedAfterThePackageMovesIntoTheSharedLibraryAndTextFilesStay() = withXrayRoot { root ->
         val profile = profile(id = 32)
         val files = DesktopProfileResourceFiles(xrayRootDir = root)
         val existing = files.snapshot(profile)
         existing.markResourceFileSource(ResourceFileSourceV2FlyGithub)
-        builtInKinds.forEach { kind ->
+        existing.file(ResourceFileKind.GeoSite).apply {
+            parentFile.mkdirs()
+            writeBytes(testGeoDat("USER-SITE"))
+            setLastModified(2_000L)
+        }
+        textKinds.forEach { kind ->
             existing.file(kind).apply {
-                parentFile.mkdirs()
                 writeText("user:${kind.fileName}")
                 setLastModified(2_000L)
             }
@@ -56,7 +64,9 @@ class DesktopProfileResourceFilesBundledTest {
             restoreAfterPackageUpdate = true,
         )
 
-        builtInKinds.forEach { kind ->
+        assertEquals(listOf("user-site"), files.geoLibrary().profile(prepared.dataDir).codes(ResourceFileKind.GeoSite.fileName))
+        assertFalse(prepared.file(ResourceFileKind.GeoSite).exists())
+        textKinds.forEach { kind ->
             assertContentEquals(
                 "user:${kind.fileName}".encodeToByteArray(),
                 prepared.file(kind).readBytes(),
@@ -84,6 +94,7 @@ class DesktopProfileResourceFilesBundledTest {
     }
 
     private companion object {
-        val builtInKinds = ResourceFileKind.entries.filter { it != ResourceFileKind.XrayCore }
+        val geoKinds = listOf(ResourceFileKind.GeoIp, ResourceFileKind.GeoSite, ResourceFileKind.GeoIpOnlyCnPrivate)
+        val textKinds = listOf(ResourceFileKind.DirectCidrIpv4, ResourceFileKind.DirectCidrIpv6)
     }
 }

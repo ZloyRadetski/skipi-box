@@ -3,6 +3,7 @@
 
 package features.proxy.server.list
 
+import features.subscription.SubscriptionSectionEdits
 import app.skipi.app.home.saturatingByteSum
 import app.skipi.ui.theme.customColorIfEnabled
 import app.AppState
@@ -93,6 +94,8 @@ internal fun AppState.toProxyHomeCatalog(
                     pinging = subscriptionGroup.id in pingingSubscriptionGroupIds,
                 ),
             kind = kind,
+            sections = subscriptionGroup?.sections.orEmpty(),
+            sectionEdits = subscriptionGroup?.sectionEdits ?: SubscriptionSectionEdits(),
         )
     }
     return ProxyHomeCatalog(servers = serverSummaries, groups = groups)

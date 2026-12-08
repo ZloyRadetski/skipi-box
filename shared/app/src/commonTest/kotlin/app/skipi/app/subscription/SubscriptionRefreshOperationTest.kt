@@ -15,6 +15,7 @@ import features.proxy.server.usecase.ProxyServerPayloadParser
 import features.proxy.server.usecase.importer.importProxyServersFromProviderPayload
 import features.subscription.SubscriptionFetchResponse
 import features.subscription.SubscriptionMetadata
+import features.subscription.SubscriptionSection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -51,6 +52,21 @@ class SubscriptionRefreshOperationTest {
         assertEquals("12", withoutServerInterval.updateInterval)
         assertEquals("24", withServerInterval.metadata?.profileUpdateIntervalHours)
         assertEquals("24", withServerInterval.updateInterval)
+    }
+
+    @Test
+    fun aResponseWithSectionsReplacesThemAndOneWithoutKeepsThem() {
+        val stored = listOf(SubscriptionSection(id = "old", title = "Old"))
+        val sent = listOf(SubscriptionSection(id = "yt", title = "YouTube", servers = listOf("YT *")))
+        val current = subscription().copy(metadata = SubscriptionMetadata(sections = stored))
+
+        val withSections = current.withRefreshedMetadata(SubscriptionMetadata(sections = sent), refreshedAtMillis = 1L)
+        val withoutSections = current.withRefreshedMetadata(SubscriptionMetadata(), refreshedAtMillis = 1L)
+        val withNoSectionsAnyMore = current.withRefreshedMetadata(SubscriptionMetadata(sections = emptyList()), refreshedAtMillis = 1L)
+
+        assertEquals(sent, withSections.metadata?.sections)
+        assertEquals(stored, withoutSections.metadata?.sections)
+        assertEquals(emptyList(), withNoSectionsAnyMore.metadata?.sections)
     }
 
     @Test
@@ -339,6 +355,25 @@ class SubscriptionRefreshOperationTest {
             assertEquals("[Rule]\nFINAL,PROXY", loaded.resolvedEmbeddedConfig?.content, payload)
             assertEquals(embeddedUrl, loaded.resolvedEmbeddedConfig?.sourceUrl, payload)
         }
+    }
+
+    @Test
+    fun sectionsFromTheDocumentAreUsedOnlyWhenTheProviderSentNoManifest() = runTest {
+        val fromDocument = listOf(SubscriptionSection(id = "g", title = "Group", servers = listOf("one")))
+        suspend fun load(headers: Map<String, String>) = loadSubscriptionRefresh(
+            request = SubscriptionRefreshLoadRequest(subscription = subscription(title = "P"), fetchOptions = RefreshOptions()),
+            fetchResponse = { _, _, _ -> SubscriptionFetchResponse(body = "one proxy", headers = headers) },
+            parsers = listOf<ProxyServerPayloadParser>(
+                { _, _ -> ProxyServerImportResult(1, listOf(vless("one.example", "one")), sections = fromDocument) },
+            ),
+            fetchAutomaticResource = { _, _, _ -> error("No automatic fetch expected") },
+        )
+
+        val withoutManifest = load(emptyMap())
+        val withManifest = load(mapOf("skipi-sections" to """{"sections":[{"title":"Manifest"}]}"""))
+
+        assertEquals(fromDocument, withoutManifest.metadata.sections)
+        assertEquals(listOf("Manifest"), withManifest.metadata.sections?.map { it.title })
     }
 
     @Test

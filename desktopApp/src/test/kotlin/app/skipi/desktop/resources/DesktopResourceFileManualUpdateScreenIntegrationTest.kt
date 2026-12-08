@@ -245,7 +245,9 @@ class DesktopResourceFileManualUpdateScreenIntegrationTest {
                                 val success = assertIs<ResourceFileUpdateResult.Success>(result)
                                 val request = assertIs<ResourceFileUpdateRequest.All>(success.request)
 
-                                assertEquals(ResourceFileScope(profileId, ResourceFileSourceCustom), request.scope)
+                                assertEquals(ResourceFileScope(profileId, ResourceFileSourceCustom), request.scope.copy(geoUrls = emptyMap()))
+                                // The provider's own links bind the profile's geo files to them.
+                                assertEquals(3, request.scope.geoUrls.size)
                                 assertEquals(userAgent, request.options.userAgent)
                                 assertFalse(request.options.useRunningProxy)
                                 assertFalse(request.options.showNotifications)
@@ -353,8 +355,10 @@ class DesktopResourceFileManualUpdateScreenIntegrationTest {
         return try {
             block(root)
         } finally {
+            // Skiko unpacks its library under the temporary home when this is the first test to render, and Windows
+            // keeps that file locked while the JVM lives: what cannot be deleted stays for the system's temp clean-up.
             Files.walk(root.toPath()).use { paths ->
-                paths.sorted(Comparator.reverseOrder()).forEach(Files::deleteIfExists)
+                paths.sorted(Comparator.reverseOrder()).forEach { path -> runCatching { Files.deleteIfExists(path) } }
             }
         }
     }

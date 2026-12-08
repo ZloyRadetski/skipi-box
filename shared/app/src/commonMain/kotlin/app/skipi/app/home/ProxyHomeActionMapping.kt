@@ -23,6 +23,7 @@ internal fun ProxyHomeAction.toEffect(state: ProxyHomeUiState): ProxyHomeEffect 
     is ProxyHomeAction.SetSearchQuery,
     is ProxyHomeAction.SetSearchVisible,
     is ProxyHomeAction.ToggleSubscriptionExpanded,
+    is ProxyHomeAction.ToggleSection,
     ProxyHomeAction.DismissMessage,
     is ProxyHomeAction.ToggleServerMark,
     ProxyHomeAction.MarkAllServers,
@@ -46,6 +47,7 @@ internal fun ProxyHomeAction.toEffect(state: ProxyHomeUiState): ProxyHomeEffect 
     is ProxyHomeAction.DeleteServer -> ProxyHomeEffect.DeleteServer(id)
     is ProxyHomeAction.DeleteServers -> ProxyHomeEffect.DeleteServers(serverIds.distinct())
     is ProxyHomeAction.SetServersPinned -> ProxyHomeEffect.SetServersPinned(serverIds.distinct(), pinned)
+    is ProxyHomeAction.SetSectionEdits -> ProxyHomeEffect.SetSectionEdits(groupId, edits)
     is ProxyHomeAction.ShowServerQr -> ProxyHomeEffect.ShowServerQr(id)
     is ProxyHomeAction.CopyServer -> ProxyHomeEffect.CopyServer(id, format)
     is ProxyHomeAction.EditSubscription -> ProxyHomeEffect.EditSubscription(id)

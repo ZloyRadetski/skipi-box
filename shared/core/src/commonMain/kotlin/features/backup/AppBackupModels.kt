@@ -3,6 +3,8 @@
 
 package features.backup
 
+import features.subscription.SubscriptionSection
+import features.subscription.SubscriptionSectionEdits
 import features.config.TrafficConfigAndroidSettings
 import features.config.TrafficConfigNetworkActivation
 import features.config.TrafficConfigResourceSettings
@@ -384,6 +386,9 @@ data class AppBackupSubscriptionGroup(
     val trafficExpireAtSeconds: Long = -1L,
     val notifyOnExpiry: Boolean = true,
     val customExpiryReminders: List<SubscriptionExpiryReminder>? = null,
+    val sections: List<SubscriptionSection> = emptyList(),
+    val sectionEdits: SubscriptionSectionEdits = SubscriptionSectionEdits(),
+    val fallbackUrl: String = "",
 )
 
 @Serializable

@@ -3,6 +3,7 @@
 
 package features.resources.runtime
 
+import features.resources.runtime.ResourceFileValidators
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,7 +13,10 @@ import features.config.TrafficConfigCustomResourceFile
 import features.resources.ResourceFilesStatus
 import features.resources.ResourceFileKind
 import features.resources.ResourceFileSourceLoyalsoldierGithub
+import features.resources.ResourceFileUpdateDownload
 import features.resources.ResourceSnapshotFiles
+import features.resources.geo.GeoLibrary
+import features.resources.geo.GeoRuntime
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -26,6 +30,7 @@ internal class AndroidResourceFileStore(
         xrayRootDir = legacyDataDir,
         scope = scope,
         atomicWrite = ::writeAtomically,
+        geoLibrary = appContext.geoLibrary(),
     )
     val dataDir: File
         get() = snapshotFiles.dataDir
@@ -91,6 +96,14 @@ internal class AndroidResourceFileStore(
         kind.applyPermissions(file(kind))
     }
 
+    /** Moves a geo file just downloaded into the shared library; see [ResourceSnapshotFiles.adoptDownloaded]. */
+    fun adoptDownloaded(download: ResourceFileUpdateDownload, validators: ResourceFileValidators? = null): Boolean =
+        snapshotFiles.adoptDownloaded(download, validators)
+
+    fun geoValidators(download: ResourceFileUpdateDownload): ResourceFileValidators? = snapshotFiles.geoValidators(download)
+
+    fun keepNotModified(download: ResourceFileUpdateDownload): Boolean = snapshotFiles.keepNotModified(download)
+
     fun replaceCustom(customFile: TrafficConfigCustomResourceFile, uri: Uri) {
         snapshotFiles.replaceCustom(customFile) {
             appContext.contentResolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString())
@@ -147,7 +160,36 @@ internal data class XrayResourceFilePaths(
 /** Identifies one traffic profile's isolated Xray resource snapshot. */
 internal typealias XrayResourceFileScope = features.resources.ResourceFileScope
 
+/**
+ * The app's geo library: full geo files shared by every profile (downloads gzip-compressed under `xray/geo`, the
+ * bundled ones read from the assets), installed on first use.
+ */
+internal fun Context.geoLibrary(): GeoLibrary {
+    val xrayRootDir = File(filesDir, "xray")
+    return GeoRuntime.install(xrayRootDir) {
+        GeoLibrary(
+            xrayRootDir = xrayRootDir,
+            openAsset = { path -> assets.open(path) },
+            bundleStamp = { packageUpdatedAtMillis().toString() },
+        )
+    }
+}
+
+/** Frees the space of full geo copies and of profiles that are gone; see [features.resources.cleanUpGeoFiles]. */
+internal fun Context.cleanUpGeoFiles(liveProfiles: List<XrayResourceFileScope>) {
+    features.resources.cleanUpGeoFiles(
+        xrayRootDir = File(filesDir, "xray"),
+        library = geoLibrary(),
+        liveProfiles = liveProfiles,
+        bundledUpdatedAtMillis = packageUpdatedAtMillis(),
+        openAsset = { path -> assets.open(path) },
+        atomicWrite = ::writeAtomically,
+        onFailure = { what, error -> AndroidResourceFileLogger.warn("Geo clean-up failed for $what", error) },
+    )
+}
+
 internal fun Context.xrayResourceFilesDir(scope: XrayResourceFileScope? = null): File {
+    geoLibrary()
     return ResourceSnapshotFiles(
         xrayRootDir = File(filesDir, "xray"),
         scope = scope,
