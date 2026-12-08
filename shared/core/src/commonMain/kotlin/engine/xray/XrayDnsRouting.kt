@@ -4,6 +4,7 @@
 package engine.xray
 
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -37,7 +38,10 @@ internal fun XrayDnsPlan.followingRoutes(rules: JsonArray): XrayRoutedDns {
     }
     val fallbackStart = servers.size - proxyServers.size
     val routedServers = buildJsonArray {
-        servers.take(fallbackStart).forEach(::add)
+        // Everything that is not listed goes out directly, so no unlisted name gets a fake address either.
+        servers.take(fallbackStart)
+            .filterNot { server -> routes.directByDefault && server.isFakeDnsServer() }
+            .forEach(::add)
         groups.forEach { group -> dnsServersOf(group).forEach(::add) }
         if (routes.directByDefault) {
             directServers.forEach { server ->
@@ -58,8 +62,10 @@ private fun XrayDnsPlan.dnsServersOf(group: DomainRouteGroup): List<JsonObject> 
     val domains = group.domains.toJsonStringArray()
     val upstreams = if (group.direct) directServers else proxyServers
     return buildList {
-        // Applications keep getting fake addresses, which carry the domain to routing.
-        if (fakeDns != null) {
+        // Proxied names get fake addresses, which carry the domain to routing. A direct name never does: the direct
+        // outbound looks the sniffed name up in this DNS and would dial the fake address, so it is answered by the
+        // direct DNS with the real one.
+        if (fakeDns != null && !group.direct) {
             add(
                 buildJsonObject {
                     put("address", "fakedns")
@@ -84,6 +90,8 @@ private fun XrayDnsPlan.dnsServersOf(group: DomainRouteGroup): List<JsonObject> 
         }
     }
 }
+
+private fun JsonElement.isFakeDnsServer(): Boolean = (this as? JsonPrimitive)?.content == "fakedns"
 
 private class DomainRouteGroup(val direct: Boolean, val domains: List<String>)
 

@@ -100,18 +100,37 @@ class XrayDnsFollowsRoutesTest {
     }
 
     @Test
-    fun fakeDnsStillAnswersApplicationsAndTheRealAddressComesFromTheRouteDns() {
+    fun fakeDnsAnswersApplicationsOnlyForProxiedDomains() {
         val config = generated(
             rule(XrayTags.PROXY, "domain:secret.ru"),
             rule(XrayTags.DIRECT, "domain:ru"),
             fakeDns = true,
         )
 
-        listOf("secret.ru", "shop.ru", "example.com").forEach { domain ->
+        listOf("secret.ru", "example.com").forEach { domain ->
             assertEquals("fakedns", config.resolversOf(domain, fromApplication = true).first(), domain)
         }
+        assertEquals(DirectDns, config.resolversOf("shop.ru", fromApplication = true).first())
         assertEquals(DirectDns, config.resolversOf("shop.ru").first())
         assertEquals(listOf(ProxyDns), config.resolversOf("secret.ru"))
+    }
+
+    @Test
+    fun aDirectDomainNeverGetsAFakeAddressSoTheDirectOutboundDialsTheRealOne() {
+        val config = generated(rule(XrayTags.DIRECT, "domain:geosite:yandex", "domain:ya.ru"), fakeDns = true)
+
+        // The direct outbound looks the sniffed name up in this same DNS; a fake answer there is dialed as it is.
+        assertEquals(DirectDns, config.resolversOf("ya.ru", fromApplication = true).first())
+        assertEquals("fakedns", config.resolversOf("example.com", fromApplication = true).first())
+    }
+
+    @Test
+    fun aDirectDefaultRouteGivesFakeAddressesOnlyToProxiedDomains() {
+        val config = generated(rule(XrayTags.PROXY, "domain:secret.example"), default = XrayTags.DIRECT, fakeDns = true)
+
+        assertEquals("fakedns", config.resolversOf("secret.example", fromApplication = true).first())
+        assertEquals(DirectDns, config.resolversOf("anything.example", fromApplication = true).first())
+        assertEquals(DirectDns, config.resolversOf("anything.example").first())
     }
 
     @Test
