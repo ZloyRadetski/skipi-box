@@ -37,4 +37,22 @@ expect "a directory without the Core library is refused" 1 "$no_core"
 no_launcher="$(app_dir no-launcher)"; rm "$no_launcher/bin/SKIPI"
 expect "a directory without the launcher is refused" 1 "$no_launcher"
 
+# AppRun: glibc arenas are capped before the JVM starts its threads, unless the person chose a limit.
+apprun_dir="$work/apprun"
+mkdir -p "$apprun_dir/SKIPI/bin"
+cp "$here/../linux/AppRun" "$apprun_dir/AppRun"
+printf '#!/bin/sh\necho "arenas=${MALLOC_ARENA_MAX:-unset} args=$*"\n' > "$apprun_dir/SKIPI/bin/SKIPI"
+chmod +x "$apprun_dir/AppRun" "$apprun_dir/SKIPI/bin/SKIPI"
+check_apprun() { # check_apprun <name> <expected-output> [env...]
+  local name="$1" want="$2" got; shift 2
+  got="$(env -u MALLOC_ARENA_MAX "$@" "$apprun_dir/AppRun" --hidden)"
+  if [ "$got" != "$want" ]; then
+    echo "FAIL: $name (got '$got', wanted '$want')"; failures=$((failures + 1))
+  else
+    echo "ok:   $name"
+  fi
+}
+check_apprun "AppRun caps malloc arenas at two" "arenas=2 args=--hidden"
+check_apprun "AppRun keeps the person's own arena limit" "arenas=8 args=--hidden" MALLOC_ARENA_MAX=8
+
 exit $((failures > 0))

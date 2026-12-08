@@ -206,6 +206,8 @@ import java.time.Duration
 private const val MaxPendingImportLinks = 8
 
 fun main(args: Array<String>) {
+    // Before the app starts its threads, so they share a few malloc arenas instead of making one each (Linux).
+    limitMallocArenasAtStart()
     // Before the instance channel below opens the first local socket, which looks up a random generator.
     dropSecurityProvidersMissingFromRuntime()
     // The renderer is read when the first window is made, so the user's choice goes in before anything else.

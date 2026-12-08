@@ -1,4 +1,7 @@
 #!/bin/sh
 # AppImage entry point: the packaged application directory sits next to this script.
 HERE="$(dirname "$(readlink -f "$0")")"
+# glibc gives busy threads arenas of their own, up to eight per core: an instance held ~20 of them and 125 MB.
+# Only the environment reaches the JVM's own threads, which start before main() (DesktopMallocArenas.kt).
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 exec "$HERE/SKIPI/bin/SKIPI" "$@"
