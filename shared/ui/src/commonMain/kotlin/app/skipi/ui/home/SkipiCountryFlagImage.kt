@@ -19,8 +19,8 @@ import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import utils.runCatchingCancellable
 
-/** Most recently used flags kept decoded; a flag is a few KB, this only bounds the worst case. */
-private const val FLAG_CACHE_CAPACITY = 300
+/** Most recently used flags kept decoded: ~60 KB each, so a full cache is ~4 MB. All bundled flags would take 15 MB. */
+internal const val FLAG_CACHE_CAPACITY = 64
 
 /** Size-capped LRU guarded by a mutex; a null value remembers a code that has no bundled flag. */
 internal class FlagLruCache(private val capacity: Int) {

@@ -15,10 +15,19 @@ import kotlinx.coroutines.delay
 internal const val NativeSettleQuietMillis = 3_000L
 
 /** How much the process must have grown since the last collection for another one to be worth it. */
-internal const val NativeSettleGrowthBytes = 64L * 1_024L * 1_024L
+internal const val NativeSettleGrowthBytes = 32L * 1_024L * 1_024L
+
+/**
+ * How much the process may grow while the person keeps the window busy. Beyond it one collection runs without waiting for
+ * a pause: its short stop costs less than memory that grows for as long as the mouse moves.
+ */
+internal const val NativeSettleBusyGrowthBytes = 128L * 1_024L * 1_024L
 
 /** The least time between two collections. */
 internal const val NativeSettleMinGapMillis = 20_000L
+
+/** The least time between two collections while the person keeps the window busy. */
+internal const val NativeSettleBusyMinGapMillis = 5_000L
 
 internal data class NativeMemoryActivity(
     /** The process's private bytes now. */
@@ -34,22 +43,27 @@ internal data class NativeMemoryActivity(
  * Java wrappers dead. Drawing (resizing above all, also switching pages) makes many of them while the Java heap hardly
  * grows, so the heap trim ([runDesktopHeapTrim]) never saw a reason to collect: after a few seconds of resizing the
  * process kept ~90 MB that one collection gave back. When the process has grown a lot and the person has paused, one
- * full collection runs; its 35-115 ms pause then falls where nobody is moving anything.
+ * full collection runs; its 35-115 ms pause then falls where nobody is moving anything. Growth past
+ * [NativeSettleBusyGrowthBytes] does not wait for a pause: input may never stop, and the memory had no bound.
  */
-internal fun shouldSettleNativeMemory(activity: NativeMemoryActivity): Boolean =
-    activity.privateBytes - activity.baselineBytes >= NativeSettleGrowthBytes &&
+internal fun shouldSettleNativeMemory(activity: NativeMemoryActivity): Boolean {
+    val growth = activity.privateBytes - activity.baselineBytes
+    if (growth >= NativeSettleBusyGrowthBytes) return activity.sinceLastSettleMillis >= NativeSettleBusyMinGapMillis
+    return growth >= NativeSettleGrowthBytes &&
         activity.quietForMillis >= NativeSettleQuietMillis &&
         activity.sinceLastSettleMillis >= NativeSettleMinGapMillis
+}
 
 /**
  * Watches the private bytes ([readPrivateBytes], null where the system gives none) and collects per
- * [shouldSettleNativeMemory]. The native memory is freed by the cleaner thread after the collection, so the new
- * baseline is read on the next poll, not right after it.
+ * [shouldSettleNativeMemory]. The native memory is freed by the cleaner thread after the collection, so on the next poll
+ * [release] hands it back to the system and the new baseline is read, not right after the collection.
  */
 internal suspend fun runDesktopNativeMemorySettle(
     readPrivateBytes: () -> Long?,
     lastInputAtMillis: () -> Long,
     settle: () -> Unit = System::gc,
+    release: suspend () -> Unit = {},
     nowMillis: () -> Long = System::currentTimeMillis,
     pollMillis: Long = 1_000L,
 ) {
@@ -58,6 +72,7 @@ internal suspend fun runDesktopNativeMemorySettle(
     var baselinePending = false
     while (true) {
         delay(pollMillis)
+        if (baselinePending) release()
         val private = readPrivateBytes() ?: continue
         val now = nowMillis()
         if (baseline == null || baselinePending) {
@@ -79,6 +94,25 @@ internal suspend fun runDesktopNativeMemorySettle(
             baselinePending = true
         }
     }
+}
+
+private val mallocTrim: MethodHandle? by lazy {
+    if (desktopOsOf(System.getProperty("os.name").orEmpty()) != DesktopOs.Linux) return@lazy null
+    runCatching {
+        val linker = Linker.nativeLinker()
+        linker.defaultLookup().find("malloc_trim").orElse(null)?.let { trim ->
+            linker.downcallHandle(trim, FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG))
+        }
+    }.getOrNull()
+}
+
+/**
+ * Linux: hands the free pages of the native heap back to the system. glibc keeps them resident otherwise, up to a minute
+ * here (-XX:TrimNativeHeapInterval): a collection left 36 MB in use and 399 MB resident. False where there is no such call.
+ */
+internal fun releaseFreeNativeMemory(): Boolean {
+    val trim = mallocTrim ?: return false
+    return runCatching { trim.invokeWithArguments(0L) }.isSuccess
 }
 
 /** Whether decorations may move: only in a window that is shown, not minimized, focused, and allowed to animate. */

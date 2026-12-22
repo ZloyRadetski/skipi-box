@@ -250,6 +250,10 @@ compose.desktop {
             // sized it from the heap and kept it committed. Measured on an isolated copy: 8-12 MB less private
             // working set, no visible pauses.
             "-Xmn8m",
+            // Survivor spaces of 2 MB instead of 0.8: what the last few frames keep alive has to fit, or it moves to the
+            // old generation and its dead Skia wrappers hold their native memory until a full collection. Resizing a
+            // 2560x1440 window for 15 s took the native heap from ~35 to 124 MB; with this to 50 MB.
+            "-XX:SurvivorRatio=2",
             // The app loads ~80 MB of class metadata; the default threshold ran three full collections while starting.
             "-XX:MetaspaceSize=96m",
             // Only the quick compiler: C2 spent ~3.5 of the ~6.5 CPU seconds a start took compiling code the interface
@@ -480,4 +484,12 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
             classList.delete()
         }
     }
+}
+
+// jpackage's Linux launcher crashes now and then at start when its class path is long: it gets one jar that names the
+// others (useClassPathJar). For the portable image and the AppImage made from it; jpackage writes the launcher of the
+// deb and the rpm itself.
+tasks.matching { it.name == "createReleaseDistributable" && isLinuxHost }.configureEach {
+    val image = layout.buildDirectory.dir("compose/binaries/main-release/app/${ProjectConfig.PROJECT_NAME}")
+    doLast { useClassPathJar(image.get().file("lib/app/${ProjectConfig.PROJECT_NAME}.cfg").asFile) }
 }

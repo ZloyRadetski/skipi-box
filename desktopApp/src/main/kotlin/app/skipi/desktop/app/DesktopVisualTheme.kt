@@ -4,12 +4,15 @@ package app.skipi.desktop
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.createFontFamilyResolver
 import androidx.compose.ui.text.platform.Font
 import app.modes.FontFamilyModeDefault
 import app.skipi.app.model.AppearanceSettings
@@ -37,6 +40,12 @@ internal val LocalDesktopAppearanceSettings = staticCompositionLocalOf {
 internal val DesktopContentBackground: androidx.compose.ui.graphics.Color
     @Composable get() = SkipiTheme.colors.background
 
+/**
+ * One font loader for every window. Compose gives each window its own, which reads the fonts into native memory
+ * again, and that memory stays taken long after the window is gone: every return from the tray cost several MB.
+ */
+private val desktopFontFamilyResolver: FontFamily.Resolver by lazy { createFontFamilyResolver() }
+
 @Composable
 internal fun DesktopAppTheme(content: @Composable () -> Unit) {
     val themeMode = LocalDesktopThemeMode.current
@@ -52,15 +61,17 @@ internal fun DesktopAppTheme(content: @Composable () -> Unit) {
         resolveDesktopFontFamily(fontFamilyMode)?.family
     }
 
-    ProvideIconColor(customColorIfEnabled(appearance.customCategoryIconGlyphColor, appearance.customColorsEnabled)) {
-        ProvideSkipiTheme(
-            colors = appColors,
-            fontFamily = resolvedFontFamily,
-            fontSizeMode = appearance.fontSizeMode,
-            fontWeightMode = appearance.fontWeightMode,
-            visualProfile = SkipiVisualProfile.Desktop,
-            content = content,
-        )
+    CompositionLocalProvider(LocalFontFamilyResolver provides desktopFontFamilyResolver) {
+        ProvideIconColor(customColorIfEnabled(appearance.customCategoryIconGlyphColor, appearance.customColorsEnabled)) {
+            ProvideSkipiTheme(
+                colors = appColors,
+                fontFamily = resolvedFontFamily,
+                fontSizeMode = appearance.fontSizeMode,
+                fontWeightMode = appearance.fontWeightMode,
+                visualProfile = SkipiVisualProfile.Desktop,
+                content = content,
+            )
+        }
     }
 }
 

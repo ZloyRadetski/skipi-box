@@ -32,20 +32,60 @@ class DesktopNativeMemorySettleTest {
     }
 
     @Test
+    fun whatAFewPageSwitchesLeaveIsCollectedInThePauseAfterThem() {
+        // Going through the pages leaves 40-50 MB of dead pictures; with a limit of 64 MB they stayed for minutes.
+        assertTrue(shouldSettleNativeMemory(activity(privateBytes = 540 * mb)))
+        assertFalse(shouldSettleNativeMemory(activity(privateBytes = 540 * mb, quietForMillis = 0L)))
+    }
+
+    @Test
     fun aSmallGrowthIsLeftAlone() {
         assertFalse(shouldSettleNativeMemory(activity(privateBytes = 500 * mb + NativeSettleGrowthBytes - 1)))
         assertTrue(shouldSettleNativeMemory(activity(privateBytes = 500 * mb + NativeSettleGrowthBytes)))
     }
 
     @Test
-    fun nothingIsCollectedWhileThePersonIsStillResizingOrClicking() {
-        // A full collection stops the interface for tens of milliseconds: never in the middle of a drag.
-        assertFalse(shouldSettleNativeMemory(activity(quietForMillis = NativeSettleQuietMillis - 1)))
+    fun ordinaryGrowthIsNotCollectedWhileThePersonIsStillResizingOrClicking() {
+        // A full collection stops the interface for tens of milliseconds: not in the middle of a drag.
+        assertFalse(shouldSettleNativeMemory(activity(privateBytes = 500 * mb + NativeSettleGrowthBytes, quietForMillis = NativeSettleQuietMillis - 1)))
+    }
+
+    // Without a bound, memory grew for as long as the mouse kept moving: a live app reached 540 MB in its first minutes
+    // where isolated copies peak at 270-335 MB, and its native heap stayed mostly free space afterwards.
+    @Test
+    fun aVeryLargeGrowthIsCollectedEvenWhileThePersonIsBusy() {
+        val busy = activity(privateBytes = 500 * mb + NativeSettleBusyGrowthBytes, quietForMillis = 0L)
+        assertTrue(shouldSettleNativeMemory(busy))
+        assertFalse(shouldSettleNativeMemory(busy.copy(privateBytes = busy.privateBytes - 1)))
+        // Fast growth is not held to the long gap: 20 seconds of it is another ~160 MB.
+        assertTrue(shouldSettleNativeMemory(busy.copy(sinceLastSettleMillis = NativeSettleBusyMinGapMillis)))
+        assertFalse(shouldSettleNativeMemory(busy.copy(sinceLastSettleMillis = NativeSettleBusyMinGapMillis - 1)))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun growthUnderEndlessInputStaysBounded() = runTest {
+        var private = 200 * mb
+        var peak = 0L
+        val job = launch {
+            runDesktopNativeMemorySettle(
+                readPrivateBytes = { private += 8 * mb; peak = maxOf(peak, private); private },
+                lastInputAtMillis = { currentTime },
+                settle = { private = 200 * mb },
+                nowMillis = { currentTime },
+                pollMillis = 1_000L,
+            )
+        }
+        advanceTimeBy(300_000L)
+        job.cancel()
+        assertTrue(peak <= 200 * mb + NativeSettleBusyGrowthBytes + 5 * 8 * mb, "grew to ${peak / mb} MB")
     }
 
     @Test
     fun collectionsAreSpacedOut() {
-        assertFalse(shouldSettleNativeMemory(activity(sinceLastSettleMillis = NativeSettleMinGapMillis - 1)))
+        val ordinary = activity(privateBytes = 500 * mb + NativeSettleGrowthBytes)
+        assertTrue(shouldSettleNativeMemory(ordinary))
+        assertFalse(shouldSettleNativeMemory(ordinary.copy(sinceLastSettleMillis = NativeSettleMinGapMillis - 1)))
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -67,7 +107,7 @@ class DesktopNativeMemorySettleTest {
         assertEquals(emptyList(), collections, "nothing had grown")
 
         // A burst of resizing: memory grows while input keeps coming.
-        private = 800 * mb
+        private = 500 * mb + NativeSettleBusyGrowthBytes - mb
         lastInput = currentTime
         advanceTimeBy(NativeSettleQuietMillis - 500L)
         assertEquals(emptyList(), collections, "collected during the drag")
@@ -75,14 +115,50 @@ class DesktopNativeMemorySettleTest {
         advanceTimeBy(1_500L)
         assertEquals(1, collections.size, "no collection after the pause")
 
-        // 650 MB is now the baseline: the same amount again is not growth.
+        // What is left is now the baseline: the same amount again is not growth.
         advanceTimeBy(NativeSettleMinGapMillis * 2)
         assertEquals(1, collections.size, "collected again without growth")
 
-        private = 650 * mb + NativeSettleGrowthBytes
+        private += NativeSettleGrowthBytes
         advanceTimeBy(2_000L)
         assertEquals(2, collections.size, "a new growth was not collected")
         job.cancel()
+    }
+
+    // The allocator kept what a collection freed: 36 MB in use and still 399 MB resident until the once-a-minute trim.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun whatACollectionFreedIsHandedBackBeforeTheNewBaselineIsRead() = runTest {
+        var private = 200 * mb
+        val events = mutableListOf<String>()
+        val job = launch {
+            runDesktopNativeMemorySettle(
+                readPrivateBytes = { private },
+                lastInputAtMillis = { 0L },
+                settle = { events += "collect@$currentTime" },
+                release = { events += "release@$currentTime"; private = 200 * mb },
+                nowMillis = { currentTime },
+                pollMillis = 1_000L,
+            )
+        }
+        advanceTimeBy(5_500L)
+        private = 400 * mb
+        advanceTimeBy(1_000L)
+        assertEquals(listOf("collect@6000"), events)
+        // The cleaner thread needs a moment to free the wrappers' memory, so the hand-back comes with the next poll.
+        advanceTimeBy(1_000L)
+        assertEquals(listOf("collect@6000", "release@7000"), events)
+
+        private = 200 * mb + NativeSettleGrowthBytes
+        advanceTimeBy(NativeSettleMinGapMillis + 1_000L)
+        assertEquals(4, events.size, "the baseline was read before the hand-back: $events")
+        job.cancel()
+    }
+
+    @Test
+    fun theAllocatorHandsBackFreedMemoryOnLinux() {
+        if (desktopOsOf(System.getProperty("os.name").orEmpty()) != DesktopOs.Linux) return
+        assertTrue(releaseFreeNativeMemory(), "malloc_trim was not called")
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
