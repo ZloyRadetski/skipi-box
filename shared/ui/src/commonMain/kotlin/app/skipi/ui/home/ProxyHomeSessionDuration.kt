@@ -6,6 +6,7 @@ package app.skipi.ui.home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.withFrameNanos
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
@@ -40,6 +41,8 @@ internal fun rememberSessionDuration(connected: Boolean, connectedSince: TimeMar
         while (true) {
             value = formatSessionDuration(sessionDurationSeconds(connectedSince, screenAppeared))
             delay(1000)
+            // An app out of sight draws no frames: without this wait the timer woke the phone every second.
+            withFrameNanos {}
         }
     }
 }

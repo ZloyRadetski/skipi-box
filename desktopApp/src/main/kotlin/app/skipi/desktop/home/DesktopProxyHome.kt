@@ -108,6 +108,7 @@ import features.proxy.server.presentation.ProxyServerPresentationFormatter
 import features.proxy.server.presentation.ProxyServerPresentationLabels
 import features.proxy.server.presentation.ProxyServerPresentationNode
 import org.jetbrains.compose.resources.stringResource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import platform.TunnelPhase
@@ -129,6 +130,8 @@ internal fun DesktopProxyHome(
     refreshingSubscriptionIds: Set<Int> = emptySet(),
     running: Boolean,
     connecting: Boolean = false,
+    /** The group Home showed last, kept across restarts. Null keeps nothing. */
+    lastGroupStore: DesktopLastGroupStore? = null,
     /** Process-wide, so the session time survives leaving and returning to Home. */
     connectionClock: ConnectionClock = ConnectionClock(),
     /** Null while the Home log is switched off. */
@@ -420,6 +423,8 @@ internal fun DesktopProxyHome(
     )
     val effectContextState = remember { mutableStateOf<DesktopProxyHomeEffectContext?>(null) }
     val homeStore = remember {
+        // One at a time, so of two quick switches the later one is what stays in the file.
+        val lastGroupWrites = Dispatchers.IO.limitedParallelism(1)
         ProxyHomeStore(
             initialInput = homeInput,
             initialPresentation = homePresentation,
@@ -428,6 +433,8 @@ internal fun DesktopProxyHome(
                 effectContextState.value?.handle(effect)
                     ?: Result.failure(IllegalStateException(desktopText(Res.string.desktop_home_not_ready)))
             },
+            lastGroupId = lastGroupStore?.load(),
+            onGroupSelected = { groupId -> scope.launch(lastGroupWrites) { lastGroupStore?.save(groupId) } },
         )
     }
     LaunchedEffect(homeInput) {

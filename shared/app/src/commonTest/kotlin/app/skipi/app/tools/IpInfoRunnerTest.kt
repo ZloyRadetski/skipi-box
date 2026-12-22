@@ -140,4 +140,58 @@ class IpInfoRunnerTest {
         assertEquals("Berlin", data.city)
         assertEquals(allowedUrls + "https://ipwho.is/2001:db8::1", http.requested.toSet())
     }
+
+    private val otherExitGeoJson = """
+        {"ip":"198.51.100.4","success":true,"type":"IPv4","country":"Finland","country_code":"FI","city":"Helsinki"}
+    """.trimIndent()
+
+    /** A balancer or a routing rule can send the two services through different servers. */
+    @Test
+    fun theCountryIsTheOneOfTheShownAddressWhenTheServicesSawDifferentExits() = runTest {
+        val http = FakeHttp(
+            mapOf(
+                "https://api.ipify.org" to "203.0.113.9",
+                "https://ipwho.is" to otherExitGeoJson,
+                "https://ipwho.is/203.0.113.9" to geoJson,
+            ),
+        )
+
+        val data = IpInfoRunner(http, isVpnTunnel = true).fetch()
+
+        assertEquals("203.0.113.9", data.ipv4)
+        assertEquals("Germany", data.country)
+        assertEquals("Berlin", data.city)
+    }
+
+    @Test
+    fun anAddressIsNeverPairedWithTheCountryOfAnotherOneWhenItsOwnIsUnknown() = runTest {
+        val http = FakeHttp(
+            mapOf(
+                "https://api.ipify.org" to "203.0.113.9",
+                "https://ipwho.is" to otherExitGeoJson,
+            ),
+        )
+
+        val data = IpInfoRunner(http, isVpnTunnel = true).fetch()
+
+        assertEquals("198.51.100.4", data.ipv4)
+        assertEquals("Finland", data.country)
+    }
+
+    @Test
+    fun matchingAnswersNeedNoSecondGeoRequest() = runTest {
+        val http = RecordingHttp(
+            mapOf(
+                "https://api.ipify.org" to "203.0.113.9",
+                "https://api64.ipify.org" to "2001:db8::1",
+                "https://ipwho.is" to geoJson.replace("203.0.113.9", "2001:DB8::1").replace("IPv4", "IPv6"),
+            ),
+        )
+
+        val data = IpInfoRunner(http, isVpnTunnel = true).fetch()
+
+        assertEquals("203.0.113.9", data.ipv4)
+        assertEquals("Berlin", data.city)
+        assertEquals(allowedUrls, http.requested.toSet())
+    }
 }

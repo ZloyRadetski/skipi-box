@@ -23,6 +23,11 @@ import platform.LocalProxyJsonAuth
 import platform.LocalProxyXrayConfigFactory
 import platform.LocalProxyXrayConfigOptions
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -43,13 +48,26 @@ data class LocalProxyOptions(
 
 object LocalProxyRuntime {
     private val currentOptions = AtomicReference<LocalProxyOptions?>()
+    private val mutableSession = MutableStateFlow(0)
+
+    /**
+     * Changes whenever a tunnel starts or stops. A server switch keeps the app state "running" for the whole
+     * restart, so whatever was measured through the tunnel is dated by this number and not by that flag.
+     */
+    val session: StateFlow<Int> = mutableSession.asStateFlow()
 
     fun update(options: LocalProxyOptions) {
         currentOptions.set(options)
+        mutableSession.update { it + 1 }
     }
 
     fun clear() {
-        currentOptions.set(null)
+        if (currentOptions.getAndSet(null) != null) mutableSession.update { it + 1 }
+    }
+
+    /** Suspends while no tunnel listens, as in the gap of a restart, where a request would leave directly. */
+    suspend fun awaitRunning() {
+        mutableSession.first { currentOptions.get() != null }
     }
 
     fun current(): LocalProxyOptions? {

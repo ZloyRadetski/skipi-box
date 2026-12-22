@@ -30,6 +30,8 @@ import features.logs.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import app.skipi.app.tools.DiagnosticsHttpClient
 import app.skipi.app.tools.checker.CheckerEnvironment
 import app.skipi.app.tools.checker.JvmProbeRoute
@@ -100,7 +102,11 @@ internal object AndroidDiagnostics {
                     throw error
                 }
             }
-        }.also { ipInfoController = it }
+        }.also { controller ->
+            ipInfoController = controller
+            // An answer of the earlier tunnel is not the current address.
+            scope.launch { LocalProxyRuntime.session.drop(1).collect { controller.reset() } }
+        }
     }
 
     /** One lookup of the current connection's public address and geo details. */
@@ -160,7 +166,8 @@ private class AndroidDiagnosticsEnvironment(
 
     val binding: DiagnosticsNetworkBinding = object : DiagnosticsNetworkBinding {
         override fun openConnection(url: URL): HttpURLConnection? =
-            vpnNetwork?.let { runCatching { it.openConnection(url) as? HttpURLConnection }.getOrNull() }
+            // A failure to bind is thrown: the direct route would report the device's own address as the tunnel's.
+            vpnNetwork?.let { it.openConnection(url) as HttpURLConnection }
 
         override fun bind(socket: DatagramSocket) {
             vpnNetwork?.bindSocket(socket)

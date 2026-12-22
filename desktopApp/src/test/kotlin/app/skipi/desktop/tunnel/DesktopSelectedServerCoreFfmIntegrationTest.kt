@@ -9,6 +9,8 @@ import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.Socks
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.StrategyGroupConstants
+import features.proxy.server.model.V2RayParameters
+import features.proxy.server.model.VLESS
 import features.proxy.server.model.encodePersistedProxyServer
 import features.routing.model.RouteRule
 import kotlinx.serialization.json.Json
@@ -118,6 +120,56 @@ class DesktopSelectedServerCoreFfmIntegrationTest {
                         assertTrue(listOf(first, second).any { relay -> relay.targets.any { it.port == marker.port } })
                         assertTrue(!controller.stop().getOrThrow().isRunning)
                     }
+                }
+            }
+        }
+    }
+
+    /** The Reality key passes the app's own checks, only Core refuses it, and it refuses the whole configuration. */
+    @Test
+    fun aBalancerStartsWithoutAMemberCoreRefuses() = withIntegrationRuntime { runtime ->
+        LoopbackHttpMarkerServer().use { marker ->
+            LoopbackSocksRelay().use { good ->
+                val refused = stored(
+                    10,
+                    // Valid JSON, so the app accepts it; Core knows no such mask and refuses to build the outbound.
+                    VLESS(
+                        remarks = "Refused",
+                        id = "11111111-2222-4333-8444-555555555555",
+                        server = "127.0.0.1",
+                        port = "443",
+                        parms = V2RayParameters(fm = """{"tcp":[{"type":"no-such-mask"}]}"""),
+                    ),
+                )
+                val balancer = StrategyGroup(
+                    remarks = "One refused member",
+                    strategy = StrategyGroupConstants.TYPE_LEAST_PING,
+                    proxyServerIds = listOf(10, 20),
+                    probeUrl = marker.url("/probe"),
+                    probeInterval = "1s",
+                )
+                val goodMember = stored(20, socks("Good", good.port))
+                val options = loopbackOptions()
+
+                DesktopCoreController(runtimeProvider = { Result.success(runtime) }).use { controller ->
+                    val alone = selectedConfig(library(selectedId = 10, refused), options, marker.url("/subscription-ping"))
+                    val error = controller.start(alone).exceptionOrNull()
+                    assertTrue(error?.message.orEmpty().contains("failed to build outbound config with tag"), "$error")
+                }
+                DesktopCoreController(runtimeProvider = { Result.success(runtime) }).use { controller ->
+                    val config = selectedConfig(
+                        library(selectedId = 90, refused, goodMember, stored(90, balancer)),
+                        options,
+                        marker.url("/subscription-ping"),
+                    )
+                    assertTrue("proxy-policy-10" in config, "the app's own checks already dropped the member")
+
+                    assertTrue(controller.start(config).getOrThrow().isRunning)
+                    val response = requestThroughSocks(options.socksPort, marker.port, "/strategy")
+
+                    assertTrue(response.endsWith("strategy-marker"), response)
+                    assertTrue(good.targets.any { it.port == marker.port })
+                    assertTrue(!controller.stop().getOrThrow().isRunning)
                 }
             }
         }

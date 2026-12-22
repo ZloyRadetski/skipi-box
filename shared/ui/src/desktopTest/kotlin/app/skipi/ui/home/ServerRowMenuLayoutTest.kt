@@ -50,6 +50,12 @@ class ServerRowMenuLayoutTest {
         assertEquals(listOf("move-up", "move-down"), layout.moves)
     }
 
+    @Test
+    fun shareComesBeforeTheOtherCopies() {
+        val layout = serverMenuLayout(listOf("ping", "copy:FullJson", "copy:Url", "show-qr", "edit", "delete", "select"))
+        assertEquals(listOf("select", "copy:Url", "copy:FullJson", "show-qr", "delete"), layout.rows)
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun theQuickCommandsShareOneLineAndStillWork() = runComposeUiTest {

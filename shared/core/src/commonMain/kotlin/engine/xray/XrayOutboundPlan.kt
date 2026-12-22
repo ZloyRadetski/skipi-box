@@ -62,6 +62,8 @@ data class XrayOutboundPlan(
     val observatoryProbeUrl: String? = null,
     val observatoryProbeInterval: String? = null,
     val observatoryProbeTimeout: String? = null,
+    /** Balancer members left out because they cannot run; the host says so in its log. */
+    val skippedMemberIds: Set<Int> = emptySet(),
 )
 
 /** Shared JSON renderer for Xray's routing balancer entries. */

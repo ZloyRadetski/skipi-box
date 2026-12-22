@@ -225,6 +225,18 @@ class DiagnosticsControllersTest {
     }
 
     @Test
+    fun ipInfoOfAnEarlierTunnelIsForgottenOnReset() = runTest {
+        val controller = IpInfoController(TestScope(StandardTestDispatcher(testScheduler))) { sampleIpInfo() }
+        controller.refresh()
+        testScheduler.runCurrent()
+        assertTrue(controller.state.value is IpInfoState.Success)
+
+        controller.reset()
+
+        assertEquals(IpInfoState.Idle, controller.state.value)
+    }
+
+    @Test
     fun ipInfoSupersededRefreshDoesNotOverwriteTheNewerLoad() = runTest {
         val first = CompletableDeferred<Unit>()
         val second = CompletableDeferred<Unit>()

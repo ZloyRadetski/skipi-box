@@ -384,6 +384,7 @@ private fun runDesktopApplication(
             readPrivateBytes = ::desktopPrivateBytes,
             lastInputAtMillis = lastInputAt::get,
             settle = ::settleDesktopNativeMemory,
+            release = { withContext(Dispatchers.IO) { releaseFreeNativeMemory() } },
         )
     }
     // The system's animation setting, read again whenever the window comes to the front.
@@ -499,6 +500,7 @@ private fun runDesktopApplication(
                     )
                 }
                 val latencyStore = remember { DesktopLatencyStore(DesktopSettingsLibraries.defaultPath().parent) }
+                val lastGroupStore = remember { DesktopLastGroupStore(DesktopSettingsLibraries.defaultPath().parent) }
                 // A bulk ping publishes a new map every ~150 ms. It is read through this State by the pages that show it,
                 // never in this function's body: a read here recomposed the whole app (all three pages) on every batch.
                 val latencyByServerIdState = remember { mutableStateOf(latencyStore.load()) }
@@ -1971,6 +1973,7 @@ private fun runDesktopApplication(
                     when (currentSection) {
                         SkipiMainDestination.Proxy -> DesktopProxyHome(
                             connectionClock = connectionClock,
+                            lastGroupStore = lastGroupStore,
                             connectionLog = desktopConnectionLog.takeIf { desktopSettings.showConnectionLog },
                             updateBanner = desktopTopBanners(
                                 update = appUpdateState.bannerModel()?.let { banner ->

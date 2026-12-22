@@ -159,4 +159,10 @@ class IpInfoController(
         currentRun.update { it + 1 }
         if (mutableState.value is IpInfoState.Loading) mutableState.value = IpInfoState.Idle
     }
+
+    /** The connection changed: an answer about the earlier one is no longer the current address. */
+    fun reset() {
+        stop()
+        mutableState.value = IpInfoState.Idle
+    }
 }

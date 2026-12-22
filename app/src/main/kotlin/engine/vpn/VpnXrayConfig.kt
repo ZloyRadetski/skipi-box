@@ -27,6 +27,7 @@ import engine.xray.XrayTags
 import engine.xray.buildXrayOutboundPlan
 import engine.xray.prepareXrayCoreLogPaths
 import engine.xray.validateXrayExternalRoutingResources
+import features.logs.AppLog
 import features.resources.runtime.prepareXrayResourceFilePaths
 import features.resources.runtime.XrayResourceFileScope
 import features.proxy.server.model.AmneziaWg
@@ -106,6 +107,9 @@ internal object VpnXrayConfigFactory {
         val resourceFilePaths = context.prepareXrayResourceFilePaths(scope = resourceScope)
         appState.validateXrayExternalRoutingResources(resourceFilePaths.dataDir)
         val rawOutboundPlan = appState.buildXrayOutboundPlan(request.selectedServer)
+        if (rawOutboundPlan.skippedMemberIds.isNotEmpty()) {
+            AppLog.warn("VpnXrayConfig", "Balancer members left out, they cannot run: ${rawOutboundPlan.skippedMemberIds.joinToString()}")
+        }
 
         val bridgePlan = buildNativeBridgePlan(
             rawOutboundPlan = rawOutboundPlan,

@@ -106,6 +106,7 @@ class SkipiVpnService : VpnService() {
     private var multilink: AndroidMultilink? = null
     private var pendingNetworkHandover: PendingNetworkHandover? = null
     private val physicalNetworkHandoverTracker = PhysicalNetworkHandoverTracker<Network>()
+    private val underlyingNetworkTracker = UnderlyingNetworkTracker<Network>()
 
     /** Failed handover recoveries in a row on the current network, and the earliest time to try again (elapsed realtime). */
     private var handoverRecoveryFailures = 0
@@ -455,7 +456,7 @@ class SkipiVpnService : VpnService() {
         connectionAccessLogJob = serviceScope.launch {
             while (isActive) {
                 feed.poll()
-                delay(ConnectionAccessLogPollMillis)
+                delay(connectionAccessLogPollMillis())
             }
         }
     }
@@ -486,6 +487,7 @@ class SkipiVpnService : VpnService() {
         builder.applyAppendHttpProxy(config)
 
         val pfd = builder.establish() ?: error(getString(R.string.error_vpn_tunnel_establish_failed))
+        underlyingNetworkTracker.reset()
         if (config.enableSeamlessNetworkSwitching) {
             runCatching { setUnderlyingNetworks(null) }
         }
@@ -1062,9 +1064,12 @@ class SkipiVpnService : VpnService() {
 
     private fun updateUnderlyingNetworks(network: Network?) {
         runCatching {
-            val updated = setUnderlyingNetworks(network?.let(::arrayOf))
-            if (!updated) {
-                AppLog.warn(LogTag, "Could not update VPN underlying network: tunnel is no longer established")
+            underlyingNetworkTracker.update(network) { changed ->
+                setUnderlyingNetworks(changed?.let { arrayOf(it) }).also { updated ->
+                    if (!updated) {
+                        AppLog.warn(LogTag, "Could not update VPN underlying network: tunnel is no longer established")
+                    }
+                }
             }
         }.onFailure { error ->
             AppLog.warn(LogTag, "Failed to update VPN underlying network", error)

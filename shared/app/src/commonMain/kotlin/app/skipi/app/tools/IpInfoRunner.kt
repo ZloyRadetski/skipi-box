@@ -29,15 +29,20 @@ class IpInfoRunner(
         val explicitIpv4 = ipv4.await()
         val explicitIpv6 = ipv6.await()
 
-        directJson?.let(IpInfoAnalysis::parseIpWhoIs)?.let { parsed ->
-            return@coroutineScope IpInfoAnalysis.mapToIpInfoData(parsed, explicitIpv4, explicitIpv6, isVpnTunnel)
+        val connectionGeo = directJson?.let(IpInfoAnalysis::parseIpWhoIs)
+        if (connectionGeo != null && describesShownAddress(connectionGeo.ip, explicitIpv4, explicitIpv6)) {
+            return@coroutineScope IpInfoAnalysis.mapToIpInfoData(connectionGeo, explicitIpv4, explicitIpv6, isVpnTunnel)
         }
 
-        // Root lookup failed: try by explicit address, then fall back to a minimal model.
+        // Root lookup failed or came from another exit: try by explicit address, then fall back to the
+        // other exit with its own address, then to a minimal model.
         val fallbackTargetIp = explicitIpv4 ?: explicitIpv6
             ?: throw IpInfoFailure(if (isVpnTunnel) TunnelDownMessage else OfflineMessage, isTunnelIssue = isVpnTunnel)
         text("$PrimaryGeoUrl/$fallbackTargetIp")?.let(IpInfoAnalysis::parseIpWhoIs)?.let { parsed ->
             return@coroutineScope IpInfoAnalysis.mapToIpInfoData(parsed, explicitIpv4, explicitIpv6, isVpnTunnel)
+        }
+        if (connectionGeo != null) {
+            return@coroutineScope IpInfoAnalysis.mapToIpInfoData(connectionGeo, isVpnTunnel = isVpnTunnel)
         }
         IpInfoData(
             ipv4 = explicitIpv4, ipv6 = explicitIpv6, country = "", countryCode = "", flagEmoji = "",
@@ -45,6 +50,16 @@ class IpInfoRunner(
             longitude = null, isp = "", org = "", asn = null, domain = "", timezoneId = "",
             timezoneAbbr = "", timezoneUtc = "", currentTime = "", isVpnTunnel = isVpnTunnel,
         )
+    }
+
+    /**
+     * A balancer or a routing rule can send the services through different exits; the geo answer then names the
+     * country of an address that is not the shown one. An address family the services did not report is no conflict.
+     */
+    private fun describesShownAddress(geoIp: String, ipv4: String?, ipv6: String?): Boolean {
+        if (geoIp.isBlank()) return true
+        val sameFamily = if (geoIp.contains(":")) ipv6 else ipv4
+        return sameFamily == null || sameFamily.equals(geoIp, ignoreCase = true)
     }
 
     private suspend fun text(url: String) = http.getText(url, accept = "application/json, text/plain, */*")

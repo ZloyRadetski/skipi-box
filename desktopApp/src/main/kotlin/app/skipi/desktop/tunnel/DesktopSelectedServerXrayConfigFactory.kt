@@ -134,8 +134,12 @@ object DesktopSelectedServerXrayConfigFactory {
                     enableFragment = profile?.settings?.enableFragment == true,
                     subscriptionPingUrl = subscriptionPingUrl,
                     stripLeadingFlag = { value -> value.stripLeadingCountryFlag() },
+                    isUsableMember = { server -> server.validateFull().isEmpty() },
                 ),
             )
+            if (rawPlan.skippedMemberIds.isNotEmpty()) {
+                DesktopLogger.warn("XrayConfig", "Balancer members left out, they cannot run: ${rawPlan.skippedMemberIds.joinToString()}")
+            }
             // AmneziaWG runs in Core's native runner; Xray reaches it through a loopback SOCKS outbound.
             val amneziaWgPlan = planAmneziaWgBridge(
                 servers = rawPlan.proxyOutbounds.mapNotNull { it.server as? AmneziaWg },

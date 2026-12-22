@@ -4,10 +4,12 @@
 package app.skipi.app.proxy
 
 import app.ProxyServerLatencyTesting
+import engine.xray.XrayOutboundPlan
 import engine.xray.XrayRouteTargetKind
 import engine.xray.buildXrayObservatory
 import features.config.ShadowrocketPolicyGroup
 import features.config.ShadowrocketPolicyGroupTagPrefix
+import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.Custom
 import features.proxy.server.model.NaiveProxy
@@ -732,6 +734,119 @@ class XrayOutboundPlannerTest {
         assertTrue(plan.proxyOutbounds.any { it.server is NaiveProxy })
         assertTrue("naive.example.com" in plan.dnsHostServers)
     }
+
+    @Test
+    fun aMemberThatCannotBecomeAnOutboundIsLeftOutInsteadOfBreakingTheBalancer() {
+        val selected = node(1, "Selected", "selected.example")
+        val good = node(10, "Good", "good.example")
+        val broken = record(11, AmneziaWg(remarks = "No keys"))
+
+        listOf(StrategyGroupConstants.TYPE_LEAST_PING, StrategyGroupConstants.TYPE_ROUND_ROBIN, StrategyGroupConstants.TYPE_FALLBACK)
+            .forEach { strategy ->
+                val group = record(100, StrategyGroup(remarks = "Auto", strategy = strategy, proxyServerIds = listOf(11, 10)))
+
+                val plan = XrayOutboundPlanner.plan(
+                    input(selected, listOf(selected, group, broken, good), listOf(RouteRule(outboundTag = "100"))),
+                )
+
+                assertEquals(listOf("100-policy-10"), plan.balancerMemberTags("100"), strategy)
+                assertEquals("100-policy-10", plan.balancers.single().fallbackTag, strategy)
+                assertEquals(setOf(11), plan.skippedMemberIds, strategy)
+            }
+    }
+
+    @Test
+    fun aMemberTheHostRefusesIsReplacedByTheNextOneInACappedBalancer() {
+        val selected = node(1, "Selected", "selected.example")
+        val members = (10..49).map { id -> node(id, "N$id", "n$id.example") }
+        val group = record(
+            100,
+            StrategyGroup(remarks = "Auto", strategy = StrategyGroupConstants.TYPE_LEAST_PING, proxyServerIds = members.map { it.id }),
+        )
+
+        val plan = XrayOutboundPlanner.plan(
+            input(selected, listOf(selected, group) + members, listOf(RouteRule(outboundTag = "100")))
+                .copy(isUsableMember = { server -> (server as VLESS).server != "n12.example" }),
+        )
+
+        assertEquals((10..26).filter { it != 12 }.map { "100-policy-$it" }, plan.balancerMemberTags("100"))
+        assertEquals(setOf(12), plan.skippedMemberIds)
+    }
+
+    @Test
+    fun aBalancerKeepsOneAmneziaWgTunnelBecauseCoreRunsOnlyOne() {
+        val selected = node(1, "Selected", "selected.example")
+        val plain = node(10, "Plain", "plain.example")
+        val first = record(11, awg("198.51.100.1"))
+        val second = record(12, awg("198.51.100.2"))
+        val sameAsFirst = record(13, awg("198.51.100.1"))
+        fun planWith(selectedMemberId: Int?) = XrayOutboundPlanner.plan(
+            input(
+                selected,
+                listOf(
+                    selected,
+                    record(
+                        100,
+                        StrategyGroup(
+                            remarks = "Auto",
+                            strategy = StrategyGroupConstants.TYPE_LEAST_PING,
+                            proxyServerIds = listOf(10, 11, 12, 13),
+                            selectedMemberId = selectedMemberId,
+                        ),
+                    ),
+                    plain, first, second, sameAsFirst,
+                ),
+                listOf(RouteRule(outboundTag = "100")),
+            ),
+        )
+
+        assertEquals(listOf("100-policy-10", "100-policy-11", "100-policy-13"), planWith(null).balancerMemberTags("100"))
+        // The member in use decides which tunnel stays.
+        assertEquals(setOf("100-policy-10", "100-policy-12"), planWith(12).balancerMemberTags("100").toSet())
+    }
+
+    @Test
+    fun aBalancerGivesWayToTheAmneziaWgServerARuleNamesDirectly() {
+        val group = record(
+            100,
+            StrategyGroup(remarks = "Auto", strategy = StrategyGroupConstants.TYPE_LEAST_PING, proxyServerIds = listOf(10, 11)),
+        )
+        val plain = node(10, "Plain", "plain.example")
+        val member = record(11, awg("198.51.100.1"))
+        val named = record(12, awg("198.51.100.2"))
+
+        val plan = XrayOutboundPlanner.plan(
+            input(group, listOf(group, plain, member, named), listOf(RouteRule(outboundTag = "12"))),
+        )
+
+        assertEquals(listOf("proxy-policy-10"), plan.balancerMemberTags("proxy"))
+        assertEquals(1, plan.proxyOutbounds.count { it.tag == "12" })
+    }
+
+    @Test
+    fun aBalancerWithNoUsableMemberNamesTheGroup() {
+        val raw = record(11, Custom(remarks = "Direct only", configJson = """{"outbounds":[{"tag":"direct","protocol":"freedom"}]}"""))
+        val group = record(
+            100,
+            StrategyGroup(remarks = "Auto", strategy = StrategyGroupConstants.TYPE_LEAST_PING, proxyServerIds = listOf(11)),
+        )
+
+        val error = assertFailsWith<IllegalStateException> { XrayOutboundPlanner.plan(input(group, listOf(group, raw))) }
+
+        assertTrue("'Auto'" in error.message.orEmpty(), error.message)
+    }
+
+    private fun XrayOutboundPlan.balancerMemberTags(tag: String): List<String> =
+        proxyOutbounds.map { it.tag }.filter { it.startsWith("$tag-policy-") }
+
+    private fun awg(host: String) = AmneziaWg(
+        remarks = "awg",
+        server = host,
+        secretKey = "aGVsbG8gd29ybGQgdGhpcyBpcyBhIHZhbGlkIGtleSE=",
+        publicKey = "YW5vdGhlciB2YWxpZCBrZXkgZm9yIHRlc3Rpbmcgb2s=",
+        s3 = "60",
+        s4 = "80",
+    )
 
     private fun input(
         selected: ProxyServerRow,

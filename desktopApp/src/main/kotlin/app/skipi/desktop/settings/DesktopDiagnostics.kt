@@ -138,7 +138,7 @@ internal class DesktopDiagnostics(
     fun stopAll() {
         speedTest.stop()
         if (dnsLeak.state.value.running) dnsLeak.stop()
-        ipInfo.stop()
+        ipInfo.reset()
     }
 
     override fun close() {

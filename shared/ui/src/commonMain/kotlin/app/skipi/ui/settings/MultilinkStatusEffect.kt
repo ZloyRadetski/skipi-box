@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import features.logs.AppLog
 import features.multilink.MultilinkController
 import features.multilink.MultilinkSettings
@@ -66,6 +67,8 @@ fun rememberMultilinkCoreStatus(
         while (true) {
             value = withContext(Dispatchers.IO) { multilink.status() }
             delay(MultilinkStatusEveryMillis)
+            // An app out of sight draws no frames, so Core is not asked for a page nobody sees.
+            withFrameNanos {}
         }
     }
 }

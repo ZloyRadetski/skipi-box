@@ -8,9 +8,11 @@ import app.R
 import engine.hevtun.ensureLogDirectory
 import engine.hevtun.toConfigYaml
 import features.logs.AppLog
+import features.logs.CoreLogTailerPollingPolicy
 import features.resources.geo.prepareGeoFilesForCore
 import features.resources.runtime.geoLibrary
 import engine.xray.initializeAndroidXrayCoreEnvironment
+import engine.xray.xrayConfigWithoutRefusedMember
 import app.skipi.core.skipicore.CoreCallbackHandler
 import app.skipi.core.skipicore.CoreController
 import app.skipi.core.skipicore.Skipicore
@@ -18,7 +20,9 @@ import app.skipi.core.skipicore.SocketProtector
 import app.skipi.core.skipicore.StateListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import platform.CoreTrafficSnapshot
@@ -53,8 +57,8 @@ internal object SkipiCoreRuntime {
         hevConfig?.ensureLogDirectory()
         // Core owns hev now: it needs the real TUN fd, while Xray gets 0 whenever hev is used.
         val hevTunFd = if (hevConfig != null) tunFd else 0
-        val plan = buildCoreSessionPlanJson(
-            xrayConfigJson = config.xrayConfigJson,
+        fun planFor(xrayConfigJson: String) = buildCoreSessionPlanJson(
+            xrayConfigJson = xrayConfigJson,
             amneziaWgConfigJson = config.amneziaWgConfigJson,
             amneziaWgSocksPort = config.amneziaWgSocksPort,
             connectionLog = config.enableAccessLog,
@@ -62,14 +66,26 @@ internal object SkipiCoreRuntime {
             hevTunFd = hevTunFd,
         )
         val hasAmneziaWg = !config.amneziaWgConfigJson.isNullOrBlank() && config.amneziaWgSocksPort > 0
-        val controller = Skipicore.newCoreController(SkipiCoreCallbackHandler())
+        var xrayConfigJson = config.xrayConfigJson
+        var controller = Skipicore.newCoreController(SkipiCoreCallbackHandler())
         runCatching {
             check(!hasAmneziaWg || amneziaWgSocketProtectorConfigured) {
                 "The AmneziaWG socket protector is not configured; refusing to create a VPN routing loop"
             }
-            controller.setStateListener(SkipiCoreStateListener())
-            // Core starts AmneziaWG, waits for its SOCKS listener, then Xray, and rolls back on failure.
-            controller.startSession(plan, config.xrayTunFd(tunFd).toLong())
+            while (true) {
+                controller.setStateListener(SkipiCoreStateListener())
+                // Core starts AmneziaWG, waits for its SOCKS listener, then Xray, and rolls back on failure.
+                val error = runCatching {
+                    controller.startSession(planFor(xrayConfigJson), config.xrayTunFd(tunFd).toLong())
+                }.exceptionOrNull() ?: break
+                // One balancer member Core cannot build must not stop the others: drop it and start again.
+                val next = xrayConfigWithoutRefusedMember(xrayConfigJson, error.message.orEmpty()) ?: throw error
+                currentCoroutineContext().ensureActive()
+                AppLog.warn(LogTag, "Balancer member ${next.refusedTag} is refused by Core and left out", error)
+                xrayConfigJson = next.configJson
+                runCatching { controller.stopLoopWithTimeout(CoreStopTimeoutMillis) }
+                controller = Skipicore.newCoreController(SkipiCoreCallbackHandler())
+            }
         }.onFailure { error ->
             activeAmneziaWgBridge = null
             runCatching { controller.stopLoopWithTimeout(CoreStopTimeoutMillis) }
@@ -316,8 +332,14 @@ private fun Throwable.readableMessage(): String {
     return message ?: javaClass.simpleName.orEmpty()
 }
 
-/** How often the Access logs page asks Core for new connections. */
-internal const val ConnectionAccessLogPollMillis = 1_000L
+/**
+ * How long to wait before asking Core for new connections again: a second while a log page is open, else as slowly as
+ * the other logs, since the log is collected even with the screen off. Core keeps the last 1000 connections meanwhile.
+ */
+internal fun connectionAccessLogPollMillis(): Long =
+    CoreLogTailerPollingPolicy.intervalMillis().coerceAtLeast(ConnectionAccessLogViewerPollMillis)
+
+private const val ConnectionAccessLogViewerPollMillis = 1_000L
 
 private val connectionLogTimeFormat = ThreadLocal.withInitial {
     java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)

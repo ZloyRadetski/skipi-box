@@ -469,7 +469,7 @@
     <string name="proxy_server_list_option_sort_latency">Latency</string>
     <string name="proxy_server_list_option_sort_protocol">Protocol</string>
     <string name="proxy_server_copy_qr_code">QR code</string>
-    <string name="proxy_server_copy_url">Share URL</string>
+    <string name="proxy_server_copy_url">Share</string>
     <string name="proxy_server_copy_full_json">Full JSON</string>
     <string name="proxy_server_list_delete_duplicates">Delete duplicate proxy servers</string>
     <string name="proxy_server_list_delete_invalid">Delete invalid proxy servers</string>

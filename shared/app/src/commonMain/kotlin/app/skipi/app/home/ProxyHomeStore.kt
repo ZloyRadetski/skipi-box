@@ -21,10 +21,23 @@ class ProxyHomeStore(
     initialPresentation: ProxyHomePresentation = ProxyHomePresentation(),
     private val scope: CoroutineScope,
     private val effectHandler: ProxyHomeEffectHandler,
+    /** The group that was open when the app last closed. It opens as soon as the host's groups contain it. */
+    lastGroupId: String? = null,
+    /** Called with every group the user opens, so the host can pass it back as [lastGroupId] next time. */
+    private val onGroupSelected: (String) -> Unit = {},
 ) {
+    /** Waits for its group: a host may load its groups after the screen is built. Null once applied or overridden. */
+    private var groupToRestore: String? = lastGroupId?.takeIf { id -> initialInput.groups.none { it.id == id } }
+
     private val input = MutableStateFlow(initialInput)
     private val presentation = MutableStateFlow(
         initialPresentation.copy(
+            selectedGroupId = when {
+                lastGroupId == null -> initialPresentation.selectedGroupId
+                groupToRestore == null -> lastGroupId
+                // Until it arrives, and if it was deleted, the selected server's group is shown.
+                else -> null
+            },
             collapsedSubscriptionGroupIds = initialPresentation.collapsedSubscriptionGroupIds
                 .filterTo(linkedSetOf()) { groupId -> initialInput.groups.any { it.id == groupId } },
         ),
@@ -57,7 +70,10 @@ class ProxyHomeStore(
         val currentPresentation = presentation.value
         val validGroupIds = value.groups.mapTo(hashSetOf()) { it.id }
         val prunedCollapsed = currentPresentation.collapsedSubscriptionGroupIds.filterTo(linkedSetOf()) { it in validGroupIds }
-        val nextSelectedGroupId = if (currentPresentation.selectedGroupId != null && currentPresentation.selectedGroupId !in validGroupIds) {
+        val restoredGroupId = groupToRestore?.takeIf { it in validGroupIds }?.also { groupToRestore = null }
+        val nextSelectedGroupId = if (restoredGroupId != null) {
+            restoredGroupId
+        } else if (currentPresentation.selectedGroupId != null && currentPresentation.selectedGroupId !in validGroupIds) {
             if (value.groups.isEmpty()) {
                 currentPresentation.selectedGroupId
             } else {
@@ -127,6 +143,8 @@ class ProxyHomeStore(
         updatePresentation { current ->
             reduceProxyHomePresentation(current, ProxyHomeAction.SelectGroup(groupId))
         }
+        groupToRestore = null
+        onGroupSelected(groupId)
     }
 
     private fun toggleServerMark(serverId: String) {

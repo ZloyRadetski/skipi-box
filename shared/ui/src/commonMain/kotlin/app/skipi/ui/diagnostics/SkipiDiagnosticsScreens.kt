@@ -33,7 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -279,8 +283,13 @@ fun SkipiIpInfoScreen(
     onRefresh: () -> Unit,
     onCopy: DiagnosticsCopyHandler,
 ) {
-    LaunchedEffect(Unit) {
-        if (state is IpInfoState.Idle) onRefresh()
+    // The address can change between visits (another server, another network), so opening asks again. The saved flag
+    // keeps the answer when the screen is only recreated; Idle means the connection changed under it.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val idle = state is IpInfoState.Idle
+    LaunchedEffect(idle) {
+        if (idle || (!asked && state !is IpInfoState.Loading)) onRefresh()
+        asked = true
     }
     val copiedIp = stringResource(Res.string.tools_ip_info_copied_ip)
     val copiedAll = stringResource(Res.string.tools_ip_info_copied_all)

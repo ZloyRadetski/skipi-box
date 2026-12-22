@@ -120,6 +120,9 @@ import utils.runCatchingCancellable
 
 private const val ProxyServerEditResultKey = "proxy-server-edit-result"
 
+private const val LastGroupPreferencesName = "skipi_last_home_group"
+private const val KeyLastGroupId = "group_id"
+
 @Composable
 fun ProxyServerListPage(
     padding: PaddingValues,
@@ -1238,11 +1241,16 @@ fun ProxyServerListPage(
         ),
     )
     val homeStore = remember(stateStore) {
+        val lastGroupPreferences = context.getSharedPreferences(LastGroupPreferencesName, android.content.Context.MODE_PRIVATE)
+        // The lists arrive from Room after the first frame: a group seeded from an empty list is not a choice to keep.
+        val listsLoaded = proxyListState.proxyServers.isNotEmpty()
         ProxyHomeStore(
             initialInput = homeInput,
-            initialPresentation = homePresentation,
+            initialPresentation = if (listsLoaded) homePresentation else homePresentation.copy(selectedGroupId = null),
             scope = scope,
             effectHandler = ProxyHomeEffectHandler { effect -> androidEffectBridge.value.handle(effect) },
+            lastGroupId = lastGroupPreferences.getString(KeyLastGroupId, null),
+            onGroupSelected = { groupId -> lastGroupPreferences.edit().putString(KeyLastGroupId, groupId).apply() },
         )
     }
     androidx.compose.runtime.SideEffect { homeStoreReference.value = homeStore }

@@ -6,12 +6,14 @@ package features.proxy.server.list
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import app.AppState
+import engine.proxy.LocalProxyRuntime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import app.skipi.app.home.ProxyHomeTunnelIp
@@ -110,13 +112,16 @@ internal fun rememberHomeTunnelIp(
     val proxyListState by proxyListStateHolder
     val appState by appStateHolder
     // The address is re-resolved whenever the tunnel (re)starts or another server becomes active, and
-    // not at all while the tile is switched off.
+    // not at all while the tile is switched off. The app state stays "running" while a server switch restarts
+    // the tunnel, so the restart itself is seen through the session.
+    val tunnelSession by LocalProxyRuntime.session.collectAsState()
     val tunnelIp by produceState<ProxyHomeTunnelIp?>(
         initialValue = null,
         context,
         proxyRunning,
         proxyListState.showTunnelIpOnHome,
         appState.selectedProxyServerId,
+        tunnelSession,
     ) {
         value = null
         if (!proxyRunning || !proxyListState.showTunnelIpOnHome) return@produceState
@@ -127,7 +132,10 @@ internal fun rememberHomeTunnelIp(
             serverHost = serverHost,
             lookupHost = ::lookupHostAddress,
             publish = { value = it },
-            fetch = { AndroidDiagnostics.fetchIpInfo(context) },
+            fetch = {
+                LocalProxyRuntime.awaitRunning()
+                AndroidDiagnostics.fetchIpInfo(context)
+            },
         )
     }
     return tunnelIp

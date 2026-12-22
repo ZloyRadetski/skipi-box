@@ -13,6 +13,7 @@ import engine.xray.XrayTags
 import features.config.ShadowrocketPolicyGroup
 import features.config.ShadowrocketPolicyGroupTagPrefix
 import features.proxy.server.list.isLatencyFailureText
+import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.Custom
 import features.proxy.server.model.StrategyGroup
@@ -22,6 +23,7 @@ import features.proxy.server.model.customXrayConfigProxyServerHosts
 import features.proxy.server.model.isCompositeProxyServer
 import features.proxy.server.model.isCustomProxyServer
 import features.proxy.server.model.NaiveProxy
+import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.serverHost
 import features.proxy.server.model.toXrayBalancerStrategy
 import features.routing.model.RouteRule
@@ -44,6 +46,8 @@ data class XrayOutboundPlanningInput(
      * servers and groups the rules name become outbounds and balancers.
      */
     val rawProxyTag: String? = null,
+    /** Whether the host can run this server as a balancer member; one it cannot is left out of the balancer. */
+    val isUsableMember: (ProxyServer<*>) -> Boolean = { true },
 )
 
 /** Portable counterpart of Android's live-list Xray outbound planner. */
@@ -60,12 +64,18 @@ object XrayOutboundPlanner {
         private val addedOutboundTags = mutableSetOf<String>()
         private val balancerTagsByShape = mutableMapOf<BalancerShape, String>()
         private val dnsHostServers = mutableListOf<String>()
+        private val skippedMemberIds = linkedSetOf<Int>()
+
+        /** The one AmneziaWG tunnel this route runs: Core has a single runner. Servers named directly come first. */
+        private var amneziaWgTunnel: AmneziaWg? = null
         private var observatoryProbeUrl: String? = null
         private var observatoryProbeInterval: String? = null
         private var observatoryProbeTimeout: String? = null
 
         fun build(): XrayOutboundPlan {
             val rawProxyTag = input.rawProxyTag
+            amneziaWgTunnel = (listOf(input.selectedServer) + routeTargetServers())
+                .firstNotNullOfOrNull { it.server as? AmneziaWg }
             if (rawProxyTag == null) {
                 addRouteTarget(XrayTags.PROXY, input.selectedServer)
             } else {
@@ -95,6 +105,7 @@ object XrayOutboundPlanner {
                 observatoryProbeInterval = observatoryProbeInterval
                     ?: DefaultBalancerProbeInterval.takeIf { balancers.isNotEmpty() },
                 observatoryProbeTimeout = observatoryProbeTimeout,
+                skippedMemberIds = skippedMemberIds,
             )
         }
 
@@ -165,6 +176,7 @@ object XrayOutboundPlanner {
                 "url-test", "fallback", "leastping", "load-balance", "random", "round-robin", "roundrobin", "least-load", "leastload" -> {
                     addBalancer(
                         tag = tag,
+                        groupName = group.name,
                         strategy = group.type.toXrayBalancerStrategy(),
                         members = members,
                         selectedMemberId = matchingStrategy?.selectedMemberId,
@@ -251,6 +263,7 @@ object XrayOutboundPlanner {
             }
             addBalancer(
                 tag = tag,
+                groupName = strategyGroup.remarks,
                 strategy = strategyGroup.strategy.toXrayBalancerStrategy(),
                 members = members,
                 selectedMemberId = strategyGroup.selectedMemberId,
@@ -272,22 +285,26 @@ object XrayOutboundPlanner {
          * times the probes out and marks healthy servers dead. A leastPing balancer only consumes the regular
          * Observatory, which probes members concurrently and lets fallbackTag carry traffic until its first result.
          * A [tag] that would build the same balancer as an earlier one routes to that one instead.
+         * A member that cannot run is left out: Xray refuses the whole configuration for one bad outbound.
          */
         private fun addBalancer(
             tag: String,
+            groupName: String,
             strategy: String,
             members: List<ProxyServerRow>,
             selectedMemberId: Int?,
             keepsOrder: Boolean,
             probe: BalancerProbe,
         ) {
-            val selected = members.firstOrNull { it.id == selectedMemberId }
+            val usable = usableMembers(members, selectedMemberId)
+            check(usable.isNotEmpty()) { "Balancer '$groupName' has no servers that can be started" }
+            val selected = usable.firstOrNull { it.id == selectedMemberId }
             // An ordered fallback falls back to the head of its list, so the head must join a capped balancer.
-            val orderedHead = members.first().takeIf { keepsOrder }
+            val orderedHead = usable.first().takeIf { keepsOrder }
             val joined = if (strategy.isLatencyDriven()) {
-                members.fastestFirst(listOfNotNull(selected, orderedHead).distinct(), BalancerProbeMemberLimit)
+                usable.fastestFirst(listOfNotNull(selected, orderedHead).distinct(), BalancerProbeMemberLimit)
             } else {
-                members
+                usable
             }
             val fallbackMember = selected ?: orderedHead ?: joined.minBy { it.latency.latencyRank() }
 
@@ -312,6 +329,29 @@ object XrayOutboundPlanner {
                 fallbackTag = "$selector${fallbackMember.id}",
             )
             routeTargets[tag] = XrayRouteTarget(tag, XrayRouteTargetKind.Balancer)
+        }
+
+        private fun usableMembers(members: List<ProxyServerRow>, selectedMemberId: Int?): List<ProxyServerRow> {
+            val runnable = members.filter { member -> member.server.canBecomeOutbound() && input.isUsableMember(member.server) }
+            // Of several different AmneziaWG tunnels one can run: the member in use, else the fastest known.
+            val tunnel = amneziaWgTunnel ?: runnable.filter { it.server is AmneziaWg }
+                .let { rows -> rows.firstOrNull { it.id == selectedMemberId } ?: rows.minByOrNull { it.latency.latencyRank() } }
+                ?.let { it.server as AmneziaWg }
+                ?.also { amneziaWgTunnel = it }
+            val usable = runnable.filter { member ->
+                val awg = member.server as? AmneziaWg ?: return@filter true
+                tunnel != null && awg.matchesRuntimeConfig(tunnel)
+            }
+            val usableIds = usable.mapTo(hashSetOf()) { it.id }
+            members.mapNotNullTo(skippedMemberIds) { member -> member.id.takeIf { it !in usableIds } }
+            return usable
+        }
+
+        private fun ProxyServer<*>.canBecomeOutbound(): Boolean = when (this) {
+            is Custom -> customXrayConfigPrimaryProxyOutbound(configJson) != null
+            // Core's runner refuses these before Xray even starts.
+            is AmneziaWg -> finalMask.isBlank() && validateFull().isEmpty()
+            else -> runCatching { toXrayOutbound(XrayTags.PROXY).toJsonObject() }.isSuccess
         }
 
         private fun addChainProxy(tag: String, chainProxy: ChainProxy) {

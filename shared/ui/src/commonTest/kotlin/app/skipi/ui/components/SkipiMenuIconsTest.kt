@@ -38,6 +38,7 @@ class SkipiMenuIconsTest {
             ProxyHomeCopyFormat.entries.map { "copy:" + it.name }
         server.forEach { assertNotEquals(SkipiMenuIcons.NotChosen, serverMenuActionIcon(it), it) }
         assertNotEquals(serverMenuActionIcon("edit"), serverMenuActionIcon("delete"))
+        assertEquals(SkipiMenuIcons.Share, serverMenuActionIcon("copy:" + ProxyHomeCopyFormat.Url.name))
 
         val home = listOf("add-subscription", "add-server", "refresh-subscription", "refresh-all-subscriptions", "sort", "server-tools") +
             ProxyHomeServerKind.entries.map { "server:" + it.name } +

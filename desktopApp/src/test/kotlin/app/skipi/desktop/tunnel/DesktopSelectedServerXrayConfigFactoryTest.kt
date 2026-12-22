@@ -53,6 +53,30 @@ class DesktopSelectedServerXrayConfigFactoryTest {
     }
 
     @Test
+    fun anInvalidMemberIsLeftOutOfABalancerInsteadOfFailingIt() {
+        val library = library(
+            selectedId = 99,
+            stored(10, Socks(remarks = "Broken", server = "", port = "0")),
+            stored(20, Socks(remarks = "Good", server = "good.example", port = "1080")),
+            stored(
+                99,
+                StrategyGroup(
+                    remarks = "Auto",
+                    strategy = StrategyGroupConstants.TYPE_LEAST_PING,
+                    proxyServerIds = listOf(10, 20),
+                ),
+            ),
+        )
+
+        val root = Json.parseToJsonElement(build(library)).jsonObject
+
+        assertEquals(
+            listOf("proxy-policy-20"),
+            root.getValue("outbounds").jsonArray.tags().filter { it.startsWith("proxy-policy-") },
+        )
+    }
+
+    @Test
     fun selectedChainUsesReversedHopOrderAndItsDialerLinks() {
         val library = library(
             selectedId = 99,

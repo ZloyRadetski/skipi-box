@@ -13,6 +13,7 @@ import app.skipi.ui.components.SkipiMenuIcons
 
 /** The icon of a command of the server row menu. */
 internal fun serverMenuActionIcon(id: String): ImageVector = when (id) {
+    ShareServerActionId -> SkipiMenuIcons.Share
     "copy:" + ProxyHomeCopyFormat.FullJson.name -> SkipiMenuIcons.Code
     "copy:" + ProxyHomeCopyFormat.QrCode.name, "show-qr" -> SkipiMenuIcons.QrCode
     "ping" -> SkipiMenuIcons.Ping

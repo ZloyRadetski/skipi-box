@@ -18,6 +18,7 @@ object SkipiMenuIcons {
     val Chain: ImageVector get() = Icons.Outlined.Link
     val Code: ImageVector get() = Icons.Outlined.Code
     val Edit: ImageVector get() = Icons.Outlined.Edit
+    val Share: ImageVector get() = Icons.Outlined.Share
     val Delete: ImageVector get() = Icons.Outlined.Delete
     val DeleteAll: ImageVector get() = Icons.Outlined.DeleteSweep
     val Copy: ImageVector get() = Icons.Outlined.ContentCopy

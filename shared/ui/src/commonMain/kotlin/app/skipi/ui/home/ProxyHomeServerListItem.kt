@@ -107,12 +107,22 @@ internal fun handleServerMenuAction(
 /** The parts of a server row menu, top to bottom. */
 internal data class ServerMenuLayout(val quick: List<String>, val rows: List<String>, val moves: List<String>)
 
-/** The frequent commands go side by side on top, "delete" ends the list, and the arrows stay at the very bottom. */
+/** Copies the server's link. */
+internal val ShareServerActionId = "copy:" + ProxyHomeCopyFormat.Url.name
+
+/** The frequent commands go side by side on top, "select" and "share" follow, "delete" ends the list, and the arrows stay at the very bottom. */
 internal fun serverMenuLayout(actionIds: List<String>): ServerMenuLayout {
     val quick = listOf("ping", "edit", "pin", "unpin").filter { it in actionIds }
     val moves = actionIds.filter { it == "move-up" || it == "move-down" }
     val rows = (actionIds - quick.toSet() - moves.toSet())
-        .sortedBy { id -> if (id == "select") 0 else if (id == "delete") 2 else 1 }
+        .sortedBy { id ->
+            when (id) {
+                "select" -> 0
+                ShareServerActionId -> 1
+                "delete" -> 3
+                else -> 2
+            }
+        }
     return ServerMenuLayout(quick, rows, moves)
 }
 

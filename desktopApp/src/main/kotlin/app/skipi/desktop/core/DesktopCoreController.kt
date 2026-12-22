@@ -5,6 +5,7 @@ package app.skipi.desktop
 
 import kotlin.concurrent.withLock
 import java.nio.file.Path
+import engine.xray.xrayConfigWithoutRefusedMember
 import features.resources.geo.prepareGeoFilesForCore
 import platform.TunnelTraffic
 import platform.aggregateCoreInboundTraffic
@@ -182,10 +183,8 @@ internal class DesktopCoreController(
             }
         }
         core.initializeAssets(assetsDirectory?.toString() ?: runtime.directory.toString())
-        val handle = if (hev != null) {
-            startSession(core, configJson, amneziaWg, hev)
-        } else {
-            startSeparately(core, configJson, amneziaWg)
+        val handle = startWithoutRefusedMembers(configJson) { config ->
+            if (hev != null) startSession(core, config, amneziaWg, hev) else startSeparately(core, config, amneziaWg)
         }
 
         synchronized(stateLock) {
@@ -204,6 +203,20 @@ internal class DesktopCoreController(
     }.onFailure { error ->
         synchronized(stateLock) { diagnostic = nativeDiagnostic("start SKIPI Core", error) }
         DesktopLogger.error("CoreController", "Failed to start in-process SKIPI Core", error)
+    }
+
+    /** One balancer member Core cannot build must not stop the others: each refused one is dropped and Core starts again. */
+    private fun startWithoutRefusedMembers(configJson: String, start: (String) -> Long): Long {
+        var config = configJson
+        while (true) {
+            try {
+                return start(config)
+            } catch (error: Throwable) {
+                val next = xrayConfigWithoutRefusedMember(config, error.message.orEmpty()) ?: throw error
+                DesktopLogger.warn("CoreController", "Balancer member ${next.refusedTag} is refused by Core and left out: ${error.message}")
+                config = next.configJson
+            }
+        }
     }
 
     /** The older start: the AmneziaWG runner first, then Core, each its own native call. */

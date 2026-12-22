@@ -35,6 +35,37 @@ class DesktopCoreSessionTest {
         nativeLoader = { native },
     )
 
+    private val balancerConfig = """
+        {"outbounds":[{"tag":"proxy-policy-1"},{"tag":"proxy-policy-2"},{"tag":"proxy-policy-3"}],
+         "routing":{"balancers":[{"tag":"proxy","selector":["proxy-policy-"],"fallbackTag":"proxy-policy-1"}]}}
+    """.trimIndent()
+
+    @Test
+    fun aBalancerStartsWithoutTheMembersCoreRefuses() {
+        listOf(hev, null).forEach { hevPlan ->
+            val native = SessionNative().apply { refusedTags = setOf("proxy-policy-1", "proxy-policy-3") }
+
+            val state = controller(native).start(balancerConfig, hev = hevPlan).getOrThrow()
+
+            assertTrue(state.isRunning)
+            assertEquals(3, native.events.count { it == "create" })
+            assertEquals(2, native.events.count { it == "destroy" })
+            val started = checkNotNull(native.startedConfig)
+            assertTrue("proxy-policy-2" in started)
+            assertFalse("proxy-policy-1" in started || "proxy-policy-3" in started)
+        }
+    }
+
+    @Test
+    fun aBalancerWhoseEveryMemberIsRefusedReportsTheCoreError() {
+        val native = SessionNative().apply { refusedTags = setOf("proxy-policy-1", "proxy-policy-2", "proxy-policy-3") }
+
+        val failure = controller(native).start(balancerConfig, hev = hev).exceptionOrNull()
+
+        assertTrue("failed to build outbound config" in failure?.message.orEmpty(), failure?.message)
+        assertEquals(3, native.events.count { it == "destroy" })
+    }
+
     private fun plan(native: SessionNative): JsonObject = Json.parseToJsonElement(checkNotNull(native.planJson)).jsonObject
 
     @Test
@@ -322,9 +353,23 @@ class DesktopCoreSessionTest {
         val releaseStart = java.util.concurrent.CountDownLatch(1)
 
         override fun initializeAssets(directory: String) { events += "assets" }
+        var refusedTags: Set<String> = emptySet()
+        var startedConfig: String? = null
+
         override fun createController(): Long { events += "create"; return 7L }
         override fun destroyController(handle: Long) { if (logReading) destroyedDuringLogRead = true; events += "destroy"; sessionState = 0 }
-        override fun start(handle: Long, configJson: String, tunFd: Long) { events += "core-start"; sessionState = 2 }
+        override fun start(handle: Long, configJson: String, tunFd: Long) {
+            events += "core-start"
+            refuseIfNamed(configJson)
+            sessionState = 2
+        }
+
+        /** Like Xray: a configuration with an outbound it cannot build is refused whole, naming that outbound. */
+        private fun refuseIfNamed(configJson: String) {
+            startedConfig = configJson
+            refusedTags.firstOrNull { tag -> "\"tag\":\"$tag\"" in configJson }
+                ?.let { tag -> error("failed to load xray config: infra/conf: failed to build outbound config with tag $tag > bad key") }
+        }
         override fun stop(handle: Long) { events += "core-stop"; sessionState = 0 }
         override fun isRunning(handle: Long): Boolean = sessionState == 2
         override fun queryTrafficStats(handle: Long): String = "{}"
@@ -341,6 +386,7 @@ class DesktopCoreSessionTest {
                 startEntered.countDown()
                 releaseStart.await()
             }
+            refuseIfNamed(Json.parseToJsonElement(planJson).jsonObject.getValue("xrayConfig").jsonPrimitive.content)
             if (failSessionStart) error("session refused")
             sessionState = 2
         }
