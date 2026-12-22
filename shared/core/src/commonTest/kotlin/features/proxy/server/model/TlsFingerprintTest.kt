@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Mirrors Xray v26.11.9 infra/conf/transport_security.go and transport/internet/tls/tls.go. */
+/** Mirrors Xray v26.12.22 infra/conf/transport_security.go and transport/internet/tls/tls.go. */
 class TlsFingerprintTest {
     private val id = "11111111-2222-4333-8444-555555555555"
 

@@ -13,8 +13,8 @@ object ProjectConfig {
     const val PROJECT_NAME = "SKIPI"
     const val VERSION_NAME = "0.5.3"
     const val PACKAGE_NAME = "com.radetski.skipi"
-    const val XRAY_CORE_VERSION = "v26.11.9"
-    const val SKIPI_CORE_VERSION = "v1.5.2"
+    const val XRAY_CORE_VERSION = "v26.12.22"
+    const val SKIPI_CORE_VERSION = "v1.6.1"
     // Shown in About; the hev SKIPI Core ships (its scripts/package-hev-windows.sh pins the same version).
     const val HEV_SOCKS5_TUNNEL_VERSION = "2.20.0"
     const val TARGET_SDK = 37
