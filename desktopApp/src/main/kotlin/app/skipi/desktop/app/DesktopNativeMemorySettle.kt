@@ -58,6 +58,9 @@ internal fun shouldSettleNativeMemory(activity: NativeMemoryActivity): Boolean {
  * Watches the private bytes ([readPrivateBytes], null where the system gives none) and collects per
  * [shouldSettleNativeMemory]. The native memory is freed by the cleaner thread after the collection, so on the next poll
  * [release] hands it back to the system and the new baseline is read, not right after the collection.
+ *
+ * A hidden window ([isHidden]) draws nothing, so after one last collection there is nothing left to watch: the loop
+ * sleeps in [awaitShown] instead of waking every second.
  */
 internal suspend fun runDesktopNativeMemorySettle(
     readPrivateBytes: () -> Long?,
@@ -66,18 +69,28 @@ internal suspend fun runDesktopNativeMemorySettle(
     release: suspend () -> Unit = {},
     nowMillis: () -> Long = System::currentTimeMillis,
     pollMillis: Long = 1_000L,
+    isHidden: () -> Boolean = { false },
+    awaitShown: suspend () -> Unit = {},
 ) {
     var baseline: Long? = null
     var lastSettleAt: Long? = null
     var baselinePending = false
+    var settledWhileHidden = false
     while (true) {
         delay(pollMillis)
         if (baselinePending) release()
         val private = readPrivateBytes() ?: continue
         val now = nowMillis()
+        val hidden = isHidden()
+        if (!hidden) settledWhileHidden = false
         if (baseline == null || baselinePending) {
             baseline = private
             baselinePending = false
+            continue
+        }
+        if (settledWhileHidden) {
+            awaitShown()
+            settledWhileHidden = false
             continue
         }
         // Freed memory lowers the baseline too, so growth is always counted from the lowest point since.
@@ -88,10 +101,11 @@ internal suspend fun runDesktopNativeMemorySettle(
             quietForMillis = now - lastInputAtMillis(),
             sinceLastSettleMillis = lastSettleAt?.let { now - it } ?: Long.MAX_VALUE,
         )
-        if (shouldSettleNativeMemory(activity)) {
+        if (shouldSettleNativeMemory(activity) || (hidden && activity.quietForMillis >= NativeSettleQuietMillis)) {
             settle()
             lastSettleAt = now
             baselinePending = true
+            settledWhileHidden = hidden
         }
     }
 }

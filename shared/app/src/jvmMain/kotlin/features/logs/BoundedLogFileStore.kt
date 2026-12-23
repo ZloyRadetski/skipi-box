@@ -4,6 +4,7 @@
 package features.logs
 
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.channels.Channels
@@ -23,7 +24,8 @@ class BoundedLogFileStore(
     private val onFailure: (message: String, error: Throwable) -> Unit,
 ) {
     private val lock = Any()
-    private var lineCount = 0
+    /** Lines in the file, or [UnknownLineCount] until it is first read or appended to. */
+    private var lineCount = UnknownLineCount
 
     fun appendLine(line: String) = appendLines(listOf(line))
 
@@ -34,6 +36,7 @@ class BoundedLogFileStore(
         synchronized(lock) {
             runCatching {
                 logFile.parentFile?.mkdirs()
+                if (lineCount == UnknownLineCount) lineCount = countLines(logFile)
                 logFile.appendText(lines.joinToString(separator = "\n", postfix = "\n"))
                 lineCount += lines.size
                 if (lineCount > maxLines + trimExtraLines) {
@@ -96,42 +99,50 @@ class BoundedLogFileStore(
     }
 
     /**
-     * A file somebody else writes (Xray's) has no size bound, so it is filtered line by line into a sibling file
-     * that replaces it only when something was dropped; the file is never held in memory.
+     * A file somebody else writes (Xray's) has no size bound, so it is filtered line by line through a sibling file
+     * and never held in memory; nothing is written when nothing is to be dropped. The result goes back into the
+     * same file: Core keeps it open in append mode, and lines written to a replaced file would be lost.
      */
     private fun pruneStreamingLocked(logFile: File, predicate: (String) -> Boolean) {
         if (!logFile.exists() || !logFile.isFile) return
+        if (logFile.useLines(Charsets.UTF_8) { lines -> lines.all(predicate) }) return
         val staged = File.createTempFile("${logFile.name}.", ".prune", logFile.parentFile)
         try {
             var kept = 0
-            var dropped = false
+            val filteredLength = logFile.length()
             staged.bufferedWriter(Charsets.UTF_8).use { out ->
-                logFile.forEachLine(Charsets.UTF_8) { line ->
-                    if (predicate(line)) {
+                BoundedInputStream(logFile.inputStream(), filteredLength).reader(Charsets.UTF_8).useLines { lines ->
+                    lines.filter(predicate).forEach { line ->
                         out.write(line)
                         out.write("\n")
                         kept++
-                    } else {
-                        dropped = true
                     }
                 }
             }
-            if (!dropped) return
-            try {
-                java.nio.file.Files.move(
-                    staged.toPath(),
-                    logFile.toPath(),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                )
-            } catch (_: java.io.IOException) {
-                // The writer holds the file open (Windows refuses to replace it): copy the contents over instead.
-                staged.inputStream().use { input -> logFile.outputStream().use { output -> input.copyTo(output) } }
-            }
+            overwriteInPlace(logFile, staged, filteredLength)
             lineCount = kept
         } finally {
             staged.delete()
         }
     }
+
+    /** Puts [staged] in place of the first [filteredLength] bytes of [logFile] and keeps what was appended since. */
+    private fun overwriteInPlace(logFile: File, staged: File, filteredLength: Long) {
+        RandomAccessFile(logFile, "rw").use { target ->
+            val appended = ByteArray((target.length() - filteredLength).coerceAtLeast(0L).toInt())
+            if (appended.isNotEmpty()) {
+                target.seek(filteredLength)
+                target.readFully(appended)
+            }
+            target.seek(0L)
+            staged.inputStream().use { input -> input.copyTo(Channels.newOutputStream(target.channel)) }
+            target.write(appended)
+            target.setLength(target.filePointer)
+        }
+    }
+
+    private fun countLines(logFile: File): Int =
+        if (logFile.isFile) logFile.useLines(Charsets.UTF_8) { lines -> lines.count() } else 0
 
     private fun readLastLinesLocked(logFile: File): List<String> {
         if (!logFile.exists() || !logFile.isFile || maxLines <= 0) {
@@ -179,4 +190,20 @@ class BoundedLogFileStore(
     }
 }
 
+/** The first [remaining] bytes of a stream, so lines appended while it is read are left for the caller. */
+private class BoundedInputStream(input: InputStream, private var remaining: Long) : FilterInputStream(input) {
+    override fun read(): Int {
+        if (remaining <= 0L) return -1
+        return super.read().also { byte -> if (byte >= 0) remaining-- }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (remaining <= 0L) return -1
+        val count = super.read(buffer, offset, minOf(length.toLong(), remaining).toInt())
+        if (count > 0) remaining -= count
+        return count
+    }
+}
+
+private const val UnknownLineCount = -1
 private const val TailWindowBytes = 8L * 1024L * 1024L

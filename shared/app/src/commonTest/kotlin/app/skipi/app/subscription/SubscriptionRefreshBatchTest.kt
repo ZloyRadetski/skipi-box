@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class SubscriptionRefreshBatchTest {
@@ -159,6 +160,34 @@ class SubscriptionRefreshBatchTest {
         assertEquals(103, port.latest.nextServerId)
         assertEquals(33, port.latest.selectedServerId)
         assertEquals(listOf("Updated first profile", "Updated second profile"), port.latest.subscriptions.map { it.title })
+    }
+
+    @Test
+    fun theMetadataBoundaryDoesNotMatchTheServersASecondTime() = runTest {
+        val (snapshot, first, second) = androidBatchSnapshot()
+        val recording = RecordingBatchCommitPort(snapshot)
+        var offered: List<ProxyServerRow>? = null
+        var returned: List<ProxyServerRow>? = null
+        val port = object : SubscriptionRefreshBatchCommitPort by recording {
+            override suspend fun updateMetadataAndProfiles(
+                applyLatest: (SubscriptionRefreshSnapshot) -> SubscriptionRefreshBatchReconciliationResult,
+            ) = recording.updateMetadataAndProfiles { latest ->
+                offered = latest.servers
+                applyLatest(latest).also { returned = it.snapshot.servers }
+            }
+        }
+
+        commitSubscriptionRefreshBatch(
+            loaded = listOf(
+                loaded(first, "First refreshed", "fresh-first", "fresh-first.example.test", "First title"),
+                loaded(second, "Second refreshed", "fresh-second", "fresh-second.example.test", "Second title"),
+            ),
+            refreshedAtMillis = 1_100L,
+            singlePort = unusedSingleCommitPort(),
+            batchPort = port,
+        )
+
+        assertSame(offered, returned)
     }
 
     @Test

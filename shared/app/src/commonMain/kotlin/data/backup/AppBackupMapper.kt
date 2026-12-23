@@ -9,6 +9,7 @@ import features.config.TrafficConfigCustomResourceFile
 import app.ProxyServerState
 import app.SubscriptionGroupState
 import app.modes.RunModeVpnService
+import app.skipi.app.proxy.chainMemberIdsToReserve
 import app.modes.normalizeFontSizeMode
 import features.backup.migrateAppBackup
 import features.backup.toAppBackupRouteRule
@@ -286,7 +287,8 @@ private fun AppBackupData.toAppState(): AppState {
         proxyServers = restoredProxyServers,
         nextProxyServerId = nextId(
             defaultValue = defaults.nextProxyServerId,
-            ids = restoredProxyServers.map { server -> server.id },
+            // Chain members may be gone already; their ids must not be handed to another server.
+            ids = restoredProxyServers.flatMap { server -> server.server.chainMemberIdsToReserve() + server.id },
         ),
         selectedProxyServerId = restoredSelectedProxyServerId,
         proxyServerListSort = settings.proxyServerListSort,

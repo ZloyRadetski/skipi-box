@@ -3,6 +3,7 @@
 
 package app.skipi.app.proxy
 
+import features.proxy.server.model.displayRemarks
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.Custom
 import features.proxy.server.model.StrategyGroup
@@ -42,7 +43,7 @@ fun projectStrategyGroupMemberGroups(
         server.id != excludedServerId &&
             server.server !is ChainProxy &&
             (server.server !is Custom || server.server.canBeUsedInGeneratedProxyPlan()) &&
-            (!requireServerRemarks || server.server.getInfo().remarks.isNotBlank()) &&
+            (!requireServerRemarks || server.server.displayRemarks().isNotBlank()) &&
             (server.server !is StrategyGroup || server.server.sourceTrafficConfigId == null)
     }
     val serversByGroup = selectableServers.groupBy(ProxyServerRow::groupId)

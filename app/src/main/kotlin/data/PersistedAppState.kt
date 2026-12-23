@@ -4,6 +4,7 @@
 package data
 
 import app.AppState
+import features.proxy.server.model.isRemovedPersistedProxyServer
 
 internal data class PersistedAppState(
     val subscriptionGroups: List<SubscriptionGroupEntity>,
@@ -11,6 +12,11 @@ internal data class PersistedAppState(
     val routingRules: List<RouteRuleEntity>,
     val proxyAppListSelectedApps: List<ProxyAppListSelectedAppEntity>,
 ) {
+    // Decoding a large library is slow, and start-up asks for the state more than once.
+    private val restoredSubscriptionGroups by lazy { subscriptionGroups.map { group -> group.toState() } }
+    private val restoredProxyServerList by lazy { proxyServers.mapNotNull { server -> server.toState() } }
+    private val restoredRouteRules by lazy { routingRules.map { rule -> rule.toState() } }
+
     fun hasRoomContent(): Boolean {
         return subscriptionGroups.isNotEmpty() ||
             proxyServers.isNotEmpty() ||
@@ -19,9 +25,10 @@ internal data class PersistedAppState(
     }
 
     fun toAppState(settings: AppState): AppState {
-        val restoredSubscriptionGroups = subscriptionGroups.map { group -> group.toState() }
-        val restoredProxyServerList = proxyServers.mapNotNull { server -> server.toState() }
-        val restoredRouteRules = routingRules.map { rule -> rule.toState() }
+        // Rows this version cannot read stay in the database, so their ids are taken.
+        val highestStoredServerId = proxyServers
+            .filterNot { server -> server.serverJson.isRemovedPersistedProxyServer() }
+            .maxOfOrNull { it.id } ?: 0
         val restoredSelectedProxyServerId = settings.selectedProxyServerId
             .takeIf { serverId -> restoredProxyServerList.any { server -> server.id == serverId } }
             ?: restoredProxyServerList.firstOrNull()?.id
@@ -41,7 +48,7 @@ internal data class PersistedAppState(
             proxyServers = restoredProxyServerList,
             nextProxyServerId = maxOf(
                 settings.nextProxyServerId,
-                (restoredProxyServerList.maxOfOrNull { it.id } ?: 0) + 1,
+                highestStoredServerId + 1,
             ),
             selectedProxyServerId = restoredSelectedProxyServerId,
             proxyRunning = false,

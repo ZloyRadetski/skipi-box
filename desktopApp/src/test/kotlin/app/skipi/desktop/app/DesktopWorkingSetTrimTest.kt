@@ -89,4 +89,11 @@ class DesktopWorkingSetTrimTest {
         assertEquals(1, built)
         assertEquals(5, calls)
     }
+
+    @Test
+    fun theTrimLoopIsStartedOnWindowsOnly() {
+        assertEquals(true, desktopTrimsWorkingSet("Windows 11"))
+        assertEquals(false, desktopTrimsWorkingSet("Linux"))
+        assertEquals(false, desktopTrimsWorkingSet("Mac OS X"))
+    }
 }

@@ -131,6 +131,9 @@ internal fun desktopTrayWindowStep(
  */
 internal class DesktopTrayActions {
     @Volatile var onToggleWindow: () -> Unit = {}
+
+    /** The menu is being opened: what it shows is read again, since a hidden app does not poll it. */
+    @Volatile var onMenuOpened: () -> Unit = {}
 }
 
 /**
@@ -142,6 +145,7 @@ internal fun desktopStatusNotifierOrNull(actions: DesktopTrayActions): DesktopSt
     return DesktopStatusNotifier(
         busAddress = null,
         onActivate = { actions.onToggleWindow() },
+        onMenuOpen = { actions.onMenuOpened() },
     )
 }
 
@@ -194,9 +198,13 @@ internal fun ApplicationScope.DesktopTrayIcon(
     onToggleWindow: () -> Unit,
     onToggleTunnel: () -> Unit,
     onExit: () -> Unit,
+    onMenuOpened: () -> Unit = {},
     theme: @Composable (@Composable () -> Unit) -> Unit,
 ) {
-    SideEffect { actions.onToggleWindow = onToggleWindow }
+    SideEffect {
+        actions.onToggleWindow = onToggleWindow
+        actions.onMenuOpened = onMenuOpened
+    }
     val logo = painterResource(Res.drawable.ic_skipi_logo)
     if (statusNotifier != null) {
         val density = LocalDensity.current
@@ -242,7 +250,10 @@ internal fun ApplicationScope.DesktopTrayIcon(
             override fun mousePressed(event: MouseEvent) = openMenuOn(event)
             override fun mouseReleased(event: MouseEvent) = openMenuOn(event)
             private fun openMenuOn(event: MouseEvent) {
-                if (event.isPopupTrigger) menuClick = Point(event.xOnScreen, event.yOnScreen)
+                if (event.isPopupTrigger) {
+                    actions.onMenuOpened()
+                    menuClick = Point(event.xOnScreen, event.yOnScreen)
+                }
             }
         }
         trayIcon.addActionListener(action)

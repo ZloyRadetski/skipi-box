@@ -116,7 +116,7 @@ fun twinkleAlpha(bulbIndex: Int, elapsedMillis: Long): Float {
 fun NewYearOverlay(reduceMotion: Boolean, modifier: Modifier = Modifier) {
     val flakes = remember { newYearSnowflakes(count = 38, seed = 2027) }
     // Read only while drawing, so a tick redraws this canvas without recomposing it.
-    val elapsed = rememberDecorativeClock(enabled = !reduceMotion)
+    val elapsed = rememberDecorativeClock(enabled = !reduceMotion, shareFrames = false)
     val cache = remember { NewYearDrawCache() }
     Canvas(modifier.fillMaxSize().graphicsLayer { }) {
         if (!reduceMotion) drawSnow(flakes, elapsed.value, cache)

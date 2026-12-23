@@ -46,7 +46,7 @@ import app.SubscriptionGroupState
 import app.R
 import app.withTunnelStopped
 import app.isTestingLatency
-import app.activeTunnelTargetDisplayName
+import app.ActiveTunnelTitleCache
 import app.collectProxyHomeAppState
 import app.modes.ProxyServerListSortDefault
 import app.modes.ProxyServerListSortLatency
@@ -671,18 +671,18 @@ fun ProxyServerListPage(
     val tunnelIp = rememberHomeTunnelIp(context, proxyRunning, proxyListStateHolder, appStateHolder)
     val directName = stringResource(R.string.routing_outbound_direct)
     val blockName = stringResource(R.string.routing_outbound_block)
-    // Only shown while the tunnel runs, and resolving it applies the active profile to every server.
-    val activeTunnelTitle = remember(appState, activeTunnelSample, directName, blockName, proxyRunning) {
-        if (!proxyRunning) {
-            ""
-        } else {
-            appState.activeTunnelTargetDisplayName(
-                runtime = activeTunnelSample?.runtime,
-                activeOutboundTag = activeTunnelSample?.outboundTag,
-                directName = directName,
-                blockName = blockName,
-            )
-        }
+    // Only shown while the tunnel runs.
+    val activeTunnelTitleCache = remember { ActiveTunnelTitleCache() }
+    val activeTunnelTitle = if (!proxyRunning) {
+        ""
+    } else {
+        activeTunnelTitleCache.title(
+            state = appState,
+            runtime = activeTunnelSample?.runtime,
+            activeOutboundTag = activeTunnelSample?.outboundTag,
+            directName = directName,
+            blockName = blockName,
+        )
     }
     val homeInput = remember(
         appState,
@@ -1254,7 +1254,14 @@ fun ProxyServerListPage(
         )
     }
     androidx.compose.runtime.SideEffect { homeStoreReference.value = homeStore }
-    LaunchedEffect(homeStore, homeInput) { homeStore.updateInput(homeInput) }
+    // Until Room has answered, an empty Home is "not read yet", not "no servers". The flag follows the input that
+    // carries the lists, so it never says "read" ahead of them. It also opens when loading failed or is blocked.
+    val storeReady by stateStore.ready.collectAsState()
+    var listsShown by remember(homeStore) { mutableStateOf(stateStore.ready.value) }
+    LaunchedEffect(homeStore, homeInput, storeReady) {
+        homeStore.updateInput(homeInput)
+        listsShown = storeReady
+    }
     val homeUiState by homeStore.uiState.collectAsState()
     LaunchedEffect(homeStore, homeUiState.selectedGroupId, homeUiState.searchQuery, homeUiState.isSearchVisible) {
         val nextPresentation = ProxyHomePresentation(
@@ -1291,6 +1298,7 @@ fun ProxyServerListPage(
         features.resources.ui.GeoInstallBanner()
         ProxyHomeScreen(
             store = homeStore,
+            listsLoaded = listsShown,
             modifier = Modifier.weight(1f),
             contentPadding = homeContentPadding,
             topContentPadding = 0.dp,

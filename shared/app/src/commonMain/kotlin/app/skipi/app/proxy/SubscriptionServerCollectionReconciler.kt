@@ -40,7 +40,11 @@ fun reconcileSubscriptionServerCollection(
         .filter { row -> row.groupId in updatedGroupIds && !row.server.isCompositeProxyServer() }
         .groupBy(ProxyServerRow::groupId)
     val oldIdToNewId = mutableMapOf<Int, Int>()
-    var nextId = nextServerId
+    // A chain keeps the id of a hop that is gone, so no id a chain points at may be handed out again.
+    var nextId = maxOf(
+        nextServerId,
+        servers.flatMap { row -> row.server.chainMemberIdsToReserve() }.maxOrNull()?.plus(1) ?: nextServerId,
+    )
 
     val importedServers = updates.flatMap { update ->
         val candidates = existingDownloadedServersByGroup[update.groupId].orEmpty()
@@ -105,10 +109,10 @@ fun reconcileSubscriptionServerCollection(
             }
             is ChainProxy -> {
                 val currentIds = composite.proxyServerIds
-                val filteredIds = currentIds
-                    .map { id -> oldIdToNewId[id] ?: id }
-                    .filter { id -> id in validServerIds }
-                if (filteredIds == currentIds) composite else composite.copy(proxyServerIds = filteredIds)
+                // A missing hop stays listed: dropping it would silently connect through a shorter chain,
+                // while the outbound planner refuses a chain with a member it cannot find.
+                val remappedIds = currentIds.map { id -> oldIdToNewId[id] ?: id }
+                if (remappedIds == currentIds) composite else composite.copy(proxyServerIds = remappedIds)
             }
             else -> composite
         }
@@ -129,3 +133,12 @@ fun reconcileSubscriptionServerCollection(
         selectedServerId = selectedId,
     )
 }
+
+/**
+ * Ids a chain points at, present or not, so allocators can stay above them. Ids too large to have been
+ * allocated here (a crafted import) are ignored, or they would exhaust the counter.
+ */
+internal fun ProxyServer<*>.chainMemberIdsToReserve(): List<Int> =
+    (this as? ChainProxy)?.proxyServerIds?.filter { id -> id < MaxAllocatedServerId }.orEmpty()
+
+private const val MaxAllocatedServerId = 1_000_000_000

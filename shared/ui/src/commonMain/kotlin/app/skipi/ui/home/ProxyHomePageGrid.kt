@@ -103,6 +103,7 @@ internal fun PageServerGrid(
     scrollingHeader: (@Composable () -> Unit)?,
     onAction: (ProxyHomeAction) -> Unit,
     modifier: Modifier = Modifier,
+    listsLoaded: Boolean = true,
 ) {
     val pageServers = page.servers
     val subscription = page.subscription
@@ -416,6 +417,8 @@ internal fun PageServerGrid(
                                 rowContext.canUse(ProxyHomeActionId.AddServer)
                             }.orEmpty(),
                             onAction = onAction,
+                            // Only an empty search result or a server elsewhere says anything before the lists are read.
+                            reading = !listsLoaded && !hasAnyServers && !hasSearch,
                         )
                     }
                 }

@@ -39,10 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.skipi.app.home.ProxyHomeAction
@@ -60,6 +63,15 @@ import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.theme.SkipiTheme
 import org.jetbrains.compose.resources.stringResource
 
+internal const val HomeEmptyServerListTag = "home-empty-server-list"
+
+private val UnreadContent = Modifier
+    .clearAndSetSemantics {}
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) {}
+    }
+
 @Composable
 internal fun EmptyServerListCard(
     hasSearch: Boolean,
@@ -67,9 +79,11 @@ internal fun EmptyServerListCard(
     canAddSubscription: Boolean,
     serverKinds: Collection<ProxyHomeServerKind>,
     onAction: (ProxyHomeAction) -> Unit,
+    /** The lists are not read yet: the card keeps its room and says and offers nothing. */
+    reading: Boolean = false,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag(HomeEmptyServerListTag),
         shape = SkipiTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = SkipiTheme.colors.surface),
         border = BorderStroke(1.dp, SkipiTheme.colors.surfaceVariant),
@@ -77,7 +91,9 @@ internal fun EmptyServerListCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(SkipiTheme.spacing.large),
+                .padding(SkipiTheme.spacing.large)
+                // Measured but not placed: nothing is drawn, clickable or read out, and nothing moves later.
+                .then(if (reading) UnreadContent else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(SkipiTheme.spacing.medium),
         ) {

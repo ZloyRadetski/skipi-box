@@ -5,6 +5,7 @@ package app.skipi.app.proxy
 
 import app.skipi.app.model.ProxyServerCatalog
 import app.skipi.app.model.ProxyServerRecord
+import features.proxy.server.model.displayRemarks
 import features.config.TrafficConfigState
 import features.config.analyzeShadowrocketConfig
 import features.proxy.server.model.Custom
@@ -92,7 +93,7 @@ fun reconcileConfigProxyGroups(
 
     val serverIdsByRemark = HashMap<String, MutableList<Int>>(regularServers.size * 2)
     regularServers.forEach { candidate ->
-        val remarks = candidate.server.getInfo().remarks.trim().lowercase()
+        val remarks = candidate.server.displayRemarks().trim().lowercase()
         val cleanRemarks = stripLeadingCountryFlag(remarks).trim().lowercase()
         serverIdsByRemark.getOrPut(remarks) { mutableListOf() }.add(candidate.id)
         if (cleanRemarks != remarks) {

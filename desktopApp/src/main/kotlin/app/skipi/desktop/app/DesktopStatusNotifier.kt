@@ -44,6 +44,7 @@ internal data class DesktopStatusNotifierState(
 internal class DesktopStatusNotifier(
     private val busAddress: String?,
     private val onActivate: () -> Unit,
+    private val onMenuOpen: () -> Unit = {},
 ) : AutoCloseable {
     private val lock = Any()
     private val shown = MutableStateFlow(false)
@@ -77,7 +78,7 @@ internal class DesktopStatusNotifier(
             menu = trayMenu
             serviceName = "org.kde.StatusNotifierItem-${ProcessHandle.current().pid()}-1"
             bus.exportObject(ItemPath, StatusNotifierItemObject({ state ?: initial }, onActivate))
-            bus.exportObject(MenuPath, DbusMenuObject(trayMenu))
+            bus.exportObject(MenuPath, DbusMenuObject(trayMenu) { onMenuOpen() })
             runCatching { bus.requestBusName(serviceName) }.onFailure { serviceName = bus.uniqueName }
             subscriptions += bus.addSigHandler(DBus.NameOwnerChanged::class.java, DBusSigHandler { change ->
                 if (change.name == WatcherName) evaluateLater()
@@ -311,7 +312,10 @@ internal interface DbusMenuInterface : DBusInterface {
     class LayoutUpdated(path: String, revision: UInt32, parent: Int) : DBusSignal(path, revision, parent)
 }
 
-private class DbusMenuObject(private val menu: DesktopStatusNotifierMenu) : ReadOnlyProperties("com.canonical.dbusmenu"), DbusMenuInterface {
+private class DbusMenuObject(
+    private val menu: DesktopStatusNotifierMenu,
+    private val onOpen: () -> Unit,
+) : ReadOnlyProperties("com.canonical.dbusmenu"), DbusMenuInterface {
     override fun values(): Map<String, Variant<*>> = mapOf(
         "Version" to Variant(UInt32(3)),
         "TextDirection" to Variant("ltr"),
@@ -353,9 +357,14 @@ private class DbusMenuObject(private val menu: DesktopStatusNotifierMenu) : Read
     // Hovers, opens and closes are not clicks; only a click runs an entry, and on the UI thread.
     override fun Event(id: Int, eventId: String, data: Variant<*>, timestamp: UInt32) {
         if (eventId == "clicked") java.awt.EventQueue.invokeLater { menu.click(id) }
+        if (eventId == "opened" && id == 0) java.awt.EventQueue.invokeLater(onOpen)
     }
 
-    override fun AboutToShow(id: Int) = false
+    // Panels announce the opening with this call, the event above, or both.
+    override fun AboutToShow(id: Int): Boolean {
+        if (id == 0) java.awt.EventQueue.invokeLater(onOpen)
+        return false
+    }
 
     override fun isRemote() = false
     override fun getObjectPath() = "/MenuBar"

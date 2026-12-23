@@ -5,6 +5,7 @@ package app.skipi.app.routing
 
 import app.skipi.app.proxy.DefaultAutoBalancerGroupId
 import app.skipi.app.proxy.ProxyServerRow
+import features.proxy.server.model.displayRemarks
 import features.config.TrafficConfigState
 import features.config.analyzeShadowrocketConfig
 import features.proxy.server.model.Custom
@@ -82,7 +83,7 @@ fun projectRouteOutboundPicker(
 
     val selectableServers = servers.filter { server ->
         (server.server !is Custom || server.server.canBeUsedInGeneratedProxyPlan()) &&
-            (!shadowrocketPolicyMode || server.server.getInfo().remarks.isNotBlank())
+            (!shadowrocketPolicyMode || server.server.displayRemarks().isNotBlank())
     }
     val serversByGroup = selectableServers.groupBy(ProxyServerRow::groupId)
 
@@ -192,7 +193,7 @@ private fun RouteOutboundPickerSubscription.displayName(
 ): String = if (builtIn && id == defaultGroupId) defaultGroupName else name
 
 private fun resolveTag(server: ProxyServerRow, shadowrocketPolicyMode: Boolean): String =
-    if (shadowrocketPolicyMode) server.server.getInfo().remarks.trim() else server.id.toString()
+    if (shadowrocketPolicyMode) server.server.displayRemarks().trim() else server.id.toString()
 
 private fun RouteOutboundItem.tagForMatching(): String = when (this) {
     is RouteOutboundItem.Static -> tag

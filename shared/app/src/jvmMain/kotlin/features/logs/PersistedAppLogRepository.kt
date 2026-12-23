@@ -36,21 +36,32 @@ open class PersistedAppLogRepository(
     /** Appends are written only once the first restore has merged what was logged before the file was known. */
     @Volatile
     private var persisting = false
+    /** Set while the previous session is still unread; expired lines are dropped when it is first read. */
+    @Volatile
+    private var unreadRetentionDays: Int? = null
     private val fileStore = BoundedLogFileStore(
         file = { logFile },
         logTag = logTag,
         onFailure = onFailure,
     )
 
-    fun initialize(file: File, retentionDays: Int = 0) {
+    /**
+     * With [loadPreviousEntries] false the previous session is not read: the entries hold only what this process
+     * logged until a viewer calls [refresh], so no memory goes to lines nobody looks at.
+     */
+    fun initialize(file: File, retentionDays: Int = 0, loadPreviousEntries: Boolean = true) {
         logFile = file
-        restorePreviousLogs(retentionDays)
+        if (loadPreviousEntries) restorePreviousLogs(retentionDays) else startPersisting(retentionDays)
     }
 
     override fun pruneOlderThanDays(days: Int) {
         super.pruneOlderThanDays(days)
         if (days <= 0) return
         flushPendingWrites()
+        pruneFile(days)
+    }
+
+    private fun pruneFile(days: Int) {
         fileStore.prune { line ->
             val entry = decodeLogLine(0L, line) ?: return@prune true
             !entry.isOlderThanDays(days)
@@ -82,9 +93,34 @@ open class PersistedAppLogRepository(
             val seen = changeCount()
             val restoredEntries = withContext(Dispatchers.IO) {
                 flushPendingWrites()
+                unreadRetentionDays?.takeIf { it > 0 }?.let(::pruneFile)
                 readPersistedEntries()
             }
-            if (replaceEntriesIfUnchanged(seen, restoredEntries)) return
+            if (replaceEntriesIfUnchanged(seen, restoredEntries)) {
+                unreadRetentionDays = null
+                return
+            }
+        }
+        // Appends keep arriving. Once the file has been read the entries already hold every one of them, but
+        // before that they lack the previous session: read it while appends wait.
+        if (unreadRetentionDays == null) return
+        withContext(Dispatchers.IO) {
+            withFrozenEntries {
+                flushPendingWrites()
+                replaceEntries(readPersistedEntries())
+                unreadRetentionDays = null
+            }
+        }
+    }
+
+    /** Starts writing without reading: what was logged before the file was known goes to disk first, in order. */
+    private fun startPersisting(retentionDays: Int) {
+        if (!restoredPreviousLogs.compareAndSet(false, true)) return
+        withFrozenEntries { pendingEntries ->
+            unreadRetentionDays = retentionDays
+            val encoded = pendingEntries.map { entry -> encodeLogLine(entry.time, entry.level, entry.message) }
+            writer.execute { fileStore.appendLines(encoded) }
+            persisting = true
         }
     }
 
@@ -94,12 +130,7 @@ open class PersistedAppLogRepository(
             return
         }
         flushPendingWrites()
-        if (retentionDays > 0) {
-            fileStore.prune { line ->
-                val entry = decodeLogLine(0L, line) ?: return@prune true
-                !entry.isOlderThanDays(retentionDays)
-            }
-        }
+        if (retentionDays > 0) pruneFile(retentionDays)
         // Appends keep landing in memory meanwhile and are not written (persisting is off) until the merge commits,
         // atomically with it: otherwise a line logged during the restore would be on disk and also re-appended below.
         repeat(RefreshAttempts) {

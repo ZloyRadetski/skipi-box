@@ -10,6 +10,6 @@ internal object AndroidLogcatRepository : PersistedAppLogRepository(
     onFailure = { message, error -> AppLog.platformWarn("AndroidLogcatRepository", message, error) },
 ) {
     fun initialize(context: Context, retentionDays: Int = 0) {
-        initialize(context.applicationContext.androidAppLogcatFile(), retentionDays)
+        initialize(context.applicationContext.androidAppLogcatFile(), retentionDays, loadPreviousEntries = false)
     }
 }

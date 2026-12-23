@@ -59,7 +59,8 @@ internal fun DesktopSettingsScreen(
     contentPadding: PaddingValues,
     diagnostics: DesktopDiagnostics,
     coreLogs: DesktopCoreLogs,
-    automationServers: List<NetworkAutomationServerOption>,
+    /** Asked only when the automation page needs the names: naming them decodes every server. */
+    automationServers: () -> List<NetworkAutomationServerOption>,
     backupHost: DesktopBackupHost,
     isTunnelRunning: Boolean = false,
     tunHost: DesktopTunHost? = null,
@@ -247,7 +248,7 @@ internal fun DesktopSettingsScreen(
             networkAutomationEnabled = currentSettings.enableNetworkAutomation,
             onDemandEnabled = currentSettings.enableOnDemandVpn,
             rules = currentSettings.networkAutomationRules,
-            servers = automationServers,
+            servers = automationServers(),
             padding = contentPadding,
             isWideScreen = true,
             onBack = goBack,

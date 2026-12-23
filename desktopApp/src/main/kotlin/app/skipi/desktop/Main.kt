@@ -195,6 +195,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import features.proxy.server.model.StrategyGroup
@@ -359,7 +360,9 @@ private fun runDesktopApplication(
     // in the background; a focused window is left alone.
     var windowFocused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        runDesktopWorkingSetTrim(isFocused = { windowShown && !windowState.isMinimized && windowFocused })
+        if (desktopTrimsWorkingSet()) {
+            runDesktopWorkingSetTrim(isFocused = { windowShown && !windowState.isMinimized && windowFocused })
+        }
     }
     // A full collection pauses the interface, so after the start it waits until the window is hidden or minimized.
     LaunchedEffect(Unit) {
@@ -385,6 +388,8 @@ private fun runDesktopApplication(
             lastInputAtMillis = lastInputAt::get,
             settle = ::settleDesktopNativeMemory,
             release = { withContext(Dispatchers.IO) { releaseFreeNativeMemory() } },
+            isHidden = { !windowShown || windowState.isMinimized },
+            awaitShown = { snapshotFlow { windowShown && !windowState.isMinimized }.first { it } },
         )
     }
     // The system's animation setting, read again whenever the window comes to the front.
@@ -471,23 +476,20 @@ private fun runDesktopApplication(
                 var serverLibrary by remember {
                     mutableStateOf(DesktopServerLibraries.loadDefault().orEmptyKeepingUnreadable(DesktopServerLibraries.defaultPath()) { DesktopServerLibrary() })
                 }
-                val proxyServerRepository = remember {
-                    DesktopProxyServerRepository(
-                        initialLibrary = serverLibrary,
-                        readLibrary = { serverLibrary },
-                        saveLibrary = DesktopServerLibraries::saveDefault,
-                        publishLibrary = { serverLibrary = it },
-                    )
-                }
+                // The first frame does not wait for the servers to be decoded; connect and automation read the raw library.
+                val serversDecoded = rememberDesktopServersDecoded(serverLibrary)
+                val proxyServerRepository = rememberDesktopServerRepository(
+                    serversDecoded = serversDecoded,
+                    readLibrary = { serverLibrary },
+                    saveLibrary = DesktopServerLibraries::saveDefault,
+                    publishLibrary = { serverLibrary = it },
+                )
                 val configProxyGroupReconciler = remember(proxyServerRepository) {
                     DesktopTrafficConfigProxyGroupReconciler(
                         serverRepository = proxyServerRepository,
                         readConfigLibrary = { configLibrary },
                         stripLeadingCountryFlag = { value -> value.stripLeadingCountryFlag() },
                     )
-                }
-                LaunchedEffect(serverLibrary) {
-                    proxyServerRepository.refresh(serverLibrary)
                 }
                 var serverLibraryMessage by remember { mutableStateOf("") }
                 val latencyTester = remember(coreController) {
@@ -523,10 +525,14 @@ private fun runDesktopApplication(
                 val desktopMultilink = remember(coreController) {
                     MultilinkSync(apply = coreController::applyMultilink, readStatus = coreController::multilinkStatus)
                 }
+                // The tray menu shows the links too: opening it asks once more while the window is out of sight.
+                var trayMenuOpens by remember { mutableStateOf(0) }
                 val multilinkStatus by rememberMultilinkStatus(
                     multilink = desktopMultilink,
                     settings = desktopSettings.multilink,
                     tunnelRunning = tunnel.coreState.isRunning,
+                    visible = windowShown && !windowState.isMinimized,
+                    refresh = trayMenuOpens,
                     onError = { error -> tunnel.coreMessage = error.message.orEmpty() },
                 )
                 val localProxyReadiness = remember { DesktopLocalProxyReadiness() }
@@ -822,7 +828,7 @@ private fun runDesktopApplication(
                 suspend fun <T> runInSubscriptionScope(block: suspend () -> T): T =
                     subscriptionScope.async { block() }.await()
 
-                val automationServers = remember(serverLibrary) { desktopNetworkAutomationServers(serverLibrary) }
+                val automationServers = remember(serverLibrary) { lazy { desktopNetworkAutomationServers(serverLibrary) } }
                 LaunchedEffect(desktopSettings) {
                     desktopSharedApplication.settings.refresh()
                     desktopSharedApplication.routing.refresh()
@@ -857,27 +863,37 @@ private fun runDesktopApplication(
 
                 LaunchedEffect(tunnel) { tunnel.recoverSystemProxy() }
                 val outboundLabels = remember(automationServers, serverLibrary.selectedServerId) {
-                    OutboundLabels(
-                        serverNames = automationServers.associate { server -> server.id to server.name },
-                        selectedName = automationServers.firstOrNull { server -> server.id == serverLibrary.selectedServerId }?.name,
-                    )
+                    val selectedServerId = serverLibrary.selectedServerId
+                    lazy {
+                        OutboundLabels(
+                            serverNames = automationServers.value.associate { server -> server.id to server.name },
+                            selectedName = automationServers.value.firstOrNull { server -> server.id == selectedServerId }?.name,
+                        )
+                    }
                 }
                 val latestOutboundLabels by rememberUpdatedState(outboundLabels)
                 val desktopConnectionLog = remember(coreController) {
                     DesktopConnectionLog(
                         read = coreController::readConnectionLog,
                         readMessages = DesktopAppLogFeed::after,
-                        labels = { latestOutboundLabels },
+                        labels = { latestOutboundLabels.value },
                     )
                 }
                 SideEffect { desktopConnectionLog.logLevel = desktopSettings.coreLogLevel }
                 LaunchedEffect(desktopSettings.showConnectionLog) {
                     coreController.setConnectionLogEnabled(desktopSettings.showConnectionLog)
                 }
-                // The Home log can be seen only while the window is shown and not minimized.
-                val connectionLogVisible = desktopSettings.showConnectionLog && windowShown && !windowState.isMinimized
+                // Fast only while the Home log is in front of someone and Core has something to say.
+                val connectionLogPace = {
+                    connectionLogPollMillis(
+                        homeSelected = currentSection == SkipiMainDestination.Proxy,
+                        windowInUse = windowShown && !windowState.isMinimized && windowFocused,
+                        coreActive = tunnel.coreState.isRunning || (tunnel.operationInProgress && tunnel.desiredRunning),
+                    )
+                }
+                val connectionLogVisible = desktopSettings.showConnectionLog && connectionLogPace() == ConnectionLogPollMillis
                 DisposableEffect(connectionLogVisible) {
-                    // The Home log is a visible viewer of what the tailers read; hidden, they go back to their slow pace.
+                    // The Home log is a visible viewer of what the tailers read; otherwise they keep their slow pace.
                     val viewerLease = if (connectionLogVisible) CoreLogTailerPollingPolicy.acquireViewer() else null
                     onDispose { viewerLease?.close() }
                 }
@@ -885,9 +901,8 @@ private fun runDesktopApplication(
                     desktopConnectionLog.follow(
                         enabled = desktopSettings.showConnectionLog,
                         coreRunning = { tunnel.coreState.isRunning },
-                        intervalMillis = {
-                            if (windowShown && !windowState.isMinimized) ConnectionLogPollMillis else ConnectionLogHiddenPollMillis
-                        },
+                        intervalMillis = connectionLogPace,
+                        awaitFasterPace = { snapshotFlow(connectionLogPace).first { it == ConnectionLogPollMillis } },
                     )
                 }
                 val localProxyOptions = remember(desktopSettings) {
@@ -1638,6 +1653,7 @@ private fun runDesktopApplication(
                     exitLabel = trayExitText,
                     tunLabel = tunToggleLabel,
                     onToggleTunMode = desktopToggleTunMode,
+                    onMenuOpened = { trayMenuOpens++ },
                     statusNotifier = statusNotifier,
                     statusNotifierShown = statusNotifierShown || statusNotifierStarting,
                     actions = trayActions,
@@ -1971,9 +1987,12 @@ private fun runDesktopApplication(
                         return@Scaffold
                     }
                     when (currentSection) {
-                        SkipiMainDestination.Proxy -> DesktopProxyHome(
+                        SkipiMainDestination.Proxy -> DesktopServerListsGate(
+                            serversDecoded,
+                            DesktopHomeLists(serverLibrary, subscriptionLibrary, desktopSharedApplication.subscriptions.catalog.value, true, lastGroupStore),
+                        ) { lists -> DesktopProxyHome(
                             connectionClock = connectionClock,
-                            lastGroupStore = lastGroupStore,
+                            lastGroupStore = lists.lastGroupStore,
                             connectionLog = desktopConnectionLog.takeIf { desktopSettings.showConnectionLog },
                             updateBanner = desktopTopBanners(
                                 update = appUpdateState.bannerModel()?.let { banner ->
@@ -1996,9 +2015,10 @@ private fun runDesktopApplication(
                                     }
                                 },
                             ),
-                            serverLibrary = serverLibrary,
-                            subscriptionLibrary = subscriptionLibrary,
-                            subscriptionCatalog = desktopSharedApplication.subscriptions.catalog.value,
+                            serverLibrary = lists.servers,
+                            listsLoaded = lists.loaded,
+                            subscriptionLibrary = lists.subscriptions,
+                            subscriptionCatalog = lists.catalog,
                             subscriptionUpdate = subscriptionUi.update,
                             serverLink = serverLink,
                             subscriptionUrl = subscriptionUi.url,
@@ -2439,7 +2459,7 @@ private fun runDesktopApplication(
                                     tunnel.coreMessage = desktopText(Res.string.desktop_settings_save_failed, error.message.orEmpty())
                                 }
                             },
-                        )
+                        ) }
 
                         SkipiMainDestination.Configs -> key(configsOpenCount) { DesktopConfigsScreen(
                             openRulesOfSelectedProfile = configsStartOnRules,
@@ -2484,7 +2504,7 @@ private fun runDesktopApplication(
                             settings = desktopSettings,
                             diagnostics = desktopDiagnostics,
                             coreLogs = desktopCoreLogs,
-                            automationServers = automationServers,
+                            automationServers = { automationServers.value },
                             backupHost = desktopBackupHost,
                             checker = desktopChecker.host(
                                 catalog = { checkerCatalog },

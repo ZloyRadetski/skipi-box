@@ -359,6 +359,9 @@ object XrayOutboundPlanner {
             if (members.size < 2) {
                 error("Proxy chain '${chainProxy.remarks}' requires at least two available proxy servers")
             }
+            if (chainProxy.proxyServerIds.any { it !in serversById }) {
+                error("Proxy chain '${chainProxy.remarks}' has a proxy server that no longer exists")
+            }
             val chainOutbounds = members.reversed()
             chainOutbounds.forEachIndexed { index, member ->
                 addNormalOutbound(

@@ -133,6 +133,9 @@ open class InMemoryCoreLogRepository(
         synchronized(lock) { replaceEntriesLocked(entries) }
     }
 
+    /** Runs [block] on the entries while no append or removal can happen; it must not wait for another thread that logs. */
+    protected fun <T> withFrozenEntries(block: (List<CoreLogEntry>) -> T): T = synchronized(lock) { block(entries.value) }
+
     /** Replaces the entries only if nothing was appended or removed since [expectedChangeCount]. */
     protected fun replaceEntriesIfUnchanged(
         expectedChangeCount: Long,

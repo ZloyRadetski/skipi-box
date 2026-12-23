@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import app.skipi.ui.anim.LocalReduceMotion
 import app.seasonal.SeasonalEvent
 
 /**
@@ -17,7 +18,7 @@ import app.seasonal.SeasonalEvent
 @Composable
 fun SkipiSeasonalDecoration(event: SeasonalEvent?, reduceMotion: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSeasonalEvent provides event) { content() }
+        CompositionLocalProvider(LocalSeasonalEvent provides event, LocalReduceMotion provides reduceMotion) { content() }
         if (event == SeasonalEvent.NewYear) NewYearOverlay(reduceMotion)
     }
 }

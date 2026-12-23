@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.ContentScale
 import app.skipi.ui.anim.LocalDecorativeMotion
+import app.skipi.ui.anim.LocalReduceMotion
 import app.skipi.ui.anim.rememberInfinitePulse
 import kotlinx.coroutines.delay
 import kotlin.time.TimeSource
@@ -110,7 +112,7 @@ fun SkipiAppBackground(
 
             else -> Unit
         }
-        content()
+        CompositionLocalProvider(LocalReduceMotion provides reduceMotion) { content() }
     }
 }
 

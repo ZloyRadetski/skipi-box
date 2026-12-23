@@ -230,15 +230,6 @@ private fun ProxyServerState.toProxyHomeSummary(
         serverId = id,
         isStrategyGroup = server is StrategyGroup,
     )
-    val latencyText = latency.trim()
-    val latencyTesting = latencyText == ProxyServerLatencyTesting
-    val latencyUnavailable = latencyText.isBlank() || latencyText.startsWith("-") ||
-        listOf("Failed", "Timeout", "Error").any { marker -> latencyText.contains(marker, ignoreCase = true) }
-    val latencyMs = if (latencyTesting || latencyUnavailable) null else {
-        HomeLatencyNumber.find(latencyText)?.value?.toIntOrNull()?.toLong()
-    }
-    val latencyError = !latencyTesting && latencyText.isNotBlank() && (latencyUnavailable || latencyMs == null)
-
     return ProxyServerSummary(
         id = id.toString(),
         title = headline.title,
@@ -247,10 +238,6 @@ private fun ProxyServerState.toProxyHomeSummary(
         selected = id == selectedServerId,
         flag = headline.flag,
         transport = server.getTransportDisplay(),
-        latencyMs = latencyMs,
-        latencyError = latencyError,
-        latencyErrorText = latencyText.takeIf { latencyError },
-        latencyTesting = latencyTesting,
         availableCopyFormats = if (server is UrlProxyServer<*>) {
             setOf(ProxyHomeCopyFormat.Url, ProxyHomeCopyFormat.FullJson, ProxyHomeCopyFormat.QrCode)
         } else {
@@ -266,6 +253,24 @@ private fun ProxyServerState.toProxyHomeSummary(
             groupName = groupName,
         ),
         sortKey = proxyHomeServerSortKey(remarks = info.remarks, title = headline.title),
+    ).withLatency(latency)
+}
+
+/** The only part of a row a ping result changes. */
+internal fun ProxyServerSummary.withLatency(latency: String): ProxyServerSummary {
+    val latencyText = latency.trim()
+    val latencyTesting = latencyText == ProxyServerLatencyTesting
+    val latencyUnavailable = latencyText.isBlank() || latencyText.startsWith("-") ||
+        listOf("Failed", "Timeout", "Error").any { marker -> latencyText.contains(marker, ignoreCase = true) }
+    val latencyMs = if (latencyTesting || latencyUnavailable) null else {
+        HomeLatencyNumber.find(latencyText)?.value?.toIntOrNull()?.toLong()
+    }
+    val latencyError = !latencyTesting && latencyText.isNotBlank() && (latencyUnavailable || latencyMs == null)
+    return copy(
+        latencyMs = latencyMs,
+        latencyError = latencyError,
+        latencyErrorText = latencyText.takeIf { latencyError },
+        latencyTesting = latencyTesting,
     )
 }
 

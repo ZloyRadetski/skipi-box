@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import app.LocalAppStateStore
@@ -78,6 +81,33 @@ fun customBackgroundPhotoFile(context: Context): File =
 fun customBackgroundPhotoExists(context: Context): Boolean =
     customBackgroundPhotoFile(context).exists()
 
+/** Width of the copy of a [width]x[height] photo that just covers the area; never above the photo's own. */
+private fun coveringWidth(width: Int, height: Int, areaWidth: Int, areaHeight: Int): Int {
+    val widthDecides = areaWidth.toLong() * height >= areaHeight.toLong() * width
+    val covering = if (widthDecides) areaWidth.toLong() else (areaHeight.toLong() * width + height - 1) / height
+    return covering.coerceIn(1L, width.toLong()).toInt()
+}
+
+/** Largest power of two that keeps both sides at least as big as asked. */
+private fun sampleSizeFor(width: Int, height: Int, minWidth: Int, minHeight: Int): Int {
+    var sampleSize = 1
+    while (width / (sampleSize * 2) >= minWidth && height / (sampleSize * 2) >= minHeight) {
+        sampleSize *= 2
+    }
+    return sampleSize
+}
+
+/**
+ * The fallback blur radius counts bitmap pixels and was tuned on a photo sampled only above [MaxPhotoDimension]:
+ * [blurRadiusScale] is how much smaller than that copy this one is, so the blur looks the same.
+ */
+private class DecodedPhoto(
+    val bitmap: ImageBitmap,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
+    val blurRadiusScale: Float,
+)
+
 private data class DecodedPhotoKey(val path: String, val modifiedAt: Long, val length: Long, val seed: Long)
 
 /** Pages that draw the bitmap keep it alive; once none does, memory pressure may take it. */
@@ -85,21 +115,44 @@ private class CachedBitmap<K>(val key: K, bitmap: ImageBitmap) {
     val bitmap = SoftReference(bitmap)
 }
 
+private class CachedPhoto(val key: DecodedPhotoKey, photo: DecodedPhoto) {
+    val sourceWidth = photo.sourceWidth
+    val sourceHeight = photo.sourceHeight
+    val blurRadiusScale = photo.blurRadiusScale
+    val bitmap = SoftReference(photo.bitmap)
+}
+
 private val photoCacheLock = Any()
-private var decodedPhoto: CachedBitmap<DecodedPhotoKey>? = null
+private var decodedPhoto: CachedPhoto? = null
 private var blurredPhoto: CachedBitmap<Pair<ImageBitmap, Float>>? = null
 
-/** The saved photo, decoded once and shared by every page until the file changes. Call it off the main thread. */
-fun loadCustomBackgroundBitmap(context: Context): ImageBitmap? = synchronized(photoCacheLock) {
-    val file = customBackgroundPhotoFile(context)
-    if (!file.exists() || file.length() == 0L) {
-        forgetCachedPhoto()
-        return@synchronized null
+/**
+ * The saved photo, scaled to cover the area it is drawn in, decoded once and shared by every page until the file
+ * changes or a larger area asks for more pixels. Call it off the main thread.
+ */
+fun loadCustomBackgroundBitmap(
+    context: Context,
+    areaWidth: Int = context.resources.displayMetrics.widthPixels,
+    areaHeight: Int = context.resources.displayMetrics.heightPixels,
+): ImageBitmap? = loadBackgroundPhoto(context, areaWidth, areaHeight)?.bitmap
+
+private fun loadBackgroundPhoto(context: Context, areaWidth: Int, areaHeight: Int): DecodedPhoto? =
+    synchronized(photoCacheLock) {
+        val file = customBackgroundPhotoFile(context)
+        if (!file.exists() || file.length() == 0L) {
+            forgetCachedPhoto()
+            return@synchronized null
+        }
+        val key = DecodedPhotoKey(file.absolutePath, file.lastModified(), file.length(), backgroundPhotoUpdateSeed)
+        decodedPhoto?.takeIf { it.key == key }?.let { cached ->
+            val bitmap = cached.bitmap.get()
+            val neededWidth = coveringWidth(cached.sourceWidth, cached.sourceHeight, areaWidth, areaHeight)
+            if (bitmap != null && bitmap.width >= neededWidth) {
+                return@synchronized DecodedPhoto(bitmap, cached.sourceWidth, cached.sourceHeight, cached.blurRadiusScale)
+            }
+        }
+        decodeCustomBackgroundBitmap(context, file, areaWidth, areaHeight)?.also { decodedPhoto = CachedPhoto(key, it) }
     }
-    val key = DecodedPhotoKey(file.absolutePath, file.lastModified(), file.length(), backgroundPhotoUpdateSeed)
-    decodedPhoto?.takeIf { it.key == key }?.bitmap?.get()
-        ?: decodeCustomBackgroundBitmap(context, file)?.also { decodedPhoto = CachedBitmap(key, it) }
-}
 
 /** The blurred copy for devices without `Modifier.blur`, computed once per photo and radius. */
 private fun cachedBlurredPhoto(photo: ImageBitmap, radiusPx: Float): ImageBitmap = synchronized(photoCacheLock) {
@@ -115,7 +168,7 @@ private fun forgetCachedPhoto() {
     }
 }
 
-private fun decodeCustomBackgroundBitmap(context: Context, file: File): ImageBitmap? {
+private fun decodeCustomBackgroundBitmap(context: Context, file: File, areaWidth: Int, areaHeight: Int): DecodedPhoto? {
     return runCatching {
         val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, boundsOptions)
@@ -123,19 +176,25 @@ private fun decodeCustomBackgroundBitmap(context: Context, file: File): ImageBit
         val height = boundsOptions.outHeight
         if (width <= 0 || height <= 0) return null
 
-        val displayMetrics = context.resources.displayMetrics
-        val maxTarget = maxOf(displayMetrics.widthPixels, displayMetrics.heightPixels, MaxPhotoDimension)
-        var sampleSize = 1
-        while (width / (sampleSize * 2) >= maxTarget && height / (sampleSize * 2) >= maxTarget) {
-            sampleSize *= 2
-        }
-
+        val targetWidth = coveringWidth(width, height, areaWidth, areaHeight)
+        val targetHeight = ((height.toLong() * targetWidth + width - 1) / width).toInt()
+        val sampleSize = sampleSizeFor(width, height, targetWidth, targetHeight)
         val decodeOptions = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            // Sampling only halves; the density ratio scales the rest of the way to the target.
+            if (width / sampleSize > targetWidth) {
+                inScaled = true
+                inDensity = width / sampleSize
+                inTargetDensity = targetWidth
+            }
         }
         val bitmap = BitmapFactory.decodeFile(file.absolutePath, decodeOptions) ?: return null
-        bitmap.asImageBitmap()
+
+        val displayMetrics = context.resources.displayMetrics
+        val maxTarget = maxOf(displayMetrics.widthPixels, displayMetrics.heightPixels, MaxPhotoDimension)
+        val tunedWidth = width / sampleSizeFor(width, height, maxTarget, maxTarget)
+        DecodedPhoto(bitmap.asImageBitmap(), width, height, bitmap.width.toFloat() / tunedWidth)
     }.getOrNull()
 }
 
@@ -296,20 +355,23 @@ fun AppBackground(
     val nativeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val fallbackBlurPercent = if (nativeBlur) 0 else settings.blurPercent
     val density = LocalDensity.current.density
-    val photoState = produceState<ImageBitmap?>(initialValue = null, photoSeed, isPhotoStyle, fallbackBlurPercent) {
-        value = if (isPhotoStyle) {
-            withContext(Dispatchers.IO) {
-                val bitmap = loadCustomBackgroundBitmap(context)
-                if (bitmap == null || fallbackBlurPercent <= 0) {
-                    bitmap
+    // The photo is decoded for the area it covers, known after the first measure.
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    val photoState = produceState<ImageBitmap?>(initialValue = null, photoSeed, isPhotoStyle, fallbackBlurPercent, area) {
+        if (!isPhotoStyle) {
+            value = null
+        } else if (area != IntSize.Zero) {
+            value = withContext(Dispatchers.IO) {
+                val decoded = loadBackgroundPhoto(context, area.width, area.height)
+                if (decoded == null || fallbackBlurPercent <= 0) {
+                    decoded?.bitmap
                 } else {
                     runCatchingCancellable {
-                        cachedBlurredPhoto(bitmap, app.skipi.ui.background.backgroundBlurRadiusDp(fallbackBlurPercent) * density)
-                    }.getOrDefault(bitmap)
+                        val radiusDp = app.skipi.ui.background.backgroundBlurRadiusDp(fallbackBlurPercent)
+                        cachedBlurredPhoto(decoded.bitmap, radiusDp * density * decoded.blurRadiusScale)
+                    }.getOrDefault(decoded.bitmap)
                 }
             }
-        } else {
-            null
         }
     }
     val photo: ImageBitmap? = if (isPhotoStyle) photoState.value else null
@@ -324,7 +386,7 @@ fun AppBackground(
         blurPercent = if (nativeBlur) settings.blurPercent else 0,
         photo = photo,
         reduceMotion = powerSaveMode,
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { area = it },
         content = content,
     )
 }

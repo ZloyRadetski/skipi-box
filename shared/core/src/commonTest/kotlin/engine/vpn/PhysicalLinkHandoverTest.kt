@@ -94,4 +94,31 @@ class PhysicalLinkHandoverTest {
             physicalLinkFingerprint("rmnet0", listOf(prefixB)),
         )
     }
+
+    @Test
+    fun anAddressAddedOnTheSameInterfaceIsAdoptedWithoutAReload() {
+        val tracker = PhysicalNetworkHandoverTracker<String>()
+        tracker.reset("wifi", link = "wlan0|c0a80105")
+
+        assertFalse(tracker.observe("wifi", link = "wlan0|20010db800000001,c0a80105"))
+        assertFalse(tracker.hasPendingRecovery("wifi"))
+    }
+
+    @Test
+    fun removingAnAddressThatArrivedLaterRequestsAReload() {
+        val tracker = PhysicalNetworkHandoverTracker<String>()
+        tracker.reset("wifi", link = "wlan0|20010db800000001")
+
+        assertFalse(tracker.observe("wifi", link = "wlan0|20010db800000001,20010db800000002"))
+        // The added address is part of the stored link now, so losing either one is a move.
+        assertTrue(tracker.observe("wifi", link = "wlan0|20010db800000002"))
+    }
+
+    @Test
+    fun anotherInterfaceWithTheSameAddressesStillRequestsAReload() {
+        val tracker = PhysicalNetworkHandoverTracker<String>()
+        tracker.reset("wifi", link = "wlan0|c0a80105")
+
+        assertTrue(tracker.observe("wifi", link = "wlan1|20010db800000001,c0a80105"))
+    }
 }

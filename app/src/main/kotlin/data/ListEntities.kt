@@ -17,6 +17,7 @@ import app.SubscriptionGroupState
 import features.logs.AppLog
 import features.proxy.server.model.decodePersistedProxyServer
 import features.proxy.server.model.encodePersistedProxyServer
+import features.proxy.server.model.isRemovedPersistedProxyServer
 import features.routing.model.RouteRule
 import features.subscription.normalizeSkipiUserAgent
 
@@ -155,6 +156,15 @@ internal data class ProxyServerEntity(
         }.getOrNull()
     }
 
+    /**
+     * A row this version cannot read but must keep, unlike one of a deliberately removed protocol,
+     * which the next save drops.
+     */
+    fun isUndecodable(): Boolean {
+        return !serverJson.isRemovedPersistedProxyServer() &&
+            runCatching { serverJson.decodePersistedProxyServer() }.isFailure
+    }
+
     companion object {
         fun from(position: Int, server: ProxyServerState): ProxyServerEntity {
             return ProxyServerEntity(
@@ -166,6 +176,13 @@ internal data class ProxyServerEntity(
         }
     }
 }
+
+/** Where a stored server sits, without its large JSON. */
+internal data class ProxyServerPlacement(
+    val id: Int,
+    val position: Int,
+    val groupId: Int,
+)
 
 @Entity(
     tableName = "routing_rules",

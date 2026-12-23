@@ -35,8 +35,8 @@ object DesktopSubscriptionLibraries {
 
     fun load(path: Path): Result<DesktopSubscriptionLibrary> = runCatching {
         if (!Files.exists(path)) DesktopSubscriptionLibrary()
-        else Files.readString(path, StandardCharsets.UTF_8).takeIf(String::isNotBlank)
-            ?.let { json.decodeFromString<SubscriptionProviderLibrary>(it) } ?: DesktopSubscriptionLibrary()
+        // A blank file is a save cut short, not an empty library: it fails to parse and a copy of it is kept.
+        else json.decodeFromString<SubscriptionProviderLibrary>(Files.readString(path, StandardCharsets.UTF_8))
     }
 
     fun save(path: Path, library: DesktopSubscriptionLibrary): Result<Unit> = runCatching {

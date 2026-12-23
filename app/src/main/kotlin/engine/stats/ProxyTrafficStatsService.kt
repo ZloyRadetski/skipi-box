@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.Locale
+import kotlin.math.abs
 
 class ProxyTrafficStatsService : Service() {
     private val serviceJob = SupervisorJob()
@@ -120,9 +121,11 @@ class ProxyTrafficStatsService : Service() {
                         val runtime = activeRuntime
                         if (runtime != null && !runtime.paused) {
                             publishNotification(runtime, latestSample)
-                            lastNotificationPublishedAtElapsedRealtime = SystemClock.elapsedRealtime()
+                            // The first sample read with the screen on replaces the old numbers at once.
+                            lastNotificationPublishedAtElapsedRealtime = 0L
                         }
                     }
+                    CoreTrafficStatsSampler.onScreenTurnedOn()
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     synchronized(stateLock) { isScreenInteractive = false }
@@ -171,15 +174,22 @@ class ProxyTrafficStatsService : Service() {
             return START_NOT_STICKY
         }
 
-        return synchronized(stateLock) { showStoredRuntime() }
+        // The engine starts the service for a tunnel it has just seen running. A restart by the system only has
+        // what was stored before the process died.
+        return synchronized(stateLock) { showStoredRuntime(requestedByEngine = intent?.action == ActionStart) }
     }
 
-    private fun showStoredRuntime(): Int {
+    private fun showStoredRuntime(requestedByEngine: Boolean): Int {
         val runtime = ProxyTrafficStatsRuntimeStore.read(this)
         if (runtime == null) {
             // The paused-state start came through startForegroundService(), which must be answered with
             // startForeground() even when there is nothing left to show; stopStats() then removes it again.
             answerForegroundStartRequest()
+            stopStats()
+            return START_NOT_STICKY
+        }
+
+        if (!requestedByEngine && !runtime.paused && !SkipiVpnService.isRunning()) {
             stopStats()
             return START_NOT_STICKY
         }
@@ -474,13 +484,13 @@ class ProxyTrafficStatsService : Service() {
         )
         val pausedText = getString(R.string.proxy_traffic_stats_notification_paused)
         if (!showingStats) return buildNotificationWithoutStats(runtime, pausedText)
-        val contentText = if (runtime.paused) pausedText else "$durationText · $speedText"
+        val contentText = if (runtime.paused) pausedText else speedText
         val expandedText = if (runtime.paused) {
             "$pausedText\n$durationText\n$totalText"
         } else {
-            "$durationText\n$speedText\n$totalText"
+            "$speedText\n$totalText"
         }
-        return notificationBuilder()
+        val builder = notificationBuilder()
             .setSmallIcon(R.drawable.ic_qs_proxy)
             .setContentTitle(activeTargetName.ifBlank { runtime.serverName }.ifBlank { getString(R.string.app_name) })
             .setContentText(contentText)
@@ -491,9 +501,8 @@ class ProxyTrafficStatsService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setLocalOnly(true)
-            .setShowWhen(false)
             .setCategory(Notification.CATEGORY_STATUS)
-            .build()
+        return builder.withConnectionTimer(runtime).build()
     }
 
     /** The tunnel's buttons without traffic numbers: "running" with a live timer, or "paused". */
@@ -509,14 +518,26 @@ class ProxyTrafficStatsService : Service() {
             .setOnlyAlertOnce(true)
             .setLocalOnly(true)
             .setCategory(Notification.CATEGORY_STATUS)
-        if (runtime.paused) {
-            builder.setShowWhen(false)
-        } else {
-            val connectedFor = (SystemClock.elapsedRealtime() - runtime.startedAtElapsedRealtime).coerceAtLeast(0L)
-            builder.setShowWhen(true).setUsesChronometer(true).setWhen(System.currentTimeMillis() - connectedFor)
-        }
-        return builder.build()
+        return builder.withConnectionTimer(runtime).build()
     }
+
+    /** A running tunnel is timed by the system's own timer, so a second passing is not a reason to redraw. */
+    private fun Notification.Builder.withConnectionTimer(runtime: ProxyTrafficStatsRuntime): Notification.Builder {
+        if (runtime.paused) return setShowWhen(false)
+        val connectedFor = (SystemClock.elapsedRealtime() - runtime.startedAtElapsedRealtime).coerceAtLeast(0L)
+        return setShowWhen(true).setUsesChronometer(true).setWhen(System.currentTimeMillis() - connectedFor)
+    }
+
+    /**
+     * Whether the notification on screen already says this. It is asked of the system rather than remembered: the
+     * VPN service posts its own notification under the same id, and the user may swipe it away.
+     */
+    private fun isAlreadyShown(notification: Notification): Boolean = runCatching {
+        notificationManager.activeNotifications
+            .firstOrNull { it.id == VpnForegroundNotification.NotificationId && it.tag == null }
+            ?.notification
+            ?.showsSameAs(notification) == true
+    }.getOrDefault(false)
 
     private fun pauseOrResumeAction(runtime: ProxyTrafficStatsRuntime): Notification.Action = if (runtime.paused) {
         Notification.Action.Builder(
@@ -567,7 +588,9 @@ class ProxyTrafficStatsService : Service() {
             stopForeground(STOP_FOREGROUND_DETACH)
             ownsForegroundNotification = false
         }
-        notificationManager.notify(VpnForegroundNotification.NotificationId, notification)
+        if (!isAlreadyShown(notification)) {
+            notificationManager.notify(VpnForegroundNotification.NotificationId, notification)
+        }
         true
     }
 
@@ -616,6 +639,18 @@ class ProxyTrafficStatsService : Service() {
             appContext.stopService(Intent(appContext, ProxyTrafficStatsService::class.java))
         }
     }
+}
+
+private fun Notification.showsSameAs(other: Notification): Boolean {
+    fun Notification.content() = listOf(
+        extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+        extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
+        extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+        extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER).toString(),
+    ) + actions.orEmpty().map { it.title?.toString() }
+    if (content() != other.content()) return false
+    // The timer's origin is rebuilt from two clocks each time and jitters by milliseconds.
+    return !extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) || abs(`when` - other.`when`) < 1_000L
 }
 
 internal fun shouldPublishTrafficNotification(

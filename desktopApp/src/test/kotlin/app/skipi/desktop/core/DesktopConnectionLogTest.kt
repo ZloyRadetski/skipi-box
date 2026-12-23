@@ -261,6 +261,35 @@ class DesktopConnectionLogTest {
     }
 
     @Test
+    fun theHomeLogPollsFastOnlyWhileItIsOnScreenAndCoreHasSomethingToSay() {
+        fun pace(home: Boolean = true, inUse: Boolean = true, active: Boolean = true) =
+            connectionLogPollMillis(homeSelected = home, windowInUse = inUse, coreActive = active)
+
+        assertEquals(ConnectionLogPollMillis, pace())
+        assertEquals(ConnectionLogHiddenPollMillis, pace(home = false))
+        assertEquals(ConnectionLogHiddenPollMillis, pace(inUse = false))
+        assertEquals(ConnectionLogHiddenPollMillis, pace(active = false))
+    }
+
+    @Test
+    fun aSlowWaitEndsAsSoonAsTheLogIsBackOnScreen() = runBlocking {
+        val feed = DesktopLogFeed()
+        val log = DesktopConnectionLog(read = { Result.success(snapshot(0)) }, readMessages = feed::after)
+        val back = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var interval = 60_000L
+        feed.add(appError("Tunnel: first"))
+        val follower = launch { log.follow(enabled = true, intervalMillis = { interval }, awaitFasterPace = { back.await() }) }
+        withTimeout(3_000) { log.state.first { it.rows.size == 1 } }
+        feed.add(appError("Tunnel: second"))
+
+        interval = 10L
+        back.complete(Unit)
+
+        withTimeout(3_000) { log.state.first { it.rows.size == 2 } }
+        follower.cancelAndJoin()
+    }
+
+    @Test
     fun theWaitBetweenPollsIsAskedEachTimeSoAHiddenWindowCanSlowItDown() = runBlocking {
         var reads = 0
         val log = DesktopConnectionLog(read = {

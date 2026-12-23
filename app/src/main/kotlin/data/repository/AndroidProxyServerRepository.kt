@@ -14,6 +14,7 @@ import features.subscription.DefaultSubscriptionGroupId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -24,7 +25,10 @@ class AndroidProxyServerRepository(
     private val awaitReady: suspend () -> Unit = {},
 ) : ProxyServerRepository {
     override val servers: StateFlow<List<ProxyServerRecord>> = stateStore.state
-        .map { state -> state.proxyServers.map(ProxyServerState::toRecord) }
+        .map { state -> state.proxyServers }
+        // Every state change lands here; the records are rebuilt only for another list.
+        .distinctUntilChanged { previous, next -> previous === next }
+        .map { servers -> servers.map(ProxyServerState::toRecord) }
         .stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,

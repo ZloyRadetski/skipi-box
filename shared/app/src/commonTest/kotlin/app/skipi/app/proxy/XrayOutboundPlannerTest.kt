@@ -112,6 +112,19 @@ class XrayOutboundPlannerTest {
     }
 
     @Test
+    fun chainWithAMissingMemberIsRefusedInsteadOfShortened() {
+        val hop1 = node(1, "Hop 1", "hop1.example")
+        val hop3 = node(3, "Hop 3", "hop3.example")
+        val selected = record(99, ChainProxy(remarks = "Broken", proxyServerIds = listOf(1, 404, 3)))
+
+        val error = assertFailsWith<IllegalStateException> {
+            XrayOutboundPlanner.plan(input(selected, listOf(selected, hop1, hop3)))
+        }
+
+        assertEquals("Proxy chain 'Broken' has a proxy server that no longer exists", error.message)
+    }
+
+    @Test
     fun strategyGroupWithoutAvailableMembersFailsClearly() {
         val selected = record(
             100,

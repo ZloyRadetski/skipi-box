@@ -3,6 +3,8 @@
 
 package app.skipi.ui.home
 
+import app.skipi.ui.anim.LocalDecorativeMotion
+import app.skipi.ui.anim.LocalReduceMotion
 import app.skipi.ui.anim.rememberDecorativeClock
 import app.skipi.ui.anim.rememberInfinitePulse
 import app.skipi.ui.anim.restartProgress
@@ -27,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,6 +105,10 @@ fun SkipiProxyHeroSignalBarsIcon(
     }
 }
 
+/** How far the two still rings have travelled. */
+private const val StillWaveInner = 0.35f
+private const val StillWaveOuter = 0.7f
+
 /** Animated connection aura, composed only while the hero is connected. */
 @Composable
 fun SkipiProxyHeroPowerButtonWaves(
@@ -109,10 +116,16 @@ fun SkipiProxyHeroPowerButtonWaves(
     size: Dp = 86.dp,
     modifier: Modifier = Modifier,
 ) {
+    // With less motion asked for, the rings stand where they read well instead of resting hidden under the button.
+    val still = LocalReduceMotion.current
     // Stepped at DecorativeFrameMillis, not per display frame; read while drawing.
-    val clock = rememberDecorativeClock(enabled = true)
-    val firstProgress = remember { derivedStateOf { restartProgress(clock.value, 2400, 0, EaseOutQuad) } }
-    val secondProgress = remember { derivedStateOf { restartProgress(clock.value, 2400, 1200, EaseOutQuad) } }
+    val clock = rememberDecorativeClock(enabled = !still)
+    val firstProgress = remember(still) {
+        derivedStateOf { if (still) StillWaveInner else restartProgress(clock.value, 2400, 0, EaseOutQuad) }
+    }
+    val secondProgress = remember(still) {
+        derivedStateOf { if (still) StillWaveOuter else restartProgress(clock.value, 2400, 1200, EaseOutQuad) }
+    }
 
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         listOf(firstProgress, secondProgress).forEach { progressState ->
@@ -141,16 +154,21 @@ fun SkipiProxyHeroConnectingSpinner(
     modifier: Modifier = Modifier,
 ) {
     // Read inside graphicsLayer, not here: reading the value in composition recomposed the spinner every frame.
-    val rotation = rememberInfiniteTransition(label = "skipiProxyHeroConnectingSpinner")
-        .animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1100, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "skipiProxyHeroConnectingRotation",
-        )
+    // The transition asks for every display frame, so it exists only while someone can see it.
+    val rotation = if (LocalDecorativeMotion.current) {
+        rememberInfiniteTransition(label = "skipiProxyHeroConnectingSpinner")
+            .animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1100, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart,
+                ),
+                label = "skipiProxyHeroConnectingRotation",
+            )
+    } else {
+        Resting
+    }
 
     Box(
         modifier = modifier
@@ -182,7 +200,9 @@ fun rememberSkipiProxyHeroPulse(
     targetValue: Float,
     durationMillis: Int,
     restingValue: Float = initialValue,
-): State<Float> = rememberInfinitePulse(enabled, initialValue, targetValue, durationMillis, restingValue)
+): State<Float> = rememberInfinitePulse(
+    enabled && !LocalReduceMotion.current, initialValue, targetValue, durationMillis, restingValue,
+)
 
 /** Shared animated hourglass used when a latency measurement is in progress. */
 @Composable
@@ -191,37 +211,42 @@ fun SkipiProxyHeroAnimatedHourglassIcon(
     color: Color = Color.Unspecified,
     size: Dp = 20.dp,
 ) {
-    val transition = rememberInfiniteTransition(label = "skipiProxyHeroHourglass")
-    // Both values are read inside the Canvas draw lambda so the animation never recomposes this icon.
-    val rotation = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 180f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = 1600
-                0f at 0
-                0f at 900
-                180f at 1300 using CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
-                180f at 1600
-            },
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "skipiProxyHeroHourglassRotation",
-    )
-    val sandFlow = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = 1600
-                0f at 0
-                1f at 880
-                1f at 1600
-            },
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "skipiProxyHeroHourglassSand",
-    )
+    // Both values are read inside the Canvas draw lambda so the animation never recomposes this icon. Out of sight
+    // the icon is the plain hourglass and asks for no frames.
+    var rotation: State<Float> = Resting
+    var sandFlow: State<Float> = Resting
+    if (LocalDecorativeMotion.current) {
+        val transition = rememberInfiniteTransition(label = "skipiProxyHeroHourglass")
+        rotation = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 180f,
+            animationSpec = infiniteRepeatable(
+                animation = keyframes {
+                    durationMillis = 1600
+                    0f at 0
+                    0f at 900
+                    180f at 1300 using CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+                    180f at 1600
+                },
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "skipiProxyHeroHourglassRotation",
+        )
+        sandFlow = transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = keyframes {
+                    durationMillis = 1600
+                    0f at 0
+                    1f at 880
+                    1f at 1600
+                },
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "skipiProxyHeroHourglassSand",
+        )
+    }
     val paths = remember { HourglassPaths() }
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
@@ -246,6 +271,9 @@ fun SkipiProxyHeroStaticHourglassIcon(
         }
     }
 }
+
+/** Where a progress indicator stands while nobody can see it. */
+private val Resting: State<Float> = mutableFloatStateOf(0f)
 
 /** The paths of one hourglass, reused from frame to frame. */
 private class HourglassPaths {

@@ -22,6 +22,7 @@ import features.config.withConfigProxyGroupsReflected
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -88,6 +89,12 @@ private class AndroidResourceRepository(
     scope: CoroutineScope,
 ) : ResourceRepository {
     override val state: StateFlow<ResourceCatalogRecord> = store.state
+        // Only a change of its three sources rebuilds the catalog.
+        .distinctUntilChanged { previous, next ->
+            previous.customResourceFiles === next.customResourceFiles &&
+                previous.resourceFileSource == next.resourceFileSource &&
+                previous.resourceFileUserAgent == next.resourceFileUserAgent
+        }
         .map(AppState::toResourceCatalogRecord)
         .stateIn(scope, SharingStarted.Eagerly, store.currentState.toResourceCatalogRecord())
 

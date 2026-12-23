@@ -14,6 +14,7 @@ import android.widget.Toast
 import app.AppState
 import app.MainActivity
 import app.R
+import app.SkipiApplication
 import app.effects.resolveActiveNetworkConfig
 import app.modes.RunModeVpnService
 import app.skipi.app.store.SharedApplicationAction
@@ -74,7 +75,19 @@ open class SkipiWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray,
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
+        notifyWidgetsChanged(context)
         handleRefresh(context.applicationContext.localizedContext())
+    }
+
+    override fun onEnabled(context: Context) = notifyWidgetsChanged(context)
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) = notifyWidgetsChanged(context)
+
+    override fun onDisabled(context: Context) = notifyWidgetsChanged(context)
+
+    /** Live speed is polled only while some widget is placed. */
+    private fun notifyWidgetsChanged(context: Context) {
+        (context.applicationContext as? SkipiApplication)?.proxyWidgetRuntime?.onWidgetsChanged()
     }
 
     override fun onAppWidgetOptionsChanged(

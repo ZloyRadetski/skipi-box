@@ -107,6 +107,7 @@ fun ProxyHomeScreen(
     onOpenPinnedTool: (SkipiTool) -> Unit = {},
     extraPinnedActions: List<SkipiNavigationAction> = emptyList(),
     platformBackHandler: @Composable (onBack: () -> Unit) -> Unit = {},
+    listsLoaded: Boolean = true,
 ) {
     val state by store.uiState.collectAsState()
 
@@ -126,6 +127,7 @@ fun ProxyHomeScreen(
         onOpenPinnedTool = onOpenPinnedTool,
         extraPinnedActions = extraPinnedActions,
         platformBackHandler = platformBackHandler,
+        listsLoaded = listsLoaded,
     )
 }
 
@@ -156,6 +158,8 @@ fun ProxyHomeScreenContent(
     extraPinnedActions: List<SkipiNavigationAction> = emptyList(),
     /** Lets the host's back gesture leave selection mode. */
     platformBackHandler: @Composable (onBack: () -> Unit) -> Unit = {},
+    /** False while the host is still reading its lists: an empty one then does not mean there are no servers. */
+    listsLoaded: Boolean = true,
 ) {
 val easterEgg = rememberHeaderEasterEggState()
     val windowClass = SkipiTheme.windowClass
@@ -510,6 +514,7 @@ val easterEgg = rememberHeaderEasterEggState()
                             rowContext = rowContext,
                             groupHeader = state.groupHeader(wideSelectedPage),
                             hasAnyServers = hasAnyServers,
+                            listsLoaded = listsLoaded,
                             availableImportSources = state.availableImportSources,
                             availableServerKinds = state.availableServerKinds,
                             contentPadding = PaddingValues(top = wideListFade, bottom = listBottomPadding + listBottomBleed),
@@ -677,6 +682,7 @@ val easterEgg = rememberHeaderEasterEggState()
                             rowContext = rowContext,
                             groupHeader = state.groupHeader(fallbackPage),
                             hasAnyServers = hasAnyServers,
+                            listsLoaded = listsLoaded,
                             availableImportSources = state.availableImportSources,
                             availableServerKinds = state.availableServerKinds,
                             modifier = phoneListModifier,
@@ -706,6 +712,7 @@ val easterEgg = rememberHeaderEasterEggState()
                                 rowContext = rowContext,
                                 groupHeader = state.groupHeader(page),
                                 hasAnyServers = hasAnyServers,
+                                listsLoaded = listsLoaded,
                                 availableImportSources = state.availableImportSources,
                                 availableServerKinds = state.availableServerKinds,
                                 contentPadding = phoneListPadding,

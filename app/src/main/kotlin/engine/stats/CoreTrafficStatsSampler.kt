@@ -48,7 +48,7 @@ internal data class CoreTrafficStatsSample(
 internal object CoreTrafficStatsSampler {
     private val lock = Any()
     private val samplingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val activeLeases = mutableMapOf<Long, Long?>()
+    private val activeLeases = mutableMapOf<Long, LeaseDemand>()
     private val mutableSamples = MutableStateFlow<CoreTrafficStatsSample?>(null)
     private val mutablePollingPolicyVersion = MutableStateFlow(0L)
 
@@ -78,14 +78,20 @@ internal object CoreTrafficStatsSampler {
     /**
      * Acquires one consumer lease. The caller must close it when its screen,
      * notification or widget is no longer active.
+     *
+     * A [passiveIntervalMillis] lease (a widget) takes what the other consumers
+     * ask for, and on its own polls no faster than that interval or the default.
      */
     fun acquire(
         context: Context,
         requestedRefreshIntervalMillis: Long? = null,
+        passiveIntervalMillis: Long? = null,
     ): CoreTrafficStatsLease {
         val applicationContext = context.applicationContext
-        val normalizedRequestedInterval = requestedRefreshIntervalMillis
-            ?.coerceAtLeast(MinimumRequestedRefreshIntervalMillis)
+        val demand = LeaseDemand(
+            requestedMillis = requestedRefreshIntervalMillis?.coerceAtLeast(MinimumRequestedRefreshIntervalMillis),
+            passiveMillis = passiveIntervalMillis?.coerceAtLeast(MinimumRequestedRefreshIntervalMillis),
+        )
         // Rehydrate the runtime after process recreation. Reading preferences
         // here is intentionally one-off; the sampler loop never polls them.
         val storedRuntime = ProxyTrafficStatsRuntimeStore.read(applicationContext)
@@ -96,12 +102,22 @@ internal object CoreTrafficStatsSampler {
                 stopPollingLocked(clearSample = true)
             }
             val id = ++nextLeaseId
-            activeLeases[id] = normalizedRequestedInterval
+            activeLeases[id] = demand
             signalPollingPolicyChangedLocked()
             startPollingIfNeededLocked()
             id
         }
         return CoreTrafficStatsLease(leaseId)
+    }
+
+    /** Test seam for the native counter read. */
+    internal var queryTrafficStats: () -> CoreTrafficSnapshot? = { SkipiCoreRuntime.queryTrafficStats() }
+
+    internal val leaseCount: Int get() = synchronized(lock) { activeLeases.size }
+
+    /** Ends the long screen-off wait: the screen shows the counters again. */
+    fun onScreenTurnedOn() {
+        synchronized(lock) { signalPollingPolicyChangedLocked() }
     }
 
     private fun release(leaseId: Long) {
@@ -115,15 +131,15 @@ internal object CoreTrafficStatsSampler {
         }
     }
 
-    private fun updateRequestedRefreshInterval(
+    private fun updateDemand(
         leaseId: Long,
-        requestedRefreshIntervalMillis: Long?,
+        change: (LeaseDemand) -> LeaseDemand,
     ) {
-        val normalizedRequestedInterval = requestedRefreshIntervalMillis
-            ?.coerceAtLeast(MinimumRequestedRefreshIntervalMillis)
         synchronized(lock) {
-            if (!activeLeases.containsKey(leaseId) || activeLeases[leaseId] == normalizedRequestedInterval) return
-            activeLeases[leaseId] = normalizedRequestedInterval
+            val current = activeLeases[leaseId] ?: return
+            val updated = change(current)
+            if (updated == current) return
+            activeLeases[leaseId] = updated
             // Interrupt the current delay rather than leaving a newly selected
             // one-second cadence waiting behind an old ten-second interval.
             signalPollingPolicyChangedLocked()
@@ -171,7 +187,7 @@ internal object CoreTrafficStatsSampler {
         while (currentCoroutineContext().isActive && isCurrent(token)) {
             var hasMeaningfulTraffic = false
             val snapshot = runCatching {
-                requireNotNull(SkipiCoreRuntime.queryTrafficStats()) {
+                requireNotNull(queryTrafficStats()) {
                     "SKIPI Core traffic counters are unavailable"
                 }
             }.onFailure { error ->
@@ -221,22 +237,27 @@ internal object CoreTrafficStatsSampler {
 
             val pollingPolicy = currentPollingPolicy()
             awaitNextPoll(
-                delayMillis = coreTrafficStatsPollIntervalMillis(
+                delayMillis = samplerPollIntervalMillis(
                     isScreenInteractive = powerManager?.isInteractive ?: true,
                     hasMeaningfulTraffic = hasMeaningfulTraffic,
                     requestedRefreshIntervalMillis = pollingPolicy.requestedRefreshIntervalMillis,
                     hasDefaultFrequencyConsumer = pollingPolicy.hasDefaultFrequencyConsumer,
+                    passiveIntervalMillis = pollingPolicy.passiveIntervalMillis,
                 ),
                 observedPolicyVersion = pollingPolicy.version,
             )
         }
     }
 
-    private fun currentPollingPolicy(): PollingPolicy = synchronized(lock) {
+    internal fun currentPollingPolicy(): PollingPolicy = synchronized(lock) {
         PollingPolicy(
             version = mutablePollingPolicyVersion.value,
-            requestedRefreshIntervalMillis = activeLeases.values.filterNotNull().minOrNull(),
-            hasDefaultFrequencyConsumer = activeLeases.values.any { interval -> interval == null },
+            requestedRefreshIntervalMillis = activeLeases.values
+                .filter { it.passiveMillis == null }
+                .mapNotNull { it.requestedMillis }
+                .minOrNull(),
+            hasDefaultFrequencyConsumer = activeLeases.values.any { it.passiveMillis == null && it.requestedMillis == null },
+            passiveIntervalMillis = activeLeases.values.mapNotNull { it.passiveMillis }.minOrNull(),
         )
     }
 
@@ -262,10 +283,15 @@ internal object CoreTrafficStatsSampler {
 
         fun updateRequestedRefreshIntervalMillis(requestedRefreshIntervalMillis: Long?) {
             if (!released.get()) {
-                CoreTrafficStatsSampler.updateRequestedRefreshInterval(
-                    leaseId = leaseId,
-                    requestedRefreshIntervalMillis = requestedRefreshIntervalMillis,
-                )
+                val normalized = requestedRefreshIntervalMillis?.coerceAtLeast(MinimumRequestedRefreshIntervalMillis)
+                updateDemand(leaseId) { it.copy(requestedMillis = normalized) }
+            }
+        }
+
+        fun updatePassiveIntervalMillis(passiveIntervalMillis: Long) {
+            if (!released.get()) {
+                val normalized = passiveIntervalMillis.coerceAtLeast(MinimumRequestedRefreshIntervalMillis)
+                updateDemand(leaseId) { it.copy(passiveMillis = normalized) }
             }
         }
 
@@ -280,9 +306,36 @@ internal object CoreTrafficStatsSampler {
     private const val MaxConsecutiveFailures = 5
     private const val MinimumRequestedRefreshIntervalMillis = 1_000L
 
-    private data class PollingPolicy(
+    private data class LeaseDemand(
+        val requestedMillis: Long?,
+        val passiveMillis: Long?,
+    )
+
+    internal data class PollingPolicy(
         val version: Long,
         val requestedRefreshIntervalMillis: Long?,
         val hasDefaultFrequencyConsumer: Boolean,
+        val passiveIntervalMillis: Long? = null,
     )
+}
+
+/**
+ * The shared cadence, except that passive consumers never drive it: left alone they poll no faster than their
+ * interval, and never faster than the default.
+ */
+internal fun samplerPollIntervalMillis(
+    isScreenInteractive: Boolean,
+    hasMeaningfulTraffic: Boolean,
+    requestedRefreshIntervalMillis: Long?,
+    hasDefaultFrequencyConsumer: Boolean,
+    passiveIntervalMillis: Long?,
+): Long {
+    val interval = coreTrafficStatsPollIntervalMillis(
+        isScreenInteractive = isScreenInteractive,
+        hasMeaningfulTraffic = hasMeaningfulTraffic,
+        requestedRefreshIntervalMillis = requestedRefreshIntervalMillis,
+        hasDefaultFrequencyConsumer = hasDefaultFrequencyConsumer,
+    )
+    val passiveOnly = requestedRefreshIntervalMillis == null && !hasDefaultFrequencyConsumer
+    return if (passiveOnly) maxOf(interval, passiveIntervalMillis ?: 0L) else interval
 }

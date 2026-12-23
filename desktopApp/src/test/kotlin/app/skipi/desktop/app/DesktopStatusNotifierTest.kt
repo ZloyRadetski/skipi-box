@@ -138,6 +138,34 @@ class DesktopStatusNotifierTest {
     }
 
     @Test
+    fun openingTheMenuIsReportedToTheApp() {
+        // A hidden app does not poll what the menu shows, so opening it is when the menu has to be read again.
+        val bus = PrivateSessionBus.startOrNull() ?: return
+        bus.use {
+            val watcher = FakeWatcher(bus.address).also { it.start() }
+            val opened = CopyOnWriteArrayList<String>()
+            val notifier = DesktopStatusNotifier(busAddress = bus.address, onActivate = {}, onMenuOpen = { opened += "open" })
+            try {
+                notifier.start(state())
+                assertTrue(eventually { watcher.registrations.isNotEmpty() })
+                val service = watcher.registrations.single()
+                fun menuCall(vararg call: String) = busctl(bus.address, "call", service, "/MenuBar", "com.canonical.dbusmenu", *call)
+
+                menuCall("AboutToShow", "i", "0")
+                assertTrue(eventually { opened.size == 1 }, opened.toString())
+                menuCall("Event", "isvu", "0", "opened", "s", "", "0")
+                assertTrue(eventually { opened.size == 2 }, opened.toString())
+                menuCall("Event", "isvu", "0", "closed", "s", "", "0")
+                menuCall("Event", "isvu", "1", "hovered", "s", "", "0")
+                assertEquals(2, opened.size)
+            } finally {
+                notifier.close()
+                watcher.stop()
+            }
+        }
+    }
+
+    @Test
     fun anUpdateThatChangesNothingSendsNoSignals() {
         val bus = PrivateSessionBus.startOrNull() ?: return
         bus.use {

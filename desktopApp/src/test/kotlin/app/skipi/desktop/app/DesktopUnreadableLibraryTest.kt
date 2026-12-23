@@ -34,4 +34,27 @@ class DesktopUnreadableLibraryTest {
         assertEquals(listOf("one"), library)
         assertTrue(Files.list(directory).use { files -> files.count() } == 1L)
     }
+
+    @Test
+    fun aBlankLibraryFileIsUnreadableNotEmpty() {
+        // A save cut short by a power loss leaves such a file; taken for "no servers", nothing was kept of it.
+        val directory = Files.createTempDirectory("skipi-library")
+        for (content in listOf("", " \n")) {
+            val file = directory.resolve("library.json")
+            Files.writeString(file, content)
+
+            assertTrue(DesktopServerLibraries.load(file).isFailure, "servers: '$content'")
+            assertTrue(DesktopSubscriptionLibraries.load(file).isFailure, "subscriptions: '$content'")
+            assertTrue(DesktopConfigLibraries.load(file).isFailure, "configs: '$content'")
+        }
+    }
+
+    @Test
+    fun aMissingLibraryFileIsStillAnEmptyLibrary() {
+        val missing = Files.createTempDirectory("skipi-library").resolve("library.json")
+
+        assertEquals(DesktopServerLibrary(), DesktopServerLibraries.load(missing).getOrThrow())
+        assertEquals(DesktopSubscriptionLibrary(), DesktopSubscriptionLibraries.load(missing).getOrThrow())
+        assertEquals(DesktopConfigLibrary(), DesktopConfigLibraries.load(missing).getOrThrow())
+    }
 }

@@ -132,6 +132,8 @@ internal fun DesktopProxyHome(
     connecting: Boolean = false,
     /** The group Home showed last, kept across restarts. Null keeps nothing. */
     lastGroupStore: DesktopLastGroupStore? = null,
+    /** False while the servers are still being decoded; [serverLibrary] then holds none yet. */
+    listsLoaded: Boolean = true,
     /** Process-wide, so the session time survives leaving and returning to Home. */
     connectionClock: ConnectionClock = ConnectionClock(),
     /** Null while the Home log is switched off. */
@@ -673,6 +675,7 @@ internal fun DesktopProxyHome(
                 pinnedTools = pinnedTools,
                 onOpenPinnedTool = onOpenPinnedTool,
                 extraPinnedActions = extraPinnedActions,
+                listsLoaded = listsLoaded,
                 wideSidePanel = connectionLog?.let { log ->
                     { panelModifier ->
                         val logState by log.state.collectAsState()

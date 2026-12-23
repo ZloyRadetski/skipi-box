@@ -110,4 +110,42 @@ class ProxyHomeCatalogCacheTest {
         assertEquals(fresh, viaCache)
         assertSame(catalog.servers, viaCache.servers)
     }
+
+    @Test
+    fun aPingResultPatchesOnlyItsRow() {
+        val cache = cache()
+        val groupsBefore = cache.homeGroups(state)
+        val before = cache.catalogOf(state, groupsBefore)
+        val pinged = state.withLatency(servers[1].id, "42 ms")
+
+        val groupsAfter = cache.homeGroups(pinged)
+        val after = cache.catalogOf(pinged, groupsAfter)
+
+        assertSame(groupsBefore, groupsAfter)
+        assertSame(before.groups, after.groups)
+        before.servers.zip(after.servers).forEachIndexed { index, (old, new) ->
+            if (index == 1) assertEquals(42L, new.latencyMs) else assertSame(old, new)
+        }
+        assertSame(after, cache.catalogOf(pinged, groupsAfter))
+    }
+
+    /** The grouping is older than the pings, so every later catalog must still take them from the state. */
+    @Test
+    fun aLaterRebuildKeepsThePingsAndAClearedPingIsCleared() {
+        val cache = cache()
+        cache.catalogOf(state, cache.homeGroups(state))
+        val pinged = state.withLatency(servers[1].id, "Timeout")
+        assertEquals("Timeout", cache.catalogOf(pinged, cache.homeGroups(pinged)).servers[1].latencyErrorText)
+
+        val reselected = pinged.copy(selectedProxyServerId = 3001)
+        assertEquals("Timeout", cache.catalogOf(reselected, cache.homeGroups(reselected)).servers[1].latencyErrorText)
+
+        val cleared = reselected.copy(proxyServers = servers)
+        val row = cache.catalogOf(cleared, cache.homeGroups(cleared)).servers[1]
+        assertEquals(false, row.latencyError)
+        assertEquals(null, row.latencyErrorText)
+    }
+
+    private fun AppState.withLatency(id: Int, latency: String) =
+        copy(proxyServers = proxyServers.map { if (it.id == id) it.copy(latency = latency) else it })
 }

@@ -155,6 +155,45 @@ class DesktopNativeMemorySettleTest {
         job.cancel()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aHiddenWindowSettlesOnceAndThenSleepsUntilItIsShownAgain() = runTest {
+        var hidden = false
+        var reads = 0
+        var collections = 0
+        var releases = 0
+        var shown = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val job = launch {
+            runDesktopNativeMemorySettle(
+                readPrivateBytes = { reads++; 200 * mb },
+                lastInputAtMillis = { 0L },
+                settle = { collections++ },
+                release = { releases++ },
+                nowMillis = { currentTime },
+                pollMillis = 1_000L,
+                isHidden = { hidden },
+                awaitShown = { shown.await() },
+            )
+        }
+        advanceTimeBy(10_000L)
+        assertEquals(0, collections, "a shown window that has not grown is left alone")
+
+        hidden = true
+        advanceTimeBy(10_000L)
+        assertEquals(1, collections)
+        assertEquals(1, releases)
+        val readsAsleep = reads
+        advanceTimeBy(600_000L)
+        assertEquals(readsAsleep, reads, "it kept waking while hidden")
+        assertEquals(1, collections)
+
+        hidden = false
+        shown.complete(Unit)
+        advanceTimeBy(5_000L)
+        assertTrue(reads > readsAsleep, "it did not wake up with the window")
+        job.cancel()
+    }
+
     @Test
     fun theAllocatorHandsBackFreedMemoryOnLinux() {
         if (desktopOsOf(System.getProperty("os.name").orEmpty()) != DesktopOs.Linux) return

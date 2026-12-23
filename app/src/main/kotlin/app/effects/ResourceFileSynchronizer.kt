@@ -13,7 +13,6 @@ import features.logs.AppLog
 import features.resources.ResourceFileUseCase
 import features.resources.runtime.XrayResourceFileScope
 import features.resources.runtime.cleanUpGeoFiles
-import features.resources.runtime.logAppStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,9 +51,7 @@ internal fun ResourceFileSynchronizer(
                 config.resourceFileScope()
             }
             withContext(Dispatchers.IO) {
-                context.logAppStorage("before geo clean-up")
                 context.cleanUpGeoFiles(profiles)
-                context.logAppStorage("after geo clean-up")
             }
         }.onFailure { error -> AppLog.warn(LogTag, "Failed to clean up geo files", error) }
     }

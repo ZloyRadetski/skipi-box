@@ -29,12 +29,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import utils.runCatchingCancellable
 
-class AndroidAppStateStore private constructor(
+class AndroidAppStateStore internal constructor(
     context: Context,
+    renameDatabaseFile: (File, File) -> Boolean = File::renameTo,
 ) : AppStateStore {
     private val appContext = context.applicationContext
     private var database = buildDatabase()
@@ -46,6 +48,14 @@ class AndroidAppStateStore private constructor(
     private val saveRevision = AtomicLong(0)
     private val hasPersistedState = AtomicBoolean(false)
     private val loadGate = InitialLoadGate()
+    private val quarantine = DatabaseQuarantine(appContext.getDatabasePath(SkipiDatabaseName), renameDatabaseFile)
+
+    // The stored lists could neither be read nor moved aside; nothing may be written over them.
+    @Volatile
+    private var listsBlocked = false
+
+    // A failed save may have written preferences already, so the next one cannot rely on the tracker.
+    private var preferencesMayBeAhead = false
 
     // Only the SharedPreferences settings are read here; the servers, groups and rules live in
     // Room and are merged in by [loadRoomState] a moment later.
@@ -152,6 +162,8 @@ class AndroidAppStateStore private constructor(
             settingsPreferences.clear()
             displayedLatencyPreferences.edit().clear().apply()
             resetDatabase()
+            listsBlocked = false
+            preferencesMayBeAhead = false
             settingsPreferences.save(stockState)
             dao.saveState(
                 previousState = AppState(),
@@ -166,12 +178,18 @@ class AndroidAppStateStore private constructor(
     /** Loads the Room lists on the IO scope and publishes them with one state update. */
     private suspend fun loadRoomState() {
         try {
-            val persistedState = runCatchingCancellable {
-                dao.loadState()
-            }.onFailure { error ->
-                AppLog.error(LogTag, "Failed to load app state", error)
-                resetDatabase()
-            }.getOrNull()
+            val load = loadWithRecovery(
+                load = {
+                    // Decoding belongs to the load: rows that cannot be turned into state take the same recovery.
+                    dao.loadState().also { it.toAppState(initialSettings) }
+                },
+                reopen = ::reopenDatabase,
+                close = ::closeDatabase,
+                moveAside = quarantine::moveAside,
+                onError = { message, error -> AppLog.error(LogTag, message, error) },
+            )
+            listsBlocked = load == DatabaseLoad.Blocked
+            val persistedState = (load as? DatabaseLoad.Loaded)?.value
             if (persistedState?.hasRoomContent() == true) {
                 val pendingSave = synchronized(updateLock) {
                     val current = mutableState.value
@@ -203,7 +221,10 @@ class AndroidAppStateStore private constructor(
     private suspend fun persistDisplayedLatencies() {
         loadGate.awaitReady()
         mutableState
-            .map { state -> DisplayedLatencies.forPersistence(state.proxyServers) }
+            .map { state -> state.proxyServers }
+            // Most changes leave the list alone; walking it again would find the same pings.
+            .distinctUntilChanged { previous, next -> previous === next }
+            .map(DisplayedLatencies::forPersistence)
             .distinctUntilChanged()
             .debounce(DisplayedLatencyPersistDebounceMillis)
             .collect { latencies ->
@@ -227,34 +248,27 @@ class AndroidAppStateStore private constructor(
                     nextState = nextState,
                     hasPersistedRoomState = hasPersistedState.get(),
                 )
-                runCatchingCancellable {
-                    settingsPreferences.save(
-                        state = plan.nextState,
-                        // Unchanged large JSON blobs are not written again; a full replace writes everything.
-                        previous = plan.previousState.takeUnless { plan.replaceAll },
-                    )
-                    dao.saveState(
-                        previousState = plan.previousState,
-                        nextState = plan.nextState,
-                        replaceAll = plan.replaceAll,
-                    )
-                    hasPersistedState.set(true)
-                    persistenceTracker.markPersisted(plan.nextState)
-                }.onFailure { error ->
-                    AppLog.error(LogTag, "Failed to persist app state", error)
-                    resetDatabase()
-                    runCatchingCancellable {
-                        settingsPreferences.save(nextState)
-                        dao.saveState(
-                            previousState = AppState(),
-                            nextState = nextState,
-                            replaceAll = true,
+                val saved = saveWithRetry(
+                    save = {
+                        settingsPreferences.save(
+                            state = plan.nextState,
+                            // Unchanged large JSON blobs are not written again; a full replace writes everything.
+                            previous = plan.previousState.takeUnless { plan.replaceAll || preferencesMayBeAhead },
                         )
-                        hasPersistedState.set(true)
-                        persistenceTracker.markPersisted(nextState)
-                    }.onFailure { retryError ->
-                        AppLog.error(LogTag, "Failed to persist app state after database reset", retryError)
-                    }
+                        if (!listsBlocked) {
+                            dao.saveState(
+                                previousState = plan.previousState,
+                                nextState = plan.nextState,
+                                replaceAll = plan.replaceAll,
+                            )
+                        }
+                    },
+                    onError = { message, error -> AppLog.error(LogTag, message, error) },
+                )
+                preferencesMayBeAhead = !saved
+                if (saved) {
+                    if (!listsBlocked) hasPersistedState.set(true)
+                    persistenceTracker.markPersisted(plan.nextState)
                 }
             }
         }
@@ -268,6 +282,7 @@ class AndroidAppStateStore private constructor(
             SkipiAppDatabase::class.java,
             SkipiDatabaseName,
         )
+            .openHelperFactory(KeepCorruptDatabaseOpenHelperFactory())
             // Keep committed state in the main DB file for file-based backup tools.
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .addMigrations(
@@ -280,15 +295,27 @@ class AndroidAppStateStore private constructor(
                 Migration7To8,
                 Migration8To9,
             )
-            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }
 
-    private fun resetDatabase() {
+    private fun closeDatabase() {
         runCatching { database.close() }
-            .onFailure { error -> AppLog.warn(LogTag, "Failed to close app state database before reset", error) }
-        runCatching { appContext.deleteDatabase(SkipiDatabaseName) }
-            .onFailure { error -> AppLog.warn(LogTag, "Failed to delete app state database during reset", error) }
+            .onFailure { error -> AppLog.warn(LogTag, "Failed to close app state database", error) }
+    }
+
+    private fun reopenDatabase() {
+        closeDatabase()
+        database = buildDatabase()
+        dao = database.appStateDao()
+    }
+
+    /** Deletes everything stored; only for the user's explicit reset. */
+    private fun resetDatabase() {
+        closeDatabase()
+        runCatching {
+            appContext.deleteDatabase(SkipiDatabaseName)
+            quarantine.deleteCopies()
+        }.onFailure { error -> AppLog.warn(LogTag, "Failed to delete app state database during reset", error) }
         database = buildDatabase()
         dao = database.appStateDao()
         hasPersistedState.set(false)

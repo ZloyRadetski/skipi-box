@@ -1,0 +1,31 @@
+# Copyright 2026, Radetski
+# SPDX-License-Identifier: GPL-3.0
+#
+# What a cold start runs from the app's own code: application, activity, state store, theme, navigation and Home.
+# Names are the ones in the sources; R8 rewrites them for the release build. Kept to these packages on purpose.
+
+# Application, activity and root composable.
+HSPLapp/*;->**(**)**
+Lapp/*;
+HSPLapp/navigation/**;->**(**)**
+Lapp/navigation/**;
+
+# State store and its first load.
+HSPLdata/**;->**(**)**
+Ldata/**;
+HSPLapp/skipi/app/store/**;->**(**)**
+Lapp/skipi/app/store/**;
+
+# Theme, navigation and Home.
+HSPLapp/skipi/ui/theme/**;->**(**)**
+Lapp/skipi/ui/theme/**;
+HSPLapp/skipi/ui/navigation/**;->**(**)**
+Lapp/skipi/ui/navigation/**;
+HSPLapp/skipi/ui/home/*;->**(**)**
+Lapp/skipi/ui/home/*;
+HSPLapp/skipi/ui/home/sections/**;->**(**)**
+Lapp/skipi/ui/home/sections/**;
+HSPLapp/skipi/app/home/**;->**(**)**
+Lapp/skipi/app/home/**;
+HSPLfeatures/proxy/server/list/**;->**(**)**
+Lfeatures/proxy/server/list/**;

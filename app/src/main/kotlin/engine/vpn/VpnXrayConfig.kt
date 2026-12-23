@@ -30,6 +30,7 @@ import engine.xray.validateXrayExternalRoutingResources
 import features.logs.AppLog
 import features.resources.runtime.prepareXrayResourceFilePaths
 import features.resources.runtime.XrayResourceFileScope
+import features.proxy.server.model.displayRemarks
 import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.Custom
 import system.toAndroidUserId
@@ -176,9 +177,9 @@ internal object VpnXrayConfigFactory {
             activeAmneziaWgBridge = bridgePlan.activeAmneziaWgBridge,
             outboundLabels = OutboundLabels(
                 serverNames = appState.proxyServers.associate { server ->
-                    server.id to server.server.getInfo().remarks.trim().ifBlank { "#${server.id}" }
+                    server.id to server.server.displayRemarks().trim().ifBlank { "#${server.id}" }
                 },
-                selectedName = request.selectedServer.server.getInfo().remarks.trim().ifBlank { null },
+                selectedName = request.selectedServer.server.displayRemarks().trim().ifBlank { null },
             ),
         )
     }

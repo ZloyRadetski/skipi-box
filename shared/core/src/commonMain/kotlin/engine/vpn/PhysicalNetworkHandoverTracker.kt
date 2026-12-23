@@ -8,11 +8,12 @@ package engine.vpn
  * capability events never restart the VPN runtime more than once.
  *
  * A handover is a different network, or the same network moving to another
- * link (interface or address), as a cellular cell change does: Android keeps
+ * link (another interface, or an address gone), as a cellular cell change does: Android keeps
  * the same network object while the sockets of the old path stall. The same
  * network regaining internet after losing it (signal gone and back) counts too:
  * behind a carrier NAT even the address stays, but the connections to the
- * server died with the path.
+ * server died with the path. An address merely added next to the old ones
+ * (IPv6 arriving after IPv4) moves nothing: the old sockets keep working.
  */
 class PhysicalNetworkHandoverTracker<T> {
     private var initialized = false
@@ -50,7 +51,7 @@ class PhysicalNetworkHandoverTracker<T> {
             return false
         }
         if (currentNetwork == network) {
-            val moved = network != null && link != null && currentLink != null && link != currentLink
+            val moved = network != null && link != null && currentLink?.let { linkMoved(it, link) } == true
             val regained = network != null && validated == true && currentValidated == false
             if (link != null) currentLink = link
             if (validated != null) currentValidated = validated
@@ -87,6 +88,13 @@ class PhysicalNetworkHandoverTracker<T> {
             recoveryPending = false
         }
     }
+}
+
+/** Compares two [physicalLinkFingerprint] values: another interface, or an address of [previous] missing from [next]. */
+private fun linkMoved(previous: String, next: String): Boolean {
+    if (previous.substringBeforeLast('|') != next.substringBeforeLast('|')) return true
+    val remaining = next.substringAfterLast('|').split(',').toSet()
+    return previous.substringAfterLast('|').split(',').any { address -> address.isNotEmpty() && address !in remaining }
 }
 
 /**

@@ -40,6 +40,10 @@ internal fun shouldTrimWorkingSet(activity: WorkingSetActivity): Boolean {
         sinceLastTrim >= WorkingSetMinGapMillis
 }
 
+/** Trimming asks Windows and does nothing elsewhere, so only there is the watching loop worth starting. */
+internal fun desktopTrimsWorkingSet(osName: String = System.getProperty("os.name").orEmpty()): Boolean =
+    osName.startsWith("Windows", ignoreCase = true)
+
 /** Watches the window's focus and trims the working set when [shouldTrimWorkingSet] says so. */
 internal suspend fun runDesktopWorkingSetTrim(
     isFocused: () -> Boolean,

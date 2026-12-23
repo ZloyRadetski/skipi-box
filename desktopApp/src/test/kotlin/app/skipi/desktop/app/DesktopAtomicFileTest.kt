@@ -35,4 +35,33 @@ class DesktopAtomicFileTest {
         assertEquals(listOf("library.json"), Files.list(directory).use { it.map { p -> p.fileName.toString() }.toList() })
         directory.toFile().deleteRecursively()
     }
+
+    @Test
+    fun theWholeTextIsForcedToDiskBeforeItReplacesTheFile() {
+        // A move of data still in the page cache can leave an empty file after a power loss.
+        val directory = Files.createTempDirectory("skipi-atomic-force")
+        val target = directory.resolve("library.json")
+        Files.writeString(target, "old")
+        val seen = mutableListOf<Pair<String, String>>()
+
+        writeTextAtomically(target, "new", force = { temporary -> seen += Files.readString(temporary) to Files.readString(target) })
+
+        assertEquals(listOf("new" to "old"), seen)
+        assertEquals("new", Files.readString(target))
+        directory.toFile().deleteRecursively()
+    }
+
+    @Test
+    fun aFailedForceKeepsThePreviousFileAndNoTemporary() {
+        val directory = Files.createTempDirectory("skipi-atomic-fail")
+        val target = directory.resolve("library.json")
+        Files.writeString(target, "old")
+
+        val result = runCatching { writeTextAtomically(target, "new", force = { throw java.io.IOException("disk") }) }
+
+        assertTrue(result.isFailure)
+        assertEquals("old", Files.readString(target))
+        assertEquals(1L, Files.list(directory).use { it.count() })
+        directory.toFile().deleteRecursively()
+    }
 }

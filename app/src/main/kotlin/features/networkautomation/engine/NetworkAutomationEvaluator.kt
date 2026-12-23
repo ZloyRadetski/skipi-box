@@ -28,11 +28,12 @@ object NetworkAutomationEvaluator {
         context: Context,
         capabilities: NetworkCapabilities? = null,
         includeWifiSsid: Boolean = false,
+        knownWifiSsid: String? = null,
     ): String {
         val physicalCaps = getActivePhysicalCapabilities(context, capabilities)
             ?: return NetworkAutomationPolicy.DisconnectedNetworkIdentifier
         val ssid = if (includeWifiSsid && physicalCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-            getCurrentWifiSsid(context, physicalCaps)
+            knownWifiSsid ?: getCurrentWifiSsid(context, physicalCaps)
         } else {
             null
         }
@@ -144,6 +145,16 @@ object NetworkAutomationEvaluator {
             }
         }
 
+        return cleanSsid(rawSsid)
+    }
+
+    /** The SSID these capabilities carry themselves (Android 12+, a callback that includes location info). */
+    fun deliveredWifiSsid(capabilities: NetworkCapabilities): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        return cleanSsid((capabilities.transportInfo as? WifiInfo)?.ssid)
+    }
+
+    private fun cleanSsid(rawSsid: String?): String? {
         val cleaned = rawSsid?.trim('"', ' ')
         return if (!cleaned.isNullOrBlank() && cleaned != "<unknown ssid>" && cleaned != "0x") cleaned else null
     }
@@ -153,6 +164,7 @@ object NetworkAutomationEvaluator {
         state: AppState,
         capabilities: NetworkCapabilities? = null,
         includeWifiSsid: Boolean = false,
+        knownWifiSsid: String? = null,
     ): NetworkAutomationDecision {
         if (!state.enableNetworkAutomation && !state.enableOnDemandVpn) {
             return NetworkAutomationDecision.NoChange
@@ -167,7 +179,11 @@ object NetworkAutomationEvaluator {
             ?: return NetworkAutomationDecision.NoChange
 
         val isWifi = physicalCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-        val currentSsid = if (isWifi && includeWifiSsid) getCurrentWifiSsid(context, physicalCaps) else null
+        val currentSsid = if (isWifi && includeWifiSsid) {
+            knownWifiSsid ?: getCurrentWifiSsid(context, physicalCaps)
+        } else {
+            null
+        }
         val transports = buildSet {
             if (isWifi) add(ObservedNetworkTransport.WIFI)
             if (physicalCaps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) add(ObservedNetworkTransport.ETHERNET)
@@ -216,6 +232,19 @@ object NetworkAutomationEvaluator {
         )
     }
 }
+
+/** Everything about a physical network that can change which one the rules see, unlike signal strength. */
+internal fun NetworkCapabilities.ruleFacts(): String = listOf(
+    hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+    hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+    hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+    hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+    hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+    // Validation and suspension move the system's default network, which is preferred when it is physical.
+    hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+    hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED),
+    hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL),
+).joinToString()
 
 private fun NetworkCapabilities.toObservedNetwork(wifiSsid: String?) = ObservedNetwork(
     transports = buildSet {

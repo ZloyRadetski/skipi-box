@@ -41,12 +41,7 @@ fun reconcileSubscriptionRefreshBatch(
     loaded: List<LoadedSubscriptionRefresh>,
     refreshedAtMillis: Long,
 ): SubscriptionRefreshBatchReconciliationResult {
-    val applicable = loaded.filter { update ->
-        snapshot.subscriptions.any { current ->
-            current.id == update.sourceIdentity.id &&
-                subscriptionRefreshRequestIdentity(current) == update.sourceIdentity
-        }
-    }
+    val applicable = loaded.stillRequestedBy(snapshot)
     if (applicable.isEmpty()) {
         return SubscriptionRefreshBatchReconciliationResult(
             applicable = false,
@@ -71,22 +66,44 @@ fun reconcileSubscriptionRefreshBatch(
         selectedServerId = snapshot.selectedServerId,
         retainedServerIds = snapshot.retainedServerIds,
     )
-    val updatesById = applicable.associateBy { it.sourceIdentity.id }
-    val nextSnapshot = snapshot.copy(
-        subscriptions = snapshot.subscriptions.map { current ->
-            val update = updatesById[current.id]
-            if (update == null) current else current.withRefreshedMetadata(
-                response = update.metadata,
-                refreshedAtMillis = refreshedAtMillis,
-            )
-        },
-        servers = collection.servers,
-        nextServerId = collection.nextServerId,
-        selectedServerId = collection.selectedServerId,
+    return refreshedMetadataResult(
+        snapshot = snapshot.copy(
+            servers = collection.servers,
+            nextServerId = collection.nextServerId,
+            selectedServerId = collection.selectedServerId,
+        ),
+        applicable = applicable,
+        refreshedAtMillis = refreshedAtMillis,
     )
+}
+
+private fun List<LoadedSubscriptionRefresh>.stillRequestedBy(
+    snapshot: SubscriptionRefreshSnapshot,
+): List<LoadedSubscriptionRefresh> = filter { update ->
+    snapshot.subscriptions.any { current ->
+        current.id == update.sourceIdentity.id &&
+            subscriptionRefreshRequestIdentity(current) == update.sourceIdentity
+    }
+}
+
+/** Refreshes the metadata of the [applicable] subscriptions and leaves the servers of [snapshot] as they are. */
+private fun refreshedMetadataResult(
+    snapshot: SubscriptionRefreshSnapshot,
+    applicable: List<LoadedSubscriptionRefresh>,
+    refreshedAtMillis: Long,
+): SubscriptionRefreshBatchReconciliationResult {
+    val updatesById = applicable.associateBy { it.sourceIdentity.id }
     return SubscriptionRefreshBatchReconciliationResult(
-        applicable = true,
-        snapshot = nextSnapshot,
+        applicable = applicable.isNotEmpty(),
+        snapshot = if (applicable.isEmpty()) snapshot else snapshot.copy(
+            subscriptions = snapshot.subscriptions.map { current ->
+                val update = updatesById[current.id]
+                if (update == null) current else current.withRefreshedMetadata(
+                    response = update.metadata,
+                    refreshedAtMillis = refreshedAtMillis,
+                )
+            },
+        ),
         appliedSubscriptionIds = applicable.map { it.sourceIdentity.id },
         resolvedEmbeddedConfigs = applicable.mapNotNull(LoadedSubscriptionRefresh::resolvedEmbeddedConfig),
     )
@@ -159,10 +176,12 @@ suspend fun commitSubscriptionRefreshBatch(
         )
     }
 
+    // The servers are already written and neither host takes them from this step, so they are not matched again
+    // while the state is locked.
     val stateResult = batchPort.updateMetadataAndProfiles { latest ->
-        reconcileSubscriptionRefreshBatch(
+        refreshedMetadataResult(
             snapshot = latest,
-            loaded = loaded,
+            applicable = loaded.stillRequestedBy(latest),
             refreshedAtMillis = refreshedAtMillis,
         )
     }

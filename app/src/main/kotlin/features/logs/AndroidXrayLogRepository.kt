@@ -10,7 +10,7 @@ internal object AndroidCoreLogRepository : XrayFileLogRepository(
     onFailure = { message, error -> AppLog.warn("AndroidCoreLogRepository", message, error) },
 ) {
     fun initialize(context: Context, retentionDays: Int = 0) {
-        initialize(context.applicationContext.androidXrayErrorLog(), retentionDays)
+        initialize(context.applicationContext.androidXrayErrorLog(), retentionDays, loadPreviousEntries = false)
     }
 }
 
@@ -19,6 +19,6 @@ internal object AndroidAccessLogRepository : XrayFileLogRepository(
     onFailure = { message, error -> AppLog.warn("AndroidAccessLogRepository", message, error) },
 ) {
     fun initialize(context: Context, retentionDays: Int = 0) {
-        initialize(context.applicationContext.androidXrayAccessLog(), retentionDays)
+        initialize(context.applicationContext.androidXrayAccessLog(), retentionDays, loadPreviousEntries = false)
     }
 }

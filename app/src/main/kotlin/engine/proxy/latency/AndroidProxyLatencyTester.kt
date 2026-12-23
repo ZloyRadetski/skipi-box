@@ -104,7 +104,7 @@ private val httpPingExecutor = ThreadPoolExecutor(
 
 // One slot per pool thread, held until the native call really returns. A probe whose
 // timeout fired while the native call is still stuck keeps its slot, so later probes
-// wait (inside their own timeout) instead of piling up behind it in the executor queue.
+// wait for one instead of piling up behind it in the executor queue.
 private val nativeProbeSlots = Semaphore(HttpPingThreads)
 
 internal class AndroidProxyLatencyTester(
@@ -628,23 +628,21 @@ internal class AndroidProxyLatencyTester(
         pingUrl: String,
         timeoutMs: Long,
     ): Long {
-        return withTimeoutOrNull(timeoutMs) {
-            runBoundedNativeProbe(httpPingExecutor, nativeProbeSlots) {
-                val millis = runCatching {
-                    val configJson = XraySpeedTestConfigFactory.buildXraySpeedTestConfig(request)
-                    // A probe's DNS may read geo categories too: the folder must hold them.
-                    request.dataDir?.takeIf(String::isNotBlank)?.let { prepareGeoFilesForCore(java.io.File(it), configJson) }
-                    Skipicore.measureOutboundDelay(configJson, pingUrl)
-                }.onSuccess { delay ->
-                    AppLog.debug(LogTag, "Real connection latency test serverId=$serverId result=${delay}ms")
-                }.onFailure { error ->
-                    AppLog.warn(
-                        LogTag,
-                        "Real connection latency test failed serverId=$serverId: ${error.logSummary()}",
-                    )
-                }.getOrDefault(FailedDelayMillis)
-                if (millis < 0) FailedDelayMillis else millis
-            }
+        return runTimedNativeProbe(httpPingExecutor, nativeProbeSlots, timeoutMs) {
+            val millis = runCatching {
+                val configJson = XraySpeedTestConfigFactory.buildXraySpeedTestConfig(request)
+                // A probe's DNS may read geo categories too: the folder must hold them.
+                request.dataDir?.takeIf(String::isNotBlank)?.let { prepareGeoFilesForCore(java.io.File(it), configJson) }
+                Skipicore.measureOutboundDelay(configJson, pingUrl)
+            }.onSuccess { delay ->
+                AppLog.debug(LogTag, "Real connection latency test serverId=$serverId result=${delay}ms")
+            }.onFailure { error ->
+                AppLog.warn(
+                    LogTag,
+                    "Real connection latency test failed serverId=$serverId: ${error.logSummary()}",
+                )
+            }.getOrDefault(FailedDelayMillis)
+            if (millis < 0) FailedDelayMillis else millis
         } ?: FailedDelayMillis
     }
 }
@@ -660,6 +658,14 @@ internal suspend fun <T> runBoundedNativeProbe(
     probe: () -> T,
 ): T {
     slots.acquire()
+    return runHoldingSlot(executor, slots, probe)
+}
+
+private suspend fun <T> runHoldingSlot(
+    executor: ExecutorService,
+    slots: Semaphore,
+    probe: () -> T,
+): T {
     // Whoever moves the probe out of Pending decides who returns the slot.
     val state = AtomicInteger(ProbePending)
     val dropIfNotStarted = {
@@ -689,6 +695,34 @@ internal suspend fun <T> runBoundedNativeProbe(
     }
 }
 
+/**
+ * [runBoundedNativeProbe] with a time limit on the probe itself: it starts once a slot is held, so a ping waiting
+ * in the queue is not counted as failed. Null when the probe did not finish in time, or when no slot came free
+ * for [slotWaitLimitMillis], which only happens with the pool stuck in native calls.
+ */
+internal suspend fun <T> runTimedNativeProbe(
+    executor: ExecutorService,
+    slots: Semaphore,
+    timeoutMillis: Long,
+    slotWaitLimitMillis: Long = NativeProbeSlotWaitLimitMillis,
+    probe: () -> T,
+): T? {
+    var acquired = false
+    try {
+        withTimeoutOrNull(slotWaitLimitMillis) {
+            slots.acquire()
+            acquired = true
+        }
+    } catch (error: Throwable) {
+        if (acquired) slots.release()
+        throw error
+    }
+    if (!acquired) return null
+    // At least a millisecond: with no time at all the block would not run and the slot would not come back.
+    return withTimeoutOrNull(timeoutMillis.coerceAtLeast(1L)) { runHoldingSlot(executor, slots, probe) }
+}
+
+private const val NativeProbeSlotWaitLimitMillis = 60_000L
 private const val ProbePending = 0
 private const val ProbeRunning = 1
 private const val ProbeDropped = 2

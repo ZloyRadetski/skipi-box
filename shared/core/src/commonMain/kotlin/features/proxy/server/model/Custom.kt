@@ -4,7 +4,9 @@
 package features.proxy.server.model
 
 import engine.network.toPortOrNull
+import kotlin.concurrent.Volatile
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -20,8 +22,23 @@ data class Custom(
     var overrideInboundAndDns: Boolean = true,
     var configJson: String = "",
 ) : ProxyServer<Custom> {
-    // One parse of the JSON serves both the address summary and the protocol name.
-    override fun getInfo(): ProxyServerInfo = infoOf(configJson.customXrayConfigOutboundsOrNull())
+    // Outside the constructor, so equality, hashCode and copy never see it.
+    @Transient
+    @Volatile
+    private var summary: ConfigSummary? = null
+
+    // Lists ask for this on every redraw, so the JSON is parsed once per value of [configJson]; only the two
+    // strings are kept, not the parsed tree. The holder is immutable, so racing readers at worst parse twice.
+    override fun getInfo(): ProxyServerInfo {
+        val json = configJson
+        val current = summary?.takeIf { it.configJson == json }
+            ?: infoOf(json.customXrayConfigOutboundsOrNull())
+                .let { info -> ConfigSummary(json, info.address, info.protocol) }
+                .also { summary = it }
+        return ProxyServerInfo(remarks, current.address, current.protocol)
+    }
+
+    private class ConfigSummary(val configJson: String, val address: String, val protocol: String)
 
     internal fun infoOf(outbounds: JsonArray?): ProxyServerInfo =
         ProxyServerInfo(remarks, customXrayConfigSummary(outbounds), customXrayConfigProtocolDisplayName(outbounds))

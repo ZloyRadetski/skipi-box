@@ -15,14 +15,18 @@ import data.AndroidAppStateStore
 import engine.stats.CoreTrafficStatsSampler
 import engine.stats.ProxyTrafficStatsRuntime
 import engine.stats.XrayTrafficBytes
+import engine.stats.trafficStatsNotificationRefreshIntervalMillis
 import features.logs.AppLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import platform.CoreTrafficBytes
 import utils.runCatchingCancellable
 
@@ -31,17 +35,25 @@ import utils.runCatchingCancellable
  * re-renders them on relevant state changes and polls live traffic speeds
  * from the process-wide SkipiCore sampler whenever the tunnel is running.
  *
- * Battery care: this is a consumer, not another reader. It does not push
- * RemoteViews updates while the screen is off (launcher stays asleep).
+ * Battery care: this is a consumer, not another reader. It holds a passive sampler lease only while a widget
+ * is placed, and writes nothing while the screen is off (launcher stays asleep).
  */
 internal class ProxyWidgetRuntime(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val hasPlacedWidgets: (() -> Boolean)? = null,
+    private val renderWidgets: suspend () -> Unit = { SkipiWidgetRenderer.renderAll(context) },
+    private val pushTraffic: (WidgetSpeedSample) -> Unit = { SkipiWidgetRenderer.updateTraffic(context, it) },
 ) {
     private val stateStore by lazy { AndroidAppStateStore.get(context) }
     private val speedWriteGate = WidgetSpeedWriteGate()
     private val powerManager by lazy { context.getSystemService(PowerManager::class.java) }
     private var pollingJob: Job? = null
+    private val widgetsRevision = MutableStateFlow(0)
+
+    /** Set when the screen turns on: the next sample is written even if nothing moved since the last one. */
+    @Volatile
+    private var freshSampleDue = false
 
     @Volatile
     private var isScreenInteractive = true
@@ -51,9 +63,11 @@ internal class ProxyWidgetRuntime(
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenInteractive = true
+                    freshSampleDue = true
+                    CoreTrafficStatsSampler.onScreenTurnedOn()
                     scope.launch(Dispatchers.IO) {
                         if (hasWidgets()) {
-                            runCatchingCancellable { SkipiWidgetRenderer.renderAll(this@ProxyWidgetRuntime.context) }
+                            runCatchingCancellable { renderWidgets() }
                                 .onFailure { error ->
                                     AppLog.warn(LogTag, "Failed to refresh widgets after screen-on", error)
                                 }
@@ -80,6 +94,7 @@ internal class ProxyWidgetRuntime(
             )
         }
         scope.launch {
+            var renderedKey: WidgetStateKey? = null
             stateStore.state
                 .map { state ->
                     WidgetStateKey(
@@ -90,8 +105,10 @@ internal class ProxyWidgetRuntime(
                     )
                 }
                 .distinctUntilChanged()
+                .combine(widgetsRevision) { key, _ -> key }
                 .collect { key ->
-                    if (!key.running || !hasWidgets()) {
+                    val poll = key.running && hasWidgets()
+                    if (!poll) {
                         pollingJob?.cancel()
                         pollingJob = null
                         if (!key.running) {
@@ -99,10 +116,14 @@ internal class ProxyWidgetRuntime(
                             speedWriteGate.reset()
                         }
                     }
-                    runCatchingCancellable { SkipiWidgetRenderer.renderAll(context) }.onFailure { error ->
-                        AppLog.warn(LogTag, "Failed to render SKIPI home screen widgets", error)
+                    // A newly placed widget is rendered by its provider.
+                    if (key != renderedKey) {
+                        renderedKey = key
+                        runCatchingCancellable { renderWidgets() }.onFailure { error ->
+                            AppLog.warn(LogTag, "Failed to render SKIPI home screen widgets", error)
+                        }
                     }
-                    if (key.running && hasWidgets()) startPolling()
+                    if (poll) startPolling()
                 }
         }
     }
@@ -111,7 +132,13 @@ internal class ProxyWidgetRuntime(
         if (pollingJob?.isActive == true) return
         pollingJob =
             scope.launch(Dispatchers.IO) {
-                CoreTrafficStatsSampler.acquire(context).use {
+                CoreTrafficStatsSampler.acquire(context, passiveIntervalMillis = userIntervalMillis()).use { lease ->
+                    launch {
+                        stateStore.state
+                            .map { userIntervalMillis() }
+                            .distinctUntilChanged()
+                            .collect { lease.updatePassiveIntervalMillis(it) }
+                    }
                     var previousRuntime: ProxyTrafficStatsRuntime? = null
                     var previousTotals = emptyMap<String, CoreTrafficBytes>()
                     var previousAtElapsedRealtime = 0L
@@ -146,16 +173,20 @@ internal class ProxyWidgetRuntime(
                                     totalDownlinkBytes = sessionTotals.downlink,
                                     updatedAtElapsedRealtime = now,
                                 )
-                                if (uplinkDelta + downlinkDelta > 0L && hasWidgets()) {
+                                // Nobody sees the widgets with the screen off.
+                                val moved = uplinkDelta + downlinkDelta > 0L
+                                if (isScreenInteractive && (moved || freshSampleDue) && hasWidgets()) {
+                                    if (freshSampleDue) {
+                                        freshSampleDue = false
+                                        speedWriteGate.reset()
+                                    }
                                     if (speedWriteGate.shouldWrite(now)) {
                                         WidgetSpeedStore.write(context, sample)
                                     }
-                                    if (isScreenInteractive) {
-                                        runCatching { SkipiWidgetRenderer.updateTraffic(context, sample) }
-                                            .onFailure { error ->
-                                                AppLog.warn(LogTag, "Failed to update widget traffic", error)
-                                            }
-                                    }
+                                    runCatching { pushTraffic(sample) }
+                                        .onFailure { error ->
+                                            AppLog.warn(LogTag, "Failed to update widget traffic", error)
+                                        }
                                 }
                             }
                             previousTotals = totals
@@ -172,7 +203,17 @@ internal class ProxyWidgetRuntime(
             }
     }
 
+    /** A widget was placed or removed. */
+    fun onWidgetsChanged() {
+        widgetsRevision.update { it + 1 }
+    }
+
+    private fun userIntervalMillis(): Long = trafficStatsNotificationRefreshIntervalMillis(
+        stateStore.state.value.trafficStatsNotificationRefreshIntervalSeconds,
+    )
+
     private fun hasWidgets(): Boolean {
+        hasPlacedWidgets?.let { return it() }
         val manager = AppWidgetManager.getInstance(context) ?: return false
         return listOf(
             SkipiWidgetProvider::class.java,

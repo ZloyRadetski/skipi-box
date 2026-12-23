@@ -19,6 +19,9 @@ open class XrayFileLogRepository(
 ) : InMemoryCoreLogRepository() {
     private val restoredPreviousLogs = AtomicBoolean(false)
     private var logFile: CoreLogFile? = null
+    /** Set while the file is still unread; expired lines are dropped when it is first read. */
+    @Volatile
+    private var unreadRetentionDays: Int? = null
     private val fileStore = BoundedLogFileStore(
         file = { logFile?.let { File(it.path) } },
         logTag = logTag,
@@ -27,15 +30,27 @@ open class XrayFileLogRepository(
         onFailure = onFailure,
     )
 
-    fun initialize(logFile: CoreLogFile, retentionDays: Int = 0) {
+    /**
+     * With [loadPreviousEntries] false the file is not touched here: the entries hold only what arrives in this
+     * process until a viewer calls [refresh].
+     */
+    fun initialize(logFile: CoreLogFile, retentionDays: Int = 0, loadPreviousEntries: Boolean = true) {
         this.logFile = logFile
-        restorePreviousLogs(retentionDays)
+        if (loadPreviousEntries) {
+            restorePreviousLogs(retentionDays)
+        } else if (restoredPreviousLogs.compareAndSet(false, true)) {
+            unreadRetentionDays = retentionDays
+        }
     }
 
     override fun pruneOlderThanDays(days: Int) {
         super.pruneOlderThanDays(days)
         val file = logFile ?: return
         if (days <= 0) return
+        pruneFile(file, days)
+    }
+
+    private fun pruneFile(file: CoreLogFile, days: Int) {
         fileStore.prune { line ->
             val parsed = parseCoreLogLine(line, file.defaultLevel) ?: return@prune true
             !parsed.isOlderThanDays(days)
@@ -48,10 +63,19 @@ open class XrayFileLogRepository(
         // would drop them. The in-memory list is already current in that case, so keep it.
         val changesBefore = changeCount()
         val restoredLines = withContext(Dispatchers.IO) {
+            unreadRetentionDays?.takeIf { it > 0 }?.let { days -> pruneFile(file, days) }
             readRestoredLines(file)
         }
         afterRefreshRead()
-        replaceRestoredLines(restoredLines, onlyIfUnchangedSince = changesBefore)
+        val replaced = replaceRestoredLines(restoredLines, onlyIfUnchangedSince = changesBefore)
+        // Before the first read the entries lack the previous session, so it cannot be skipped: read again
+        // while appends wait.
+        if (!replaced && unreadRetentionDays != null) {
+            withContext(Dispatchers.IO) {
+                withFrozenEntries { replaceRestoredLines(readRestoredLines(file)) }
+            }
+        }
+        unreadRetentionDays = null
     }
 
     /** Test seam: runs between reading the file and replacing the entries. */
@@ -64,12 +88,7 @@ open class XrayFileLogRepository(
             return
         }
 
-        if (retentionDays > 0) {
-            fileStore.prune { line ->
-                val parsed = parseCoreLogLine(line, file.defaultLevel) ?: return@prune true
-                !parsed.isOlderThanDays(retentionDays)
-            }
-        }
+        if (retentionDays > 0) pruneFile(file, retentionDays)
         replaceRestoredLines(readRestoredLines(file))
     }
 
@@ -100,7 +119,7 @@ open class XrayFileLogRepository(
     private fun replaceRestoredLines(
         restoredLines: List<RestoredCoreLogLine>,
         onlyIfUnchangedSince: Long? = null,
-    ) {
+    ): Boolean {
         val restored =
             restoredLines.mapIndexed { index, restoredLine ->
                 val parsedLine = restoredLine.parsedLine
@@ -111,8 +130,9 @@ open class XrayFileLogRepository(
                     message = parsedLine.message,
                 )
             }
-        if (onlyIfUnchangedSince == null) replaceEntries(restored)
-        else replaceEntriesIfUnchanged(onlyIfUnchangedSince, restored)
+        if (onlyIfUnchangedSince != null) return replaceEntriesIfUnchanged(onlyIfUnchangedSince, restored)
+        replaceEntries(restored)
+        return true
     }
 }
 

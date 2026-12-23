@@ -63,6 +63,11 @@ class NetworkAutomationMonitor(
     private var lastKnownNetworkId: String? = null
     private var observesWifiSsid = false
 
+    internal var scheduledEvaluations = 0
+        private set
+
+    internal val observedWifiSsid: String? get() = observedPhysicalNetworks.wifiSsid()
+
     fun start() {
         scope.launch {
             stateStore.state
@@ -182,6 +187,18 @@ class NetworkAutomationMonitor(
         if (networkCallback !== callback) return
         if (capabilities.isPhysicalInternetNetwork()) {
             observedPhysicalNetworks.markAvailable(network)
+            val changed = observedPhysicalNetworks.recordObservation(
+                network = network,
+                facts = capabilities.ruleFacts(),
+                isWifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI),
+                wifiSsid = NetworkAutomationEvaluator.deliveredWifiSsid(capabilities),
+            )
+            // Signal strength reports arrive all the time. A Wi-Fi whose name is still needed but was not
+            // delivered is asked about again, as before.
+            val ssidPending = observesWifiSsid &&
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                observedPhysicalNetworks.wifiSsid() == null
+            if (!changed && !ssidPending) return
         } else {
             observedPhysicalNetworks.markLost(network)
         }
@@ -215,6 +232,7 @@ class NetworkAutomationMonitor(
     fun scheduleEvaluation(capabilities: NetworkCapabilities?) = synchronized(callbackLock) {
         // After unregisterCallback() nothing observes the network any more; a late callback must not start work.
         if (networkCallback == null) return@synchronized
+        scheduledEvaluations++
         debounceJob?.cancel()
         val handoverToken = NetworkHandoverRecoveryGate.beginNetworkAutomationEvaluation()
         debounceJob = scope.launch(Dispatchers.Default) {
@@ -238,12 +256,14 @@ class NetworkAutomationMonitor(
                 val includeWifiSsid = NetworkAutomationEvaluator.requiresWifiSsid(enabledRules) &&
                     hasFineLocationPermission()
 
+                val knownWifiSsid = observedPhysicalNetworks.wifiSsid()
                 val hasObservedPhysicalNetwork = observedPhysicalNetworks.hasAvailableNetwork()
                 val currentNetworkId = if (hasObservedPhysicalNetwork) {
                     NetworkAutomationEvaluator.getPhysicalNetworkIdentifier(
                         context = appContext,
                         capabilities = capabilities,
                         includeWifiSsid = includeWifiSsid,
+                        knownWifiSsid = knownWifiSsid,
                     )
                 } else {
                     NetworkAutomationPolicy.DisconnectedNetworkIdentifier
@@ -268,6 +288,7 @@ class NetworkAutomationMonitor(
                     state = state,
                     capabilities = capabilities,
                     includeWifiSsid = includeWifiSsid,
+                    knownWifiSsid = knownWifiSsid,
                 )
                 val targetServerId = (decision as? NetworkAutomationDecision.SwitchServer)?.serverId
                 val targetServer = targetServerId?.let { id -> state.proxyServers.firstOrNull { it.id == id } }

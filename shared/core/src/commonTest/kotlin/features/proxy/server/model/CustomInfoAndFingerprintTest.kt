@@ -6,6 +6,8 @@ package features.proxy.server.model
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlinx.serialization.json.Json
 
 class CustomInfoAndFingerprintTest {
     private val config =
@@ -51,5 +53,46 @@ class CustomInfoAndFingerprintTest {
 
         assertEquals(server.getInfo() to server.getTransportDisplay(), server.infoAndTransportDisplay())
         assertEquals(server.getInfo().remarks, server.displayRemarks())
+    }
+
+    @Test
+    fun aRepeatedInfoCallDoesNotParseTheConfigAgain() {
+        val server = Custom(remarks = "Raw", configJson = config)
+
+        val first = server.getInfo()
+        server.remarks = "Renamed"
+        val second = server.getInfo()
+
+        // The summary strings are built by the parse, so the same instances mean there was no second one.
+        assertSame(first.address, second.address)
+        assertSame(first.protocol, second.protocol)
+        assertEquals("Renamed", second.remarks)
+    }
+
+    @Test
+    fun aChangedConfigIsSummarisedAgain() {
+        val server = Custom(remarks = "Raw", configJson = config)
+        server.getInfo()
+
+        server.configJson = config.replace("443", "8443")
+        assertEquals("Edge.example.com:8443", server.getInfo().address)
+
+        server.update(Custom(remarks = "Other", configJson = "nope"))
+        assertEquals(ProxyServerInfo("Other", "0 outbounds", "JSON"), server.getInfo())
+    }
+
+    @Test
+    fun theRememberedSummaryIsNotPartOfTheModel() {
+        val read = Custom(remarks = "Raw", configJson = config).also { it.getInfo() }
+        val unread = Custom(remarks = "Raw", configJson = config)
+
+        assertEquals(unread, read)
+        assertEquals(unread.hashCode(), read.hashCode())
+        assertEquals(Json.encodeToString(unread), Json.encodeToString(read))
+        assertEquals(read, Json.decodeFromString<Custom>(Json.encodeToString(read)))
+        assertEquals(
+            "Edge.example.com:8443",
+            read.copy(configJson = config.replace("443", "8443")).getInfo().address,
+        )
     }
 }

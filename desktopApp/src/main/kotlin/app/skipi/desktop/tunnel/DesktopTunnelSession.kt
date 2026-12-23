@@ -63,10 +63,22 @@ internal class DesktopTunnelSession(
      */
     var beforeConnect: suspend () -> Unit = {}
 
+    // Declared before coreState so they exist for everything that reads them.
+    private var operationRunning by mutableStateOf(false)
+
+    /** Counts every claim, so a poll can tell that an operation ran while it was reading. */
+    @Volatile
+    private var operationsStarted = 0L
+
     var coreState by mutableStateOf(coreController.state())
     var coreMessage by mutableStateOf("")
     var desiredRunning by mutableStateOf(coreState.isRunning)
-    var operationInProgress by mutableStateOf(false)
+    var operationInProgress: Boolean
+        get() = operationRunning
+        set(value) {
+            if (value) operationsStarted++
+            operationRunning = value
+        }
     // A cheap OS check: asking the host loads the 36 MB Core library on Linux and macOS, and this runs on the UI thread.
     // The recovery asks the host off it, and clears the flag when there is nothing to recover.
     var systemProxyRecoveryInProgress by mutableStateOf(isDesktopSystemProxySupported())
@@ -141,21 +153,34 @@ internal class DesktopTunnelSession(
     /** The same for cleanup after a failed or cancelled operation, which still has to read it. */
     private suspend fun readCoreStateForCleanup(): DesktopCoreState = withContext(NonCancellable) { readCoreState() }
 
-    /** Mirrors Core's own state, which can change without a user action (e.g. a crash). */
+    /**
+     * Mirrors Core's own state, which can change without a user action (e.g. a crash). While an operation runs Core is
+     * stopped and started on purpose, so nothing read then, or across one, is taken for a failure.
+     */
     suspend fun observeCore() {
         var tick = 0
         while (true) {
-            delay(750)
+            delay(observeCorePollMillis(coreState.isRunning, operationInProgress, pendingReconnectReason != null))
+            if (operationInProgress) continue
+            val operations = operationsStarted
+            fun interrupted() = operationInProgress || operations != operationsStarted
             val previous = coreState
             val current = readCoreState()
+            if (interrupted()) continue
             // The TUN tunnel (hev) can die while Core keeps running; nothing else would notice, and the system would
             // stay routed into an interface that carries nothing. Checked every few seconds while nothing else runs.
-            if (current.isRunning && previous.isRunning && !operationInProgress && ++tick % TunnelHealthCheckTicks == 0) {
+            if (current.isRunning && previous.isRunning && ++tick % TunnelHealthCheckTicks == 0) {
                 val failure = withContext(Dispatchers.IO) {
-                    checkDesktopTunnelHealth(snapshot = { tunnel.snapshot() }, disconnect = { tunnel.disconnect() })
+                    checkDesktopTunnelHealth(
+                        snapshot = { tunnel.snapshot() },
+                        disconnect = { if (interrupted()) Result.success(Unit) else tunnel.disconnect() },
+                    )
                 }
+                if (interrupted()) continue
                 if (failure != null) {
-                    coreState = readCoreState()
+                    val stopped = readCoreState()
+                    if (interrupted()) continue
+                    coreState = stopped
                     desiredRunning = false
                     intentVersion += 1
                     cancelPendingReconnect()
@@ -164,13 +189,16 @@ internal class DesktopTunnelSession(
                 }
             }
             if (current != previous) {
-                coreState = current
                 if (previous.isRunning && !current.isRunning) {
                     val snapshot = withContext(Dispatchers.IO) { tunnel.snapshot() }
+                    if (interrupted()) continue
+                    coreState = current
                     desiredRunning = false
                     val detail = snapshot.failure?.message.orEmpty()
                         .ifBlank { current.lastError }
                     coreMessage = desktopText(Res.string.desktop_core_stopped, detail)
+                } else {
+                    coreState = current
                 }
             }
         }
@@ -249,7 +277,11 @@ internal class DesktopTunnelSession(
                 operationIntentVersion != intentVersion ||
                 reconnectRevision != pendingReconnectRevision
             ) {
-                if (operationIntentVersion == intentVersion) {
+                // A newer reconnect request alone leaves the tunnel wanted: it runs next and connects.
+                if (
+                    operationIntentVersion == intentVersion &&
+                    (!shouldRun || closeRequested || reconnectRevision == pendingReconnectRevision)
+                ) {
                     desiredRunning = false
                     coreMessage = "$reason " + desktopText(Res.string.desktop_core_local_tunnel_stopped)
                 }
@@ -270,6 +302,10 @@ internal class DesktopTunnelSession(
                 }
                 coreMessage = desktopText(Res.string.desktop_core_reconnect_failed, error.message.orEmpty())
             }
+        } catch (cancelled: CancellationException) {
+            // A newer request cancels this one mid-stop: the state it left is ours, not a crash for observeCore.
+            coreState = readCoreStateForCleanup()
+            throw cancelled
         } finally {
             val current = readCoreStateForCleanup()
             operationInProgress = false
@@ -490,7 +526,17 @@ internal class DesktopTunnelSession(
     }
 }
 
-/** observeCore ticks every 750 ms; the tunnel's health is read every fourth one (3 s). */
+/**
+ * How long [DesktopTunnelSession.observeCore] waits. Only this session's operations start Core, so with Core down and
+ * nothing running or queued there is nothing that can change quickly.
+ */
+internal fun observeCorePollMillis(running: Boolean, operationInProgress: Boolean, reconnectPending: Boolean): Long =
+    if (running || operationInProgress || reconnectPending) ActiveCorePollMillis else IdleCorePollMillis
+
+private const val ActiveCorePollMillis = 750L
+private const val IdleCorePollMillis = 3_000L
+
+/** While Core runs, the tunnel's health is read every fourth tick (3 s). */
 private const val TunnelHealthCheckTicks = 4
 
 /**

@@ -37,9 +37,13 @@ data class DesktopStoredProxyServer(
 }
 
 /** Bounded access-ordered cache: decoded payloads are immutable, so equal JSON shares one object. */
-internal class DesktopDecodeCache<V : Any>(private val capacity: Int, private val decoder: (String) -> V) {
+internal class DesktopDecodeCache<V : Any>(capacity: Int, private val decoder: (String) -> V) {
+    @Volatile
+    var capacity: Int = capacity
+        private set
+
     private val entries = object : LinkedHashMap<String, Result<V>>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Result<V>>?): Boolean = size > capacity
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Result<V>>?): Boolean = size > this@DesktopDecodeCache.capacity
     }
 
     fun get(json: String): V = getResult(json).getOrThrow()
@@ -50,10 +54,20 @@ internal class DesktopDecodeCache<V : Any>(private val capacity: Int, private va
         synchronized(entries) { entries[json] = decoded }
         return decoded
     }
+
+    /**
+     * Makes room for a library of [size] entries. A pass over more entries than the cache holds evicts each one just
+     * before it is asked for again, so every pass would decode everything.
+     */
+    fun reserve(size: Int) {
+        synchronized(entries) { if (size > capacity) capacity = size }
+    }
 }
 
 internal object DesktopStoredProxyServerCache {
     private val cache = DesktopDecodeCache<ProxyServer<*>>(4096) { it.decodePersistedProxyServer() }
+    val capacity: Int get() = cache.capacity
+    fun reserve(size: Int) = cache.reserve(size)
     fun decode(json: String): Result<ProxyServer<*>> = cache.getResult(json)
 }
 
@@ -71,7 +85,11 @@ data class DesktopServerLibrary(
     val nextServerId: Int = nextIdAfter(servers),
     /** Servers kept at the top of their lists. A refreshed server keeps its ID and so its pin. */
     val pinnedServerIds: Set<Int> = emptySet(),
-)
+) {
+    init {
+        DesktopStoredProxyServerCache.reserve(servers.size)
+    }
+}
 
 /** Effective high-water mark, including IDs hidden from shared records because their payloads do not decode. */
 internal val DesktopServerLibrary.effectiveNextServerId: Int
@@ -96,7 +114,8 @@ object DesktopServerLibraries {
     fun load(path: Path): Result<DesktopServerLibrary> = runCatching {
         if (!Files.exists(path)) return@runCatching DesktopServerLibrary()
         val content = Files.readString(path, StandardCharsets.UTF_8)
-        if (content.isBlank()) DesktopServerLibrary() else json.decodeFromString<DesktopServerLibrary>(content).normalized()
+        // A blank file is a save cut short, not an empty library: it fails to parse and a copy of it is kept.
+        json.decodeFromString<DesktopServerLibrary>(content).normalized()
     }
 
     fun saveDefault(library: DesktopServerLibrary): Result<Unit> = save(defaultPath(), library)

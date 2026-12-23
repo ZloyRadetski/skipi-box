@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Log lines newer than the cursor passed to [DesktopLogFeed.after], and the cursor for the next read. */
 internal data class DesktopLogFeedSnapshot(
@@ -138,14 +139,23 @@ internal const val ConnectionLogPollMillis = 250L
 internal const val ConnectionLogHiddenPollMillis = 2_000L
 
 /**
+ * How often the Home log is read: fast only while it is on screen in a window in use and Core has something to say.
+ * A slow read loses no line, it only shows it later.
+ */
+internal fun connectionLogPollMillis(homeSelected: Boolean, windowInUse: Boolean, coreActive: Boolean): Long =
+    if (homeSelected && windowInUse && coreActive) ConnectionLogPollMillis else ConnectionLogHiddenPollMillis
+
+/**
  * Runs for one session or the lack of one, until cancelled; a log switched off forgets its rows. Core is asked only
  * while [coreRunning] (a stopped Core has no connections, and asking it built an exception four times a second); the
  * app's own lines are read either way. [intervalMillis] is asked before every wait, so hiding the window slows it down.
+ * A slow wait ends early when [awaitFasterPace] returns: the log is on screen again and must not lag behind.
  */
 internal suspend fun DesktopConnectionLog.follow(
     enabled: Boolean,
     coreRunning: () -> Boolean = { true },
     intervalMillis: () -> Long = { ConnectionLogPollMillis },
+    awaitFasterPace: (suspend () -> Unit)? = null,
 ) {
     if (!enabled) {
         clear()
@@ -155,7 +165,12 @@ internal suspend fun DesktopConnectionLog.follow(
     while (true) {
         val readCore = coreRunning()
         withContext(Dispatchers.IO) { poll(readCore) }
-        delay(intervalMillis())
+        val interval = intervalMillis()
+        if (interval > ConnectionLogPollMillis && awaitFasterPace != null) {
+            withTimeoutOrNull(interval) { awaitFasterPace() }
+        } else {
+            delay(interval)
+        }
     }
 }
 
