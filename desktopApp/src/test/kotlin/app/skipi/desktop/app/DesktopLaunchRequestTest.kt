@@ -94,7 +94,9 @@ class DesktopLaunchRequestTest {
 
     @Test
     fun aRelaunchReplacesAnEarlierWaitForPid() {
-        assertEquals(listOf("--hidden"), listOf("--wait-for-pid", "1", "--hidden").withoutWaitForPid())
+        assertEquals(listOf("--hidden"), listOf("--wait-for-pid", "1", "--hidden").withoutRelaunchOptions())
+        // A connect the user may have undone since is not repeated either.
+        assertEquals(listOf("--hidden"), listOf("--wait-for-pid", "1", "--connect-after-restart", "--hidden").withoutRelaunchOptions())
     }
 
     // Any web page can fire a skipi:// link: a link that stops the tunnel shows the real address.

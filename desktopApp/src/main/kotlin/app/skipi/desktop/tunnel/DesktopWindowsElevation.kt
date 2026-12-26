@@ -57,7 +57,7 @@ internal fun relaunchCurrentProcessElevated(
     val launcher = info.command().orElse(null)
         ?: return Result.failure(IllegalStateException(desktopText(Res.string.desktop_settings_launcher_unknown)))
     val currentArguments = info.arguments().orElse(emptyArray()).toList()
-    val arguments = currentArguments.withoutWaitForPid() + listOf(WaitForPidOption, ProcessHandle.current().pid().toString())
+    val arguments = currentArguments.withoutRelaunchOptions() + listOf(WaitForPidOption, ProcessHandle.current().pid().toString())
     return relaunchElevated(launcher, arguments, exitDelaySeconds = 0, run = run)
 }
 

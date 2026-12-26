@@ -5,20 +5,22 @@ package app.skipi.desktop
 
 /**
  * Android's "connect when the app opens". Desktop waits for onboarding like the rest of the
- * application and needs a server or profile to connect to.
+ * application and needs a server or profile to connect to. [connectRequested]: this start replaces an instance that
+ * was connected (a restart from the settings), whatever the setting says.
  */
 internal fun shouldAutoConnectOnOpen(
     settings: DesktopAppSettings,
     hasSelection: Boolean,
     tunnelRunning: Boolean,
-): Boolean = settings.autoConnectOnAppOpen && settings.onboardingCompleted && hasSelection && !tunnelRunning
+    connectRequested: Boolean = false,
+): Boolean = shouldPreloadCoreAtStart(settings, connectRequested) && hasSelection && !tunnelRunning
 
 /**
  * The Core library is loaded while the window opens only when the app is about to connect by itself. Its Go runtime
  * costs ~60 MB and ~20 threads once loaded and cannot be unloaded; otherwise the first connect or ping loads it.
  */
-internal fun shouldPreloadCoreAtStart(settings: DesktopAppSettings): Boolean =
-    settings.autoConnectOnAppOpen && settings.onboardingCompleted
+internal fun shouldPreloadCoreAtStart(settings: DesktopAppSettings, connectRequested: Boolean = false): Boolean =
+    (settings.autoConnectOnAppOpen || connectRequested) && settings.onboardingCompleted
 
 /** Pauses between automatic attempts; the network or NetworkManager may not be up yet at login. */
 internal val AutoConnectRetryDelaysMillis = listOf(3_000L, 5_000L, 10_000L, 20_000L, 30_000L, 60_000L)

@@ -41,6 +41,15 @@ class DesktopAutoConnectTest {
     }
 
     @Test
+    fun aRestartOfAConnectedAppConnectsAgainEvenWithTheSettingOff() {
+        val off = enabled.copy(autoConnectOnAppOpen = false)
+        assertTrue(shouldAutoConnectOnOpen(off, hasSelection = true, tunnelRunning = false, connectRequested = true))
+        assertTrue(shouldPreloadCoreAtStart(off, connectRequested = true))
+        assertFalse(shouldAutoConnectOnOpen(off, hasSelection = false, tunnelRunning = false, connectRequested = true))
+        assertFalse(shouldAutoConnectOnOpen(off, hasSelection = true, tunnelRunning = true, connectRequested = true))
+    }
+
+    @Test
     fun waitsForOnboardingToFinish() {
         assertFalse(shouldAutoConnectOnOpen(enabled.copy(onboardingCompleted = false), true, false))
     }

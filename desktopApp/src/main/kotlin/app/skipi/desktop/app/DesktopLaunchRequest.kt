@@ -13,9 +13,14 @@ internal data class DesktopLaunchRequest(
     val links: List<String>,
     /** The instance that started this one elevated and is about to exit; the claim waits for it. */
     val waitForPid: Long? = null,
+    /** The instance this one replaces was connected (see DesktopRestart.kt), so this one connects too. */
+    val connect: Boolean = false,
 )
 
 internal const val WaitForPidOption = "--wait-for-pid"
+
+/** Not a skipi:// link: those are refused while external control is off. */
+internal const val ConnectAfterRestartOption = "--connect-after-restart"
 
 private val ShortLinkOptions = mapOf(
     "--toggle" to "skipi://toggle",
@@ -33,6 +38,7 @@ internal fun parseDesktopLaunchArgs(args: List<String>): DesktopLaunchRequest = 
         ShortLinkOptions[argument] ?: argument.takeIf { it.startsWith("skipi://", ignoreCase = true) }
     },
     waitForPid = args.indexOf(WaitForPidOption).takeIf { it >= 0 }?.let { args.getOrNull(it + 1)?.toLongOrNull() },
+    connect = ConnectAfterRestartOption in args,
 )
 
 /**
@@ -71,8 +77,13 @@ internal fun desktopLinkNotificationText(status: String, failureReason: String):
         body = if (failureReason.isBlank()) status else "$status: ${failureReason.trim()}",
     )
 
-/** The arguments without a previous `--wait-for-pid <pid>`, so a relaunch of a relaunched instance names only its own pid. */
-internal fun List<String>.withoutWaitForPid(): List<String> {
+/**
+ * The arguments without what an earlier relaunch added: a relaunch names only its own pid, and does not repeat a
+ * connect the user may have undone since.
+ */
+internal fun List<String>.withoutRelaunchOptions(): List<String> {
     val index = indexOf(WaitForPidOption)
-    return if (index < 0) this else filterIndexed { i, _ -> i != index && i != index + 1 }
+    return filterIndexed { i, argument ->
+        argument != ConnectAfterRestartOption && (index < 0 || (i != index && i != index + 1))
+    }
 }

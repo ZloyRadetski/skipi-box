@@ -73,6 +73,8 @@ internal fun DesktopSettingsScreen(
     multilinkStatus: MultilinkStatus = MultilinkStatus(),
     multilinkSupported: Boolean = true,
     onExitApplication: () -> Unit = {},
+    /** Ends the application and starts it again; told the reason when that did not work. */
+    onRestartApplication: (onFailure: (String) -> Unit) -> Unit = {},
     modifier: Modifier = Modifier,
     /** The one writer of the settings file. */
     settingsStore: DesktopSettingsStore,
@@ -204,7 +206,7 @@ internal fun DesktopSettingsScreen(
             onOpenUrlSchemes = { destination = DesktopSettingsDestination.UrlSchemes },
             onOpenBackupReset = { destination = DesktopSettingsDestination.BackupReset },
             onPersist = ::persist,
-            onMessage = { message = it },
+            onRestartApplication = { onRestartApplication { failure -> message = failure } },
             contentPadding = contentPadding,
         )
         DesktopSettingsDestination.LocalProxy -> DesktopLocalProxySettings(

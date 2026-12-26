@@ -35,19 +35,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,11 +68,13 @@ import app.skipi.ui.resources.*
 import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.theme.SkipiTheme
 import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
@@ -170,6 +177,9 @@ data class GeneralSettingsCapabilities(
     }
 }
 
+internal const val GeneralSettingsGraphicsSwitchTag = "general_settings_graphics"
+internal const val GeneralSettingsRestartButtonTag = "general_settings_restart"
+
 /** Shared general settings form; platform locale changes and destination navigation stay in the host. */
 @OptIn(ExperimentalScrollBarApi::class)
 @Composable
@@ -182,8 +192,11 @@ fun SkipiGeneralSettingsScreen(
     onOpenUrlSchemes: () -> Unit,
     onOpenBackupReset: () -> Unit,
     capabilities: GeneralSettingsCapabilities = GeneralSettingsCapabilities(),
+    /** Restarts the application; given only while a changed setting waits for a restart. */
+    onRestart: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
+    val restartPendingOnOpen = remember { onRestart != null }
     SettingsSearchFocusEffect(SettingsSearchPage.General, listState)
     val scrollBehavior = MiuixScrollBehavior()
     val layoutDirection = LocalLayoutDirection.current
@@ -402,6 +415,27 @@ fun SkipiGeneralSettingsScreen(
                                         onCheckedChange = { enabled ->
                                             onSettingsChange { it.copy(graphicsAcceleration = enabled) }
                                         },
+                                        modifier = Modifier.testTag(GeneralSettingsGraphicsSwitchTag),
+                                    )
+                                }
+                                if (onRestart != null) {
+                                    val intoView = remember { BringIntoViewRequester() }
+                                    // The switch is near the end of the page: in a low window the button would appear below the edge.
+                                    LaunchedEffect(intoView) {
+                                        if (restartPendingOnOpen) return@LaunchedEffect
+                                        // The button has its place only after the frame it appeared in.
+                                        withFrameNanos { }
+                                        intoView.bringIntoView()
+                                    }
+                                    TextButton(
+                                        text = stringResource(Res.string.settings_restart_app),
+                                        onClick = onRestart,
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
+                                            .bringIntoViewRequester(intoView)
+                                            .testTag(GeneralSettingsRestartButtonTag),
                                     )
                                 }
                             }

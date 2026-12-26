@@ -10,7 +10,6 @@ import app.ProjectInfo
 import app.skipi.ui.resources.desktop_settings_appearance_saved
 import app.skipi.ui.resources.desktop_settings_copy_failed
 import app.skipi.ui.resources.desktop_settings_general_saved
-import app.skipi.ui.resources.desktop_settings_graphics_saved
 import app.skipi.ui.resources.desktop_settings_http_port_conflict
 import app.skipi.ui.resources.desktop_settings_local_proxy_saved
 import app.skipi.ui.resources.desktop_settings_logs_saved
@@ -186,7 +185,7 @@ internal fun DesktopGeneralSettings(
     onOpenUrlSchemes: () -> Unit,
     onOpenBackupReset: () -> Unit,
     onPersist: (DesktopAppSettings, String) -> Unit,
-    onMessage: (String) -> Unit,
+    onRestartApplication: () -> Unit,
     contentPadding: PaddingValues,
 ) {
     val locale = remember { DesktopApplicationLocale(Locale.getDefault(), Locale::setDefault) }
@@ -203,22 +202,20 @@ internal fun DesktopGeneralSettings(
             val updated = transform(state)
             val next = settings.withGeneralSettingsState(updated)
             if (updated.languageMode != state.languageMode) locale.apply(next.languageTag)
-            var restartNotice: String? = null
             if (updated.graphicsAcceleration != graphicsAcceleration) {
                 val directory = graphicsPreference.second
                 if (directory != null && writeGraphicsAcceleration(directory, updated.graphicsAcceleration).isSuccess) {
                     graphicsAcceleration = updated.graphicsAcceleration
-                    restartNotice = desktopText(Res.string.desktop_settings_graphics_saved)
                 }
             }
             onPersist(next, desktopText(Res.string.desktop_settings_general_saved))
-            restartNotice?.let(onMessage)
             next.toGeneralSettingsState(graphicsAcceleration)
         },
         onBack = onBack,
         onOpenUrlSchemes = onOpenUrlSchemes,
         onOpenBackupReset = onOpenBackupReset,
         capabilities = GeneralSettingsCapabilities.Desktop,
+        onRestart = onRestartApplication.takeIf { graphicsRestartPending(graphicsAccelerationAtStart, graphicsAcceleration) },
     )
     if (message.isNotBlank()) SkipiSettingsStatusMessage(message)
 }

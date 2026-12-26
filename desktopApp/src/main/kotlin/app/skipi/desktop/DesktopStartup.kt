@@ -54,7 +54,7 @@ internal fun relaunchElevatedForSavedTunMode(
     if (!tunModeEnabled || !shouldRelaunchElevatedAtStart(tunModeEnabled, !elevated, launch.waitForPid != null)) return false
     val launcher = ProcessHandle.current().info().command().orElse(null) ?: return false
     // The elevated copy waits for this process to exit before it claims the single-instance channel.
-    val arguments = args.withoutWaitForPid() + listOf(WaitForPidOption, ProcessHandle.current().pid().toString())
+    val arguments = args.withoutRelaunchOptions() + listOf(WaitForPidOption, ProcessHandle.current().pid().toString())
     return relaunchElevated(launcher, arguments, exitDelaySeconds = 0)
         .onFailure { error -> DesktopLogger.warn("Instance", "TUN mode needs administrator rights and the prompt was declined", error) }
         .isSuccess

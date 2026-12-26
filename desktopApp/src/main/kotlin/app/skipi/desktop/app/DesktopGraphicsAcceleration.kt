@@ -100,9 +100,16 @@ internal fun applyGraphicsRenderProperties(os: DesktopOs, accelerated: Boolean, 
     }
 }
 
-internal fun applyStoredGraphicsAcceleration(os: DesktopOs, directory: Path?, properties: Properties) {
-    applyGraphicsRenderProperties(os, readGraphicsAcceleration(directory, os), properties)
-}
+/** Returns the choice it applied. */
+internal fun applyStoredGraphicsAcceleration(os: DesktopOs, directory: Path?, properties: Properties): Boolean =
+    readGraphicsAcceleration(directory, os).also { applyGraphicsRenderProperties(os, it, properties) }
+
+/** The choice this process started with; null when it could not be applied. */
+internal var graphicsAccelerationAtStart: Boolean? = null
+    private set
+
+/** Whether [chosen] still waits for a restart. A choice switched back does not: the window already draws that way. */
+internal fun graphicsRestartPending(atStart: Boolean?, chosen: Boolean): Boolean = atStart != null && atStart != chosen
 
 /** The folder of this machine's choice file. */
 internal fun currentGraphicsPreferenceDirectory(): Pair<DesktopOs, Path?> {
@@ -117,6 +124,6 @@ internal fun currentGraphicsPreferenceDirectory(): Pair<DesktopOs, Path?> {
 internal fun applyGraphicsAccelerationAtStart() {
     runCatching {
         val (os, directory) = currentGraphicsPreferenceDirectory()
-        applyStoredGraphicsAcceleration(os, directory, System.getProperties())
+        graphicsAccelerationAtStart = applyStoredGraphicsAcceleration(os, directory, System.getProperties())
     }
 }

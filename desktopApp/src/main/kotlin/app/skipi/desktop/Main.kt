@@ -22,6 +22,7 @@ import app.skipi.ui.resources.desktop_reason_active_profile_changed
 import app.skipi.ui.resources.desktop_reason_active_server_changed
 import app.skipi.ui.resources.desktop_reason_connection_settings_changed
 import app.skipi.ui.resources.desktop_reason_restart_core
+import app.skipi.ui.resources.desktop_restart_failed
 import app.skipi.ui.resources.desktop_reason_subscription_updated
 import app.skipi.ui.resources.desktop_reason_subscriptions_updated
 import app.skipi.ui.resources.desktop_select_working_server_first
@@ -256,7 +257,12 @@ fun main(args: Array<String>) {
     registerUrlSchemeAtStart()
     moveAutostartToElevatedTask(startupSettings, elevated)
     healAutostartAtStart(startupSettings)
-    runDesktopApplication(hidden = launch.hidden, incomingLinks = incomingLinks, initialSettings = startupSettings)
+    runDesktopApplication(
+        hidden = launch.hidden,
+        incomingLinks = incomingLinks,
+        initialSettings = startupSettings,
+        connectRequested = launch.connect,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -264,6 +270,7 @@ private fun runDesktopApplication(
     hidden: Boolean,
     incomingLinks: Channel<String>,
     initialSettings: DesktopAppSettings? = null,
+    connectRequested: Boolean = false,
 ) = application {
     remember { features.logs.AppLog.install(DesktopAppLogSink) }
     val coreController = remember { DesktopCoreController() }
@@ -299,7 +306,7 @@ private fun runDesktopApplication(
     val settingsStore = remember { DesktopSettingsStore(desktopSettings, DesktopSettingsLibraries::saveDefault) }
     // Load the Core library while the window opens instead of during the first Connect, when that connect comes by itself.
     LaunchedEffect(coreController) {
-        if (!shouldPreloadCoreAtStart(desktopSettings)) return@LaunchedEffect
+        if (!shouldPreloadCoreAtStart(desktopSettings, connectRequested)) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             coreController.preload().onFailure { error ->
                 DesktopLogger.info("CoreController", "Core preload skipped: ${error.message}")
@@ -1568,6 +1575,23 @@ private fun runDesktopApplication(
                         systemProxyEnabled = { desktopSettings.useSystemProxy },
                     )
                 }
+                var restarting by remember { mutableStateOf(false) }
+                fun restartApplication(onFailure: (String) -> Unit) {
+                    if (restarting || tunnel.closeRequested) return
+                    restarting = true
+                    subscriptionScope.launch {
+                        restartDesktopApplication(
+                            launcher = resolveAutostartLauncher(ProcessHandle.current().info().command().orElse(null)),
+                            processId = ProcessHandle.current().pid(),
+                            connected = tunnel.desiredRunning,
+                            stopTunnel = { tunnel.stopForBackup() },
+                            start = { command -> withContext(Dispatchers.IO) { startDetachedProcess(command) } },
+                            exit = { tunnel.closeRequested = true },
+                            reconnect = desktopToggleTunnel,
+                        ).onFailure { error -> onFailure(desktopText(Res.string.desktop_restart_failed, error.message.orEmpty())) }
+                        restarting = false
+                    }
+                }
                 // One switch for the tray, the sidebar and the Home menu. A running tunnel reconnects in the new mode.
                 val desktopToggleTunMode: () -> Unit = {
                     subscriptionScope.launch {
@@ -1748,7 +1772,7 @@ private fun runDesktopApplication(
                     if (autoConnectHandled) return@LaunchedEffect
                     autoConnectHandled = true
                     val hasSelection = configLibrary.selectedConfigId != null || serverLibrary.selectedServerId != null
-                    if (shouldAutoConnectOnOpen(desktopSettings, hasSelection, tunnel.coreState.isRunning)) {
+                    if (shouldAutoConnectOnOpen(desktopSettings, hasSelection, tunnel.coreState.isRunning, connectRequested)) {
                         autoConnectWithRetry(
                             connect = {
                                 // A manual connect in progress is the user's; do not flip it back.
@@ -2525,6 +2549,7 @@ private fun runDesktopApplication(
                             multilinkStatus = multilinkStatus,
                             multilinkSupported = !desktopMultilink.unsupported,
                             onExitApplication = { tunnel.closeRequested = true },
+                            onRestartApplication = ::restartApplication,
                             onClearSystemProxy = {
                                 subscriptionScope.launch {
                                     withContext(Dispatchers.IO) { systemProxyManager.forceClear() }
