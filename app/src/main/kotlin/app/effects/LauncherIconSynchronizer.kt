@@ -30,6 +30,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import utils.runCatchingCancellable
 
+/**
+ * Not called while the icon choice is hidden: every launcher alias shows the same icon, and switching between them
+ * would only drop the shortcut from the home screen.
+ */
 @Composable
 internal fun LauncherIconSynchronizer(
     context: Context,

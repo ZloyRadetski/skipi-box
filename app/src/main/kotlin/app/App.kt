@@ -16,7 +16,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.effects.ProxyStatusSynchronizer
-import app.effects.LauncherIconSynchronizer
 import app.effects.ResourceFileSynchronizer
 import features.logs.AndroidAccessLogRepository
 import features.logs.AndroidCoreLogRepository
@@ -243,10 +242,6 @@ fun App(
     )
     ResourceFileSynchronizer(
         resourceFileUseCase = resourceFileUseCase,
-        stateStore = stateStore,
-    )
-    LauncherIconSynchronizer(
-        context = appContext,
         stateStore = stateStore,
     )
 

@@ -23,7 +23,7 @@ class SettingsSearchSourceTest {
     private val entries = settingsSearchEntries(SettingsSearchHost()) +
         settingsSearchEntries(SettingsSearchHost(pages = SettingsSearchPage.entries.toSet(), desktopVpnRows = true, systemProxy = true, desktopDiagnostics = true,
             general = app.skipi.ui.settings.GeneralSettingsCapabilities.Desktop,
-            appearance = app.skipi.ui.settings.AppearanceSettingsCapabilities(navigationStyle = true, connectionLog = true)))
+            appearance = app.skipi.ui.settings.AppearanceSettingsCapabilities(appIcon = true, navigationStyle = true, connectionLog = true)))
 
     @Test
     fun everyRowOfTheCatalogIsMarkedOnAPage() {

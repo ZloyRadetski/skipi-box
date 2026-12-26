@@ -97,6 +97,8 @@
             </intent-filter>
         </activity>
 
+        <!-- Every alias shows the same icon while the icon choice is hidden. They all stay: an install may have any
+             one of them enabled, and removing that one would take the app off the launcher. -->
         <activity-alias
             android:name=".DefaultLauncherActivity"
             android:enabled="true"
@@ -115,9 +117,9 @@
             android:name=".DarkLauncherActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_dark"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_dark_round"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -129,9 +131,9 @@
             android:name=".LightLauncherActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_light"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_light_round"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -143,9 +145,9 @@
             android:name=".MonetLauncherActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_monet"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_monet_round"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -157,9 +159,9 @@
             android:name=".CyberLauncherActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_cyber"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_cyber_round"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -171,9 +173,9 @@
             android:name=".SunsetLauncherActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_sunset"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_sunset_round"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -185,9 +187,9 @@
             android:name=".NordicLauncherActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_nordic"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_nordic_round"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -199,9 +201,9 @@
             android:name=".EmeraldLauncherActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_emerald"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_emerald_round"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -213,9 +215,9 @@
             android:name=".StealthLauncherActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_stealth"
+            android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_stealth_round"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -71,7 +71,8 @@ import kotlin.math.roundToInt
 
 data class AppearanceSettingsCapabilities(
     val systemTheme: Boolean = true,
-    val appIcon: Boolean = true,
+    /** Hidden on every host for now: the app has a single icon. */
+    val appIcon: Boolean = false,
     val wallpaper: Boolean = true,
     val dynamicColors: Boolean = true,
     val customColors: Boolean = true,

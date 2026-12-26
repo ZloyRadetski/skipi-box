@@ -88,11 +88,13 @@ class SettingsSearchCatalogTest {
         val ids = ids(android)
         for (id in listOf(
             "settings_close_to_background", "settings_graphics_acceleration", "settings_external_control",
+            // The app has a single icon for now.
+            "settings_app_icon",
             "settings_navigation_style", "settings_tun_mode_title",
             "settings_launch_on_login_title", "desktop_settings_use_system_proxy", "desktop_settings_data_dir",
         )) assertFalse(id in ids, id)
         for (id in listOf(
-            "settings_enable_haptics", "settings_kill_switch", "settings_logcat", "settings_app_icon",
+            "settings_enable_haptics", "settings_kill_switch", "settings_logcat",
             "settings_auto_connect_on_boot_title", "settings_auto_install_night_title",
         )) assertTrue(id in ids, id)
     }

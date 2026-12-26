@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
@@ -40,8 +39,7 @@ import app.skipi.ui.theme.SkipiTheme
 
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.common_more
-import app.skipi.ui.resources.ic_skipi_mark_dots
-import app.skipi.ui.resources.ic_skipi_mark_glyph
+import app.skipi.ui.resources.ic_skipi_logo
 import app.skipi.ui.resources.proxy_server_list_add
 import app.skipi.ui.resources.settings_header_tools
 import org.jetbrains.compose.resources.painterResource
@@ -112,7 +110,7 @@ fun SkipiProxyHomeHeader(
             .padding(horizontal = SkipiTheme.spacing.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SkipiHeaderMark(glyphColor = colors.text, accentColor = colors.accent, contentDescription = state.title, easterEgg = easterEgg)
+        SkipiHeaderMark(contentDescription = state.title, easterEgg = easterEgg)
         Spacer(Modifier.weight(1f))
         Row(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -214,13 +212,10 @@ private fun SkipiProxyHomeHeaderAction.toMenuItem(onAction: (String) -> Unit): S
     key = id,
 )
 /**
- * The app icon without its tile, the header's only title: the glyph takes the text color of the header so it reads on any theme,
- * the frame and the dots take the theme's accent.
+ * The app icon, the header's only title. It keeps its own colors and tile, so it reads on any theme.
  */
 @Composable
 private fun SkipiHeaderMark(
-    glyphColor: Color,
-    accentColor: Color,
     contentDescription: String,
     easterEgg: HeaderEasterEggState?,
     modifier: Modifier = Modifier,
@@ -235,15 +230,8 @@ private fun SkipiHeaderMark(
     }
     Box(modifier = modifier.size(32.dp).then(tapModifier)) {
         Image(
-            painter = painterResource(Res.drawable.ic_skipi_mark_glyph),
+            painter = painterResource(Res.drawable.ic_skipi_logo),
             contentDescription = contentDescription,
-            colorFilter = ColorFilter.tint(glyphColor),
-            modifier = Modifier.fillMaxSize(),
-        )
-        Image(
-            painter = painterResource(Res.drawable.ic_skipi_mark_dots),
-            contentDescription = null,
-            colorFilter = ColorFilter.tint(accentColor),
             modifier = Modifier.fillMaxSize(),
         )
     }
