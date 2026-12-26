@@ -102,7 +102,7 @@ val prepareDesktopCoreRuntime = tasks.register<PrepareDesktopCoreRuntimeTask>("p
     coreLicensePath.set(rootProject.file("../skipi-core/LICENSE").absolutePath)
     outputLibraryName.set(desktopCoreLibraryName)
     xrayVersion.set(ProjectConfig.XRAY_CORE_VERSION)
-    expectedGeoArchiveSha256.set("1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d")
+    expectedGeoArchiveSha256.set("911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d")
     outputDirectory.set(desktopCoreRuntime)
 }
 
