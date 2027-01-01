@@ -74,6 +74,17 @@ class ProxyServerPresentationTest {
     }
 
     @Test
+    fun anAutomaticGroupOfPickedServersCountsThemInsteadOfNamingAllGroups() {
+        fun summary(group: StrategyGroup) = ProxyServerPresentationFormatter(emptyMap(), labels)
+            .displayOf(ProxyServerPresentationNode(id = 8, groupId = 5, server = group), emptyList()).summary
+
+        val picked = StrategyGroup(strategy = StrategyGroupConstants.TYPE_LEAST_LOAD, proxyServerIds = listOf(1, 2, 3))
+        assertEquals("Least load (3)", summary(picked))
+        assertEquals("Least load · All groups · Filter: fast", summary(picked.copy(filter = "fast")))
+        assertEquals("Least load · All groups", summary(picked.copy(proxyServerIds = emptyList())))
+    }
+
+    @Test
     fun automaticStrategyIncludesLocalizedSourceAndFilterAndChainUsesMemberNames() {
         val helsinki = ProxyServerPresentationNode(
             id = 7,

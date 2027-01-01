@@ -5,9 +5,12 @@ package app.skipi.app.proxy
 
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.Custom
+import features.proxy.server.model.ProvidedBalancer
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.StrategyGroup
+import features.proxy.server.model.displayRemarks
 import features.proxy.server.model.isCompositeProxyServer
+import features.proxy.server.model.providedBalancer
 import features.subscription.SubscriptionServerCandidate
 import features.subscription.reconcileSubscriptionServers
 
@@ -36,8 +39,10 @@ fun reconcileSubscriptionServerCollection(
 
     val updatesByGroupId = updates.associateBy(SubscriptionServerCollectionUpdate::groupId)
     val updatedGroupIds = updatesByGroupId.keys
+    fun ProxyServerRow.isDownloaded() = groupId in updatedGroupIds &&
+        (!server.isCompositeProxyServer() || (server as? StrategyGroup)?.sourceBalancerTag != null)
     val existingDownloadedServersByGroup = servers
-        .filter { row -> row.groupId in updatedGroupIds && !row.server.isCompositeProxyServer() }
+        .filter { row -> row.isDownloaded() }
         .groupBy(ProxyServerRow::groupId)
     val oldIdToNewId = mutableMapOf<Int, Int>()
     // A chain keeps the id of a hop that is gone, so no id a chain points at may be handed out again.
@@ -46,21 +51,25 @@ fun reconcileSubscriptionServerCollection(
         servers.flatMap { row -> row.server.chainMemberIdsToReserve() }.maxOrNull()?.plus(1) ?: nextServerId,
     )
 
+    val takenIds = (retainedServerIds + servers.map(ProxyServerRow::id)).toMutableSet()
     val importedServers = updates.flatMap { update ->
-        val candidates = existingDownloadedServersByGroup[update.groupId].orEmpty()
+        val downloaded = existingDownloadedServersByGroup[update.groupId].orEmpty()
+        val balancers = update.groupsOfBalancers()
+        val previousBalancers = downloaded.matchedTo(balancers.values)
+        val candidates = downloaded.filter { row -> row.server !is StrategyGroup && row !in previousBalancers.values }
         val candidatesById = candidates.associateBy(ProxyServerRow::id)
         val reconciliation = reconcileSubscriptionServers(
             previous = candidates.map { candidate ->
                 SubscriptionServerCandidate(id = candidate.id, server = candidate.server)
             },
-            incoming = update.servers,
+            incoming = update.servers.filterNot { server -> server in balancers },
             firstNewServerId = nextId,
-            occupiedIds = retainedServerIds + servers.map(ProxyServerRow::id),
+            occupiedIds = takenIds,
         )
         nextId = reconciliation.nextServerId
         oldIdToNewId.putAll(reconciliation.oldIdToNewId)
 
-        reconciliation.servers.map { reconciled ->
+        val plainServers = reconciliation.servers.map { reconciled ->
             val preserved = reconciled.matchedPreviousId?.let(candidatesById::get)
             val imported = reconciled.server
             val server = if (imported is Custom && update.autoOverrideRules != null) {
@@ -75,9 +84,27 @@ fun reconcileSubscriptionServerCollection(
                 latency = preserved?.latency.orEmpty(),
             )
         }
+        takenIds += plainServers.map(ProxyServerRow::id)
+
+        // The groups go where their balancers stood among the servers.
+        val idsByName = plainServers.asReversed().associate { row -> row.server.displayRemarks().trim() to row.id }
+        val remainingPlain = plainServers.iterator()
+        val remainingBalancers = previousBalancers.toMutableMap()
+        update.servers.map { incoming ->
+            val balancer = balancers[incoming] ?: return@map remainingPlain.next()
+            val previous = remainingBalancers.remove(balancer)
+            val id = previous?.id ?: generateSequence(nextId) { it + 1 }.first { it !in takenIds }.also { nextId = it + 1 }
+            takenIds += id
+            ProxyServerRow(
+                id = id,
+                groupId = update.groupId,
+                server = balancer.group.copy(proxyServerIds = balancer.memberNames.map(idsByName::getValue).distinct()),
+                latency = previous?.latency.orEmpty(),
+            )
+        }
     }
 
-    val existingCompositeServers = servers.filter { row -> row.server.isCompositeProxyServer() }
+    val existingCompositeServers = servers.filter { row -> row.server.isCompositeProxyServer() && !row.isDownloaded() }
     val otherServers = servers.filterNot { row ->
         row.groupId in updatedGroupIds || row.server.isCompositeProxyServer()
     }
@@ -132,6 +159,29 @@ fun reconcileSubscriptionServerCollection(
         nextServerId = maxOf(nextServerId, nextId),
         selectedServerId = selectedId,
     )
+}
+
+/**
+ * The balancers among the incoming servers that become proxy groups: those whose members are all listed in the same
+ * subscription. Any other one stays a raw server, which balances by itself. So do all of them when the user keeps the
+ * rules written in the JSON, because a group has none of its own.
+ */
+private fun SubscriptionServerCollectionUpdate.groupsOfBalancers(): Map<ProxyServer<*>, ProvidedBalancer> {
+    if (autoOverrideRules == false) return emptyMap()
+    val balancers = servers.mapNotNull { server -> (server as? Custom)?.providedBalancer()?.let { server to it } }.toMap()
+    val listed = servers.filterNot { server -> server in balancers }.mapTo(hashSetOf()) { it.displayRemarks().trim() }
+    return balancers.filterValues { balancer -> listed.containsAll(balancer.memberNames) }
+}
+
+/** The stored row of each balancer: its group, or the raw server an older version of SKIPI kept under the same name. */
+private fun List<ProxyServerRow>.matchedTo(balancers: Collection<ProvidedBalancer>): Map<ProvidedBalancer, ProxyServerRow> {
+    val free = toMutableList()
+    return balancers.mapNotNull { balancer ->
+        val tag = balancer.group.sourceBalancerTag
+        val row = free.firstOrNull { (it.server as? StrategyGroup)?.sourceBalancerTag == tag }
+            ?: free.firstOrNull { it.server is Custom && it.server.displayRemarks().trim() == balancer.group.remarks.trim() }
+        row?.let { free -= it; balancer to it }
+    }.toMap()
 }
 
 /**

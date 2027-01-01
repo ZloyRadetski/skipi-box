@@ -135,6 +135,9 @@ class ProxyServerPresentationFormatter(
             } ?: "${labels.selectName} ($memberCount)"
         }
 
+        val onlyPicked = proxyServerIds.isNotEmpty() && filter.isBlank() && wholeGroupIds.isEmpty() && subscriptionGroupId == null
+        if (onlyPicked) return "${strategyDisplayName()} (${proxyServerIds.size})"
+
         val template = if (filter.isBlank()) {
             labels.strategyGroupSummaryTemplate
         } else {

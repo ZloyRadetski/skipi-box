@@ -117,6 +117,8 @@ data class StrategyGroup(
     var probeTimeout: String = "5s",
     /** Used by the least load strategy only. */
     var leastLoad: LeastLoadSettings? = null,
+    /** The provider's tag of the subscription balancer this group was made from; such a group belongs to its subscription. */
+    var sourceBalancerTag: String? = null,
 ) : ProxyServer<StrategyGroup> {
     override fun getInfo(): ProxyServerInfo {
         val source = if (proxyServerIds.isNotEmpty()) {
@@ -153,6 +155,7 @@ data class StrategyGroup(
         enableBurstProbe = other.enableBurstProbe
         probeTimeout = other.probeTimeout
         leastLoad = other.leastLoad
+        sourceBalancerTag = other.sourceBalancerTag
     }
 
     override fun validateBasic(): List<ProxyServerValidationIssue> = validateFull()
