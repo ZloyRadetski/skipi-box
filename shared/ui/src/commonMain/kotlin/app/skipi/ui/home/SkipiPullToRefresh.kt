@@ -253,8 +253,9 @@ internal class SkipiPullToRefreshController(
         if (dragOffset > 0f && mutableRefreshState != PullRefreshPhase.Refreshing &&
             mutableRefreshState != PullRefreshPhase.RefreshComplete
         ) {
-            isTouching = false
+            // Past the threshold the release itself starts the refresh: a fling that is heard first must not take it.
             if (mutableRefreshState != PullRefreshPhase.ThresholdReached) {
+                isTouching = false
                 animateTo(0f)
                 resetToIdle()
             }
@@ -317,8 +318,11 @@ internal fun rememberSkipiPullToRefreshController(
     return controller
 }
 
-internal fun Modifier.skipiPullToRefresh(controller: SkipiPullToRefreshController): Modifier =
-    nestedScroll(controller.nestedScrollConnection)
+internal fun Modifier.skipiPullToRefresh(
+    controller: SkipiPullToRefreshController,
+    connection: NestedScrollConnection = controller.nestedScrollConnection,
+): Modifier =
+    nestedScroll(connection)
         .pointerInput(controller) {
             awaitPointerEventScope {
                 while (true) {

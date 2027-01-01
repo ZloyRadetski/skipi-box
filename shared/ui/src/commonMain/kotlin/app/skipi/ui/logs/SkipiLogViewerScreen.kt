@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -141,7 +140,6 @@ fun SkipiLogViewerScreen(
     }
     val displayed = if (search.isEmpty) entries else filtered ?: entries
     val copiedMessage = stringResource(Res.string.logs_copied_to_clipboard)
-    val hapticFeedback = LocalHapticFeedback.current
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -221,7 +219,6 @@ fun SkipiLogViewerScreen(
                                 }
                             }
                         },
-                        hapticFeedback = hapticFeedback,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = listPadding,
                         topAppBarScrollBehavior = scrollBehavior,

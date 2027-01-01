@@ -26,7 +26,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import app.modes.ProxyAppListModeGlobal
 import app.skipi.ui.components.AppPullToRefresh
@@ -107,7 +106,6 @@ fun SkipiTrafficConfigProxyAppListPages(
             }
     }
 
-    val hapticFeedback = LocalHapticFeedback.current
     val pullToRefreshTexts = listOf(
         stringResource(Res.string.logs_pull_to_refresh),
         stringResource(Res.string.proxy_app_list_release_to_refresh),
@@ -116,12 +114,11 @@ fun SkipiTrafficConfigProxyAppListPages(
     )
     Box(
         modifier = modifier
-            .fillMaxSize(),
+            .fillMaxSize(),
     ) {
         AppPullToRefresh(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
-            hapticFeedback = hapticFeedback,
             modifier = Modifier.fillMaxWidth().fillMaxHeight(),
             contentPadding = listPadding,
             topAppBarScrollBehavior = scrollBehavior,
