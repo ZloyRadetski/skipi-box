@@ -23,6 +23,7 @@ The log uses Home's pull gesture; its own copy let two animations finish one ref
 The user wants the subscription's least load balancers on SKIPI's own engine, two servers at once included, because lowest ping keeps switching servers. The settings are Xray's own and optional; a group without them keeps its old meaning, because what a strategy means is the user's call.
 
 Probes of such a balancer rest without traffic, because probing servers nobody uses only costs battery.
+SKIPI no longer tells Android which network the tunnel runs over, because it did so 0.75 s late: after Wi-Fi was switched off the VPN had no live network just as Android told the apps about the change, and Telegram showed "Waiting for network" for about a minute. The user confirmed on a phone with Android 17 that it is gone.
 
 ## Tried and ruled out
 - Marking background work as allowed once its settings were opened: it showed "allowed" after a refusal too.
@@ -46,3 +47,7 @@ In the code: DesktopNotices, desktopMessageNeedsAttention, DesktopPaste, SkipiPu
 - Not measured on a device. The resting part needs the next Core release.
 
 In the code: LeastLoadSettings, XrayOutboundPlan.observatoryEntry, burstSampling; skipi-core patches/xray-observatory, app/observatory/burst.
+- It showed only from Wi-Fi to mobile, because mobile lingers for 30 s the other way.
+- Recreating the tunnel after a change is still needed: it is about the core's old sockets, not about what Android reports.
+
+In the code: SkipiVpnService.establishTun, setUnderlyingNetworks; logcat ConnectivityService "changed underlying networks".
