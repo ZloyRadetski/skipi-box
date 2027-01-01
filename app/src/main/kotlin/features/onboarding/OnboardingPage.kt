@@ -30,6 +30,7 @@ import app.LocalAppStateStore
 import app.LocalUpdateAppState
 import app.ProxyServerState
 import app.R
+import app.SubscriptionGroupState
 import app.collectAppState
 import app.modes.BottomBarSizeLarge
 import app.modes.BottomBarSizeMedium
@@ -45,6 +46,7 @@ import app.modes.LanguageModeRussian
 import app.modes.LanguageModeSystem
 import app.skipi.ui.onboarding.OnboardingAppearance
 import app.skipi.ui.onboarding.OnboardingBottomBarSize
+import app.skipi.ui.onboarding.OnboardingImportResult
 import app.skipi.ui.onboarding.OnboardingLanguage
 import app.skipi.ui.onboarding.OnboardingPermissionState
 import app.skipi.ui.onboarding.SkipiOnboardingActions
@@ -54,7 +56,9 @@ import features.proxy.server.usecase.ProxyServerImportSource
 import features.proxy.server.usecase.importProxyServersFromText
 import features.subscription.DefaultSubscriptionGroupId
 import features.subscription.SubscriptionInstallConfigUseCase
+import features.subscription.SubscriptionInstallResult
 import features.subscription.toSubscriptionInstallConfigOrNull
+import features.subscription.usecase.formatSubscriptionErrorMessage
 import kotlinx.coroutines.launch
 import system.isIgnoringBatteryOptimizations
 import system.requestIgnoreBatteryOptimizations
@@ -63,7 +67,6 @@ import app.AppState
 import ui.KeyColors
 import ui.clipboard.getPlainText
 import ui.clipboard.setPlainText
-import java.util.Locale
 import utils.runCatchingCancellable
 
 @Composable
@@ -106,51 +109,41 @@ fun OnboardingPage(
     }
 
     val clipboardEmptyTip = androidx.compose.ui.res.stringResource(R.string.onboarding_clipboard_empty)
-    val serversAddedFormat = androidx.compose.ui.res.stringResource(R.string.onboarding_servers_added_count)
-    val subscriptionAddedTip = androidx.compose.ui.res.stringResource(R.string.onboarding_subscription_added)
 
-    suspend fun importRawText(text: String, isExplicitPaste: Boolean) {
+    suspend fun importRawText(text: String, isExplicitPaste: Boolean): OnboardingImportResult? {
         val trimmed = text.trim()
-        if (trimmed.isBlank()) {
-            if (isExplicitPaste) tipNotifier.show(clipboardEmptyTip)
-            return
-        }
+        val nothingToImport = OnboardingImportResult.Failed(clipboardEmptyTip).takeIf { isExplicitPaste }
+        if (trimmed.isBlank()) return nothingToImport
 
         val installConfig = trimmed.toSubscriptionInstallConfigOrNull()
         if (installConfig != null) {
-            runCatchingCancellable {
+            return runCatchingCancellable {
                 SubscriptionInstallConfigUseCase(
                     stateStore = stateStore,
                     subscriptionFetcher = services.subscriptionFetcher,
-                ).install(installConfig)
-            }.onSuccess {
-                tipNotifier.show(subscriptionAddedTip)
-            }.onFailure { error -> tipNotifier.showError(error) }
-            return
+                ).install(installConfig).toOnboardingImportResult(stateStore.currentState.subscriptionGroups, clipboardEmptyTip)
+            }.getOrElse { error -> OnboardingImportResult.Failed(formatSubscriptionErrorMessage(error).ifBlank { clipboardEmptyTip }) }
         }
 
         val imported = runCatchingCancellable {
             importProxyServersFromText(trimmed, ProxyServerImportSource.Clipboard)
         }.getOrNull()
-        if (imported != null && imported.servers.isNotEmpty()) {
-            stateStore.proxyServerRepository.updateCatalog { current ->
-                var nextId = current.nextServerId
-                val importedRecords = imported.servers.map { server ->
-                    app.skipi.app.model.ProxyServerRecord(
-                        id = nextId++,
-                        server = server,
-                        sourceSubscriptionId = null,
-                    )
-                }
-                current.copy(
-                    servers = current.servers + importedRecords,
-                    nextServerId = nextId,
+        if (imported == null || imported.servers.isEmpty()) return nothingToImport
+        stateStore.proxyServerRepository.updateCatalog { current ->
+            var nextId = current.nextServerId
+            val importedRecords = imported.servers.map { server ->
+                app.skipi.app.model.ProxyServerRecord(
+                    id = nextId++,
+                    server = server,
+                    sourceSubscriptionId = null,
                 )
             }
-            tipNotifier.show(String.format(Locale.getDefault(), serversAddedFormat, imported.servers.size))
-        } else if (isExplicitPaste) {
-            tipNotifier.show(clipboardEmptyTip)
+            current.copy(
+                servers = current.servers + importedRecords,
+                nextServerId = nextId,
+            )
         }
+        return OnboardingImportResult.Servers(imported.servers.map { server -> server.getInfo().remarks })
     }
 
     val onboardingState = SkipiOnboardingState(
@@ -159,7 +152,6 @@ fun OnboardingPage(
         accentSeedIndex = appState.onboardingAccentIndex(),
         bottomBarSize = appState.bottomBarSize.toOnboardingBottomBarSize(),
         proxyServerCount = appState.proxyServers.size,
-        subscriptionGroupCount = appState.subscriptionGroups.size,
         permissions = OnboardingPermissionState(
             vpnGranted = vpnGranted,
             showNotificationPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
@@ -271,3 +263,18 @@ private fun AppState.withOnboardingAccent(index: Int): AppState =
             customAccentColor = KeyColors[index - 1].toArgb().toLong() and 0xFFFFFFFFL,
         )
     }
+
+/** A subscription whose list could not be fetched is saved without servers: that is a failure with its reason. */
+internal fun SubscriptionInstallResult.toOnboardingImportResult(
+    groups: List<SubscriptionGroupState>,
+    fallbackMessage: String,
+): OnboardingImportResult {
+    val update = updateResult.updates.firstOrNull { it.servers.isNotEmpty() }
+        ?: return OnboardingImportResult.Failed(
+            updateResult.failures.firstOrNull()?.error?.let(::formatSubscriptionErrorMessage)?.ifBlank { null } ?: fallbackMessage,
+        )
+    return OnboardingImportResult.Subscription(
+        name = groups.firstOrNull { it.id == update.groupId }?.name.orEmpty(),
+        serverCount = update.servers.size,
+    )
+}

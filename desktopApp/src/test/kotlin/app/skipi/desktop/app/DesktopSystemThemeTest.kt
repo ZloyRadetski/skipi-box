@@ -62,7 +62,7 @@ class DesktopSystemThemeTest {
 
     @Test
     fun onboardingOffersAndKeepsTheSystemTheme() {
-        val state = DesktopAppSettings(themeMode = DesktopThemeMode.System).toOnboardingState(0, 0)
+        val state = DesktopAppSettings(themeMode = DesktopThemeMode.System).toOnboardingState(0)
 
         assertTrue(state.showSystemAppearance)
         assertEquals(OnboardingAppearance.System, state.appearance)

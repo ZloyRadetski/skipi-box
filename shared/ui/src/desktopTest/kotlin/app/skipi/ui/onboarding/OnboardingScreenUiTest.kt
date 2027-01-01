@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.skipi.ui.resources.Res
+import app.skipi.ui.resources.onboarding_clipboard_import_btn
 import app.skipi.ui.resources.onboarding_next
 import app.skipi.ui.resources.onboarding_perm_grant
 import app.skipi.ui.resources.onboarding_perm_granted
@@ -35,9 +36,11 @@ class OnboardingScreenUiTest {
     private val grant = runBlocking { getString(Res.string.onboarding_perm_grant) }
     private val granted = runBlocking { getString(Res.string.onboarding_perm_granted) }
     private val followSystem = runBlocking { getString(Res.string.option_follow_system) }
+    private val importNow = runBlocking { getString(Res.string.onboarding_clipboard_import_btn) }
 
     private var batteryRequests = 0
     private val accents = mutableListOf<Int>()
+    private var importResult: OnboardingImportResult? = null
 
     private var state by mutableStateOf(
         SkipiOnboardingState(
@@ -59,8 +62,8 @@ class OnboardingScreenUiTest {
         onRequestVpnPermission = {},
         onRequestNotificationPermission = {},
         onRequestBatteryPermission = { batteryRequests++ },
-        onReadClipboard = { null },
-        onImportText = { _, _ -> },
+        onReadClipboard = { "https://sub.example.com/abc" },
+        onImportText = { _, _ -> importResult },
         onScanQr = { null },
     )
 
@@ -101,5 +104,31 @@ class OnboardingScreenUiTest {
         onNodeWithText(followSystem).performScrollTo().performClick()
 
         assertEquals(listOf(0), accents)
+    }
+
+    @Test
+    fun anImportedSubscriptionIsShownByNameWithItsServers() = runComposeUiTest {
+        importResult = OnboardingImportResult.Subscription("Provider", 34)
+        showStep(OnboardingStep.Import)
+
+        onNodeWithText(importNow).performScrollTo().performClick()
+        waitForIdle()
+
+        onNodeWithText("Provider").assertExists()
+        onNodeWithText("34", substring = true).assertExists()
+        // It is done: the same link is not offered again.
+        onNodeWithText(importNow).assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailedImportSaysWhyAndCanBeTriedAgain() = runComposeUiTest {
+        importResult = OnboardingImportResult.Failed("HTTP 404")
+        showStep(OnboardingStep.Import)
+
+        onNodeWithText(importNow).performScrollTo().performClick()
+        waitForIdle()
+
+        onNodeWithText("HTTP 404").assertExists()
+        onNodeWithText(importNow).assertExists()
     }
 }

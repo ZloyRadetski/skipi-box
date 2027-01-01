@@ -3,6 +3,12 @@
 
 package app.skipi.desktop
 
+import app.skipi.ui.resources.Res
+import app.skipi.ui.resources.desktop_core_stopped
+import app.skipi.ui.resources.desktop_select_working_server_first
+import app.skipi.ui.resources.desktop_status_error_markers
+import app.skipi.ui.resources.desktop_strategy_group_not_found
+import app.skipi.ui.resources.desktop_wait_subscription_update_done
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
@@ -21,3 +27,15 @@ internal fun desktopStatusMessageIsError(message: String, localizedMarkers: Stri
     val markers = localizedMarkers.split('|').filter(String::isNotBlank) + listOf("failed", "rejected")
     return markers.any { marker -> message.contains(marker, ignoreCase = true) }
 }
+
+/**
+ * True when a status line must reach the user: a failure, a tunnel that stopped by itself, or a request that was not
+ * carried out. Progress and success lines are not.
+ */
+internal fun desktopMessageNeedsAttention(message: String): Boolean = message.isNotBlank() && (
+    desktopStatusMessageIsError(message, desktopText(Res.string.desktop_status_error_markers)) ||
+        message.startsWith(desktopText(Res.string.desktop_core_stopped, "").trim()) ||
+        message == desktopText(Res.string.desktop_select_working_server_first) ||
+        message == desktopText(Res.string.desktop_strategy_group_not_found) ||
+        message == desktopText(Res.string.desktop_wait_subscription_update_done)
+    )

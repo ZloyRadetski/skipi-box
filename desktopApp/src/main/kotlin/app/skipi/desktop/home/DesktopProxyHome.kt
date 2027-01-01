@@ -3,6 +3,7 @@
 
 package app.skipi.desktop
 
+import app.skipi.ui.feedback.LocalTipNotifier
 import app.skipi.ui.resources.desktop_home_action_failed
 import app.skipi.ui.resources.proxy_server_list_latency_failed
 import app.skipi.ui.resources.desktop_home_clipboard_read_failed
@@ -200,6 +201,11 @@ internal fun DesktopProxyHome(
     var importDialogVisible by remember { mutableStateOf(false) }
     var addMode by remember { mutableStateOf(SkipiAddSourceMode.Server) }
     var localMessage by remember { mutableStateOf("") }
+    val tips = LocalTipNotifier.current
+    val reportFailure: (String) -> Unit = { message ->
+        localMessage = message
+        tips.show(message)
+    }
     var pendingServerDeletion by remember { mutableStateOf<Int?>(null) }
     var pendingSubscriptionDeletion by remember { mutableStateOf<Int?>(null) }
     var pendingToolDeletion by remember { mutableStateOf<ProxyHomeServerTool?>(null) }
@@ -472,15 +478,15 @@ internal fun DesktopProxyHome(
                 if (install != null) {
                     onPrepareSubscription(install).fold(
                         onSuccess = { message -> localMessage = message },
-                        onFailure = { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_subscription_save_failed) },
+                        onFailure = { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_subscription_save_failed)) },
                     )
                 } else {
                     onImport(DesktopProxyImportInput.Clipboard(text)).fold(
                         onSuccess = { summary -> localMessage = summary },
-                        onFailure = { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_import_failed) },
+                        onFailure = { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_import_failed)) },
                     )
                 }
-            }.onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_clipboard_read_failed) }
+            }.onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_clipboard_read_failed)) }
         }
     }
     val importFromFile: () -> Unit = {
@@ -489,10 +495,10 @@ internal fun DesktopProxyHome(
                 if (file != null) {
                     onImport(DesktopProxyImportInput.File(file.name, file.content)).fold(
                         onSuccess = { summary -> localMessage = summary },
-                        onFailure = { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_import_failed) },
+                        onFailure = { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_import_failed)) },
                     )
                 }
-            }.onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_file_read_failed) }
+            }.onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_file_read_failed)) }
         }
     }
 
@@ -558,7 +564,7 @@ internal fun DesktopProxyHome(
         onSetSubscriptionEnabled = { id, enabled ->
             scope.launch {
                 runCatchingCancellable { onSetSubscriptionEnabled(id, enabled) }
-                    .onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_group_change_failed) }
+                    .onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_group_change_failed)) }
             }
             Result.success(Unit)
         },
@@ -597,7 +603,7 @@ internal fun DesktopProxyHome(
         onEditSubscription = { subscription ->
             val record = subscriptionCatalog.subscriptions.firstOrNull { it.id == subscription.id }
             if (record == null) {
-                localMessage = desktopText(Res.string.desktop_home_group_not_found)
+                reportFailure(desktopText(Res.string.desktop_home_group_not_found))
             } else {
                 editingSubscriptionGroup = record.toSubscriptionGroupUiState(defaultGroupName)
                 editingManualGroup = record.url.isBlank()
@@ -623,7 +629,7 @@ internal fun DesktopProxyHome(
                     editingManualGroup = record.builtIn || record.url.isBlank()
                     subscriptionEditorVisible = true
                 } else {
-                    localMessage = desktopText(Res.string.desktop_home_group_not_found)
+                    reportFailure(desktopText(Res.string.desktop_home_group_not_found))
                 }
             }
         },
@@ -635,7 +641,7 @@ internal fun DesktopProxyHome(
                 requestDelete = {
                     scope.launch {
                         runCatchingCancellable { onDeleteSubscription(id) }
-                            .onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_group_delete_failed) }
+                            .onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_group_delete_failed)) }
                     }
                 },
                 selectGroup = { groupId -> homeStore.dispatch(ProxyHomeAction.SelectGroup(groupId)) },
@@ -644,7 +650,7 @@ internal fun DesktopProxyHome(
         onMoveGroup = { id, offset ->
             scope.launch {
                 runCatchingCancellable { onMoveGroup(id, offset) }
-                    .onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_group_move_failed) }
+                    .onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_group_move_failed)) }
             }
             Result.success(Unit)
         },
@@ -795,7 +801,7 @@ internal fun DesktopProxyHome(
                                 addDialogVisible = false
                             },
                             onFailure = { error ->
-                                localMessage = error.message ?: desktopText(Res.string.desktop_home_subscription_prepare_failed)
+                                reportFailure(error.message ?: desktopText(Res.string.desktop_home_subscription_prepare_failed))
                             },
                         )
                     }
@@ -828,7 +834,7 @@ internal fun DesktopProxyHome(
                             importText = ""
                         },
                         onFailure = { error ->
-                            localMessage = error.message ?: desktopText(Res.string.desktop_home_import_error)
+                            reportFailure(error.message ?: desktopText(Res.string.desktop_home_import_error))
                         },
                     )
                 }
@@ -902,7 +908,7 @@ internal fun DesktopProxyHome(
                     requestDelete = {
                         scope.launch {
                             runCatchingCancellable { onDeleteSubscription(subscriptionId) }
-                                .onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_group_delete_failed) }
+                                .onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_group_delete_failed)) }
                         }
                     },
                     selectGroup = { groupId -> homeStore.dispatch(ProxyHomeAction.SelectGroup(groupId)) },
@@ -925,7 +931,7 @@ internal fun DesktopProxyHome(
             onConfirm = {
                 pendingToolDeletion = null
                 effectContextState.value?.confirmToolDeletion(tool)
-                    ?.onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_action_failed) }
+                    ?.onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_action_failed)) }
             },
         )
     }
@@ -954,10 +960,10 @@ internal fun DesktopProxyHome(
                         if (result.shouldStartRefresh && saved != null) {
                             onUpdateSubscriptionById(saved.id)
                         } else if (saved == null) {
-                            localMessage = desktopText(Res.string.desktop_home_group_not_found)
+                            reportFailure(desktopText(Res.string.desktop_home_group_not_found))
                         }
                     }
-                    .onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_group_save_failed) }
+                    .onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_group_save_failed)) }
             }
         },
         onDelete = { group ->
@@ -968,13 +974,13 @@ internal fun DesktopProxyHome(
                 requestDelete = {
                     scope.launch {
                         runCatchingCancellable { onDeleteSubscription(group.id) }
-                            .onFailure { error -> localMessage = error.message ?: desktopText(Res.string.desktop_home_group_delete_failed) }
+                            .onFailure { error -> reportFailure(error.message ?: desktopText(Res.string.desktop_home_group_delete_failed)) }
                     }
                 },
                 selectGroup = { groupId -> homeStore.dispatch(ProxyHomeAction.SelectGroup(groupId)) },
             )
         },
-        onInvalidUrl = { localMessage = invalidSubscriptionUrlMessage },
+        onInvalidUrl = { reportFailure(invalidSubscriptionUrlMessage) },
     )
 }
 

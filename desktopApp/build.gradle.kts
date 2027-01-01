@@ -126,6 +126,8 @@ dependencies {
     implementation(libs.dbus.java.core)
     implementation(libs.dbus.java.transport.native.unixsocket)
     testImplementation(kotlin("test"))
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    testImplementation(compose.uiTest)
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }
 

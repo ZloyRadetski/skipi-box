@@ -20,13 +20,12 @@ class DesktopOnboardingTest {
             bottomBarSize = 0,
         )
 
-        val state = settings.toOnboardingState(serverCount = 3, subscriptionCount = 2)
+        val state = settings.toOnboardingState(serverCount = 3)
 
         assertEquals(OnboardingAppearance.Amoled, state.appearance)
         assertEquals(OnboardingLanguage.Russian, state.language)
         assertEquals(OnboardingBottomBarSize.Small, state.bottomBarSize)
         assertEquals(3, state.proxyServerCount)
-        assertEquals(2, state.subscriptionGroupCount)
         assertFalse(state.showPermissionsStep)
         assertFalse(state.qrScanAvailable)
         assertTrue(state.showSystemAppearance)
@@ -37,7 +36,7 @@ class DesktopOnboardingTest {
     fun customDesktopThemesAreReportedAsOther() {
         assertEquals(
             OnboardingAppearance.Other,
-            DesktopAppSettings(themeMode = DesktopThemeMode.Sunset).toOnboardingState(0, 0).appearance,
+            DesktopAppSettings(themeMode = DesktopThemeMode.Sunset).toOnboardingState(0).appearance,
         )
     }
 

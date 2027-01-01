@@ -5,7 +5,11 @@
 
 package app.skipi.desktop
 
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import app.skipi.app.subscription.withSectionEdits
+import app.skipi.ui.resources.desktop_home_clipboard_read_failed
+import app.skipi.ui.resources.desktop_home_import_failed
 import features.multilink.MultilinkSettings
 import features.multilink.MultilinkSync
 import app.skipi.ui.settings.rememberMultilinkStatus
@@ -499,6 +503,8 @@ private fun runDesktopApplication(
                     )
                 }
                 var serverLibraryMessage by remember { mutableStateOf("") }
+                val notices = remember { DesktopNotices() }
+                DesktopFailureNotices(notices, { tunnel.coreMessage }, { subscriptionUi.message }, { serverLibraryMessage })
                 val latencyTester = remember(coreController) {
                     DesktopServerLatencyTester(connector = DesktopCoreTcpConnector(coreController::measureTcpDelay))
                 }
@@ -1568,6 +1574,23 @@ private fun runDesktopApplication(
                         }
                     }
                 }
+                val pasteIntoWindow: () -> Unit = {
+                    subscriptionScope.launch {
+                        val text = readDesktopClipboardText().getOrElse { error ->
+                            notices.show(error.message ?: desktopText(Res.string.desktop_home_clipboard_read_failed))
+                            return@launch
+                        }
+                        val result = when (val paste = desktopPasteOf(text)) {
+                            null -> return@launch
+                            is DesktopPaste.ImportLink -> { approvedImportLinks.trySend(paste.link); return@launch }
+                            is DesktopPaste.OtherLink -> { incomingLinks.trySend(paste.raw); return@launch }
+                            is DesktopPaste.Subscription -> desktopPrepareSubscription(paste.install)
+                            is DesktopPaste.Text -> desktopImportProxies(DesktopProxyImportInput.Clipboard(paste.text))
+                        }
+                        if (result.isSuccess) currentSection = SkipiMainDestination.Proxy
+                        notices.show(result.getOrElse { it.message ?: desktopText(Res.string.desktop_home_import_failed) })
+                    }
+                }
                 val desktopToggleTunnel: () -> Unit = {
                     tunnel.toggle(
                         scope = subscriptionScope,
@@ -1822,6 +1845,11 @@ private fun runDesktopApplication(
             if (currentSection == SkipiMainDestination.Settings && isSettingsSearchShortcut(event.key, event.type, event.isCtrlPressed, event.isMetaPressed)) {
                 settingsSearch.requestSearchField()
                 true
+            } else if (desktopSettings.onboardingCompleted &&
+                isPasteShortcut(event.key, event.type, event.isCtrlPressed, event.isMetaPressed, event.isAltPressed, event.isShiftPressed)
+            ) {
+                pasteIntoWindow()
+                true
             } else {
                 isEscapeBack(event.key, event.type) && goBack()
             }
@@ -1858,6 +1886,7 @@ private fun runDesktopApplication(
             app.skipi.ui.components.LocalBackActions provides backActions,
             app.skipi.ui.settings.search.LocalSettingsSearchController provides settingsSearch,
             app.skipi.ui.components.LocalConfirmDeletion provides desktopSettings.confirmDeletion,
+            app.skipi.ui.feedback.LocalTipNotifier provides notices,
         ) {
             DesktopAppTheme {
                 DesktopWindowChrome(
@@ -1986,22 +2015,20 @@ private fun runDesktopApplication(
                         DesktopOnboardingScreen(
                             settings = desktopSettings,
                             serverCount = serverLibrary.servers.size,
-                            subscriptionCount = subscriptionLibrary.subscriptions.size,
                             onSettingsChange = { next ->
                                 if (next.languageTag != desktopSettings.languageTag) onboardingLocale.apply(next.languageTag)
                                 desktopSettings = next
                                 saveSettings()
                             },
-                            onImportText = { text, _ ->
-                                val trimmed = text.trim()
-                                if (trimmed.isNotEmpty()) {
-                                    val install = trimmed.toDesktopSubscriptionInstallClipboardUriOrNull()
-                                    if (install != null) {
-                                        desktopPrepareSubscription(install)
-                                    } else {
-                                        desktopImportProxies(DesktopProxyImportInput.Clipboard(trimmed))
-                                    }
-                                }
+                            onImportText = { text, explicit ->
+                                importOnDesktopOnboarding(
+                                    text = text,
+                                    explicit = explicit,
+                                    install = desktopPrepareSubscription,
+                                    importText = { desktopImportProxies(DesktopProxyImportInput.Clipboard(it)) },
+                                    readServers = { serverLibrary },
+                                    readSubscriptions = { subscriptionLibrary },
+                                )
                             },
                             onFinish = {
                                 desktopSettings = desktopSettings.withOnboardingCompleted()
@@ -2581,6 +2608,7 @@ private fun runDesktopApplication(
                 }
                 }
             }
+                DesktopNoticeHost(notices)
         }
     }
 }

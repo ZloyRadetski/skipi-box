@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.*
+import app.skipi.ui.resources.desktop_home_import_failed
 import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.theme.SkipiTheme
 import kotlinx.coroutines.launch
@@ -107,13 +109,19 @@ data class SkipiOnboardingState(
     val accentSeedIndex: Int = 0,
     val bottomBarSize: OnboardingBottomBarSize = OnboardingBottomBarSize.Large,
     val proxyServerCount: Int = 0,
-    val subscriptionGroupCount: Int = 0,
     val permissions: OnboardingPermissionState = OnboardingPermissionState(),
     val showPermissionsStep: Boolean = true,
     val qrScanAvailable: Boolean = true,
     val showSystemAppearance: Boolean = true,
     val showAccentColors: Boolean = true,
 )
+
+/** What came of an import on the welcome screen. */
+sealed interface OnboardingImportResult {
+    data class Subscription(val name: String, val serverCount: Int) : OnboardingImportResult
+    data class Servers(val names: List<String>) : OnboardingImportResult
+    data class Failed(val message: String) : OnboardingImportResult
+}
 
 data class SkipiOnboardingActions(
     val onFinish: () -> Unit,
@@ -127,7 +135,8 @@ data class SkipiOnboardingActions(
     val onRequestNotificationPermission: () -> Unit,
     val onRequestBatteryPermission: () -> Unit,
     val onReadClipboard: suspend () -> String?,
-    val onImportText: suspend (String, Boolean) -> Unit,
+    /** Imports the text; the flag says the user asked for it. Null when there is nothing worth telling. */
+    val onImportText: suspend (String, Boolean) -> OnboardingImportResult?,
     val onScanQr: suspend () -> String?,
 )
 
@@ -454,6 +463,21 @@ private fun AppearanceStep(state: SkipiOnboardingState, actions: SkipiOnboarding
 private fun ImportStep(state: SkipiOnboardingState, actions: SkipiOnboardingActions) {
     val scope = rememberCoroutineScope()
     var detectedClipboard by rememberSaveable { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<OnboardingImportResult?>(null) }
+    var importing by remember { mutableStateOf(false) }
+    fun runImport(explicit: Boolean, read: suspend () -> String?) {
+        if (importing) return
+        scope.launch {
+            val text = read() ?: return@launch
+            importing = true
+            try {
+                result = actions.onImportText(text, explicit) ?: result
+                if (result !is OnboardingImportResult.Failed) detectedClipboard = null
+            } finally {
+                importing = false
+            }
+        }
+    }
     LaunchedEffect(Unit) {
         detectedClipboard = actions.onReadClipboard()?.trim()?.takeIf(::isOnboardingImportCandidate)
     }
@@ -482,12 +506,7 @@ private fun ImportStep(state: SkipiOnboardingState, actions: SkipiOnboardingActi
                         label = stringResource(Res.string.onboarding_clipboard_import_btn),
                         selected = true,
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            scope.launch {
-                                actions.onImportText(clipboardText, false)
-                                detectedClipboard = null
-                            }
-                        },
+                        onClick = { runImport(explicit = true) { clipboardText } },
                     )
                 }
             }
@@ -499,7 +518,7 @@ private fun ImportStep(state: SkipiOnboardingState, actions: SkipiOnboardingActi
             title = stringResource(Res.string.onboarding_import_clipboard_title),
             description = stringResource(Res.string.onboarding_import_clipboard_desc),
         ) {
-            scope.launch { actions.onImportText(actions.onReadClipboard().orEmpty(), true) }
+            runImport(explicit = true) { actions.onReadClipboard().orEmpty() }
         }
         Spacer(Modifier.height(12.dp))
         if (state.qrScanAvailable) {
@@ -509,38 +528,82 @@ private fun ImportStep(state: SkipiOnboardingState, actions: SkipiOnboardingActi
             title = stringResource(Res.string.onboarding_scan_qr_title),
             description = stringResource(Res.string.onboarding_scan_qr_desc),
         ) {
-            scope.launch { actions.onScanQr()?.takeIf(String::isNotBlank)?.let { actions.onImportText(it, false) } }
+            runImport(explicit = true) { actions.onScanQr()?.takeIf(String::isNotBlank) }
         }
         }
         Spacer(Modifier.height(18.dp))
-        val total = state.proxyServerCount + state.subscriptionGroupCount
-        if (total > 0) {
-            Text(
-                text = "✓ ${stringResource(Res.string.onboarding_servers_added_count, total)}",
-                color = PermissionGreen,
-                fontWeight = themedFontWeight(FontWeight.Bold),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(PermissionGreen.copy(alpha = 0.14f))
-                    .border(1.dp, PermissionGreen.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+        when {
+            importing -> CircularProgressIndicator(color = SkipiTheme.colors.accent, modifier = Modifier.size(28.dp))
+            result != null -> result?.let { ImportResultCard(it) }
+            else -> Text(
+                text = onboardingServersText(state),
+                fontSize = 12.sp,
+                color = SkipiTheme.colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
-        } else {
-            Text(stringResource(Res.string.onboarding_import_later_hint), fontSize = 12.sp, color = SkipiTheme.colors.onSurfaceVariant, textAlign = TextAlign.Center)
         }
     }
 }
 
+/** How many servers there are; groups are not servers and are not counted. */
+@Composable
+private fun onboardingServersText(state: SkipiOnboardingState): String =
+    if (state.proxyServerCount > 0) {
+        stringResource(Res.string.onboarding_servers_added_count, state.proxyServerCount)
+    } else {
+        stringResource(Res.string.onboarding_import_later_hint)
+    }
+
+/** What was added, by name, or why nothing was. */
+@Composable
+private fun ImportResultCard(result: OnboardingImportResult) {
+    val failed = result is OnboardingImportResult.Failed
+    val tint = if (failed) SkipiTheme.colors.error else PermissionGreen
+    val title = when (result) {
+        is OnboardingImportResult.Subscription -> result.name
+        is OnboardingImportResult.Servers ->
+            result.names.filter(String::isNotBlank).let { names ->
+                names.take(MaxNamedServers).joinToString() + if (names.size > MaxNamedServers) "…" else ""
+            }
+        is OnboardingImportResult.Failed -> stringResource(Res.string.desktop_home_import_failed)
+    }
+    val detail = when (result) {
+        is OnboardingImportResult.Subscription -> stringResource(Res.string.onboarding_servers_added_count, result.serverCount)
+        is OnboardingImportResult.Servers -> stringResource(Res.string.onboarding_servers_added_count, result.names.size)
+        is OnboardingImportResult.Failed -> result.message
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        if (!failed) {
+            SkipiIcon(MiuixIcons.Ok, null, fallbackTint = tint, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            if (title.isNotBlank()) {
+                Text(title, fontWeight = themedFontWeight(FontWeight.Bold), color = SkipiTheme.colors.onSurface, maxLines = 3)
+            }
+            Text(detail, fontSize = 13.sp, lineHeight = 18.sp, color = SkipiTheme.colors.onSurfaceVariant)
+        }
+    }
+}
+
+private const val MaxNamedServers = 3
+
 internal fun isOnboardingImportCandidate(value: String): Boolean {
     val text = value.trim().lowercase()
-    return listOf("vless://", "vmess://", "ss://", "trojan://", "hysteria2://", "hy2://", "masque://", "naive+https://", "naive+quic://", "http://", "https://")
+    return listOf("skipi://", "vless://", "vmess://", "ss://", "trojan://", "hysteria2://", "hy2://", "masque://", "naive+https://", "naive+quic://", "http://", "https://")
         .any(text::startsWith)
 }
 
 @Composable
 private fun CompleteStep(state: SkipiOnboardingState) {
     val colors = SkipiTheme.colors
-    val total = state.proxyServerCount + state.subscriptionGroupCount
     StepColumn {
         Hero(
             title = stringResource(Res.string.onboarding_complete_title),
@@ -558,7 +621,7 @@ private fun CompleteStep(state: SkipiOnboardingState) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (total > 0) stringResource(Res.string.onboarding_servers_added_count, total) else stringResource(Res.string.onboarding_import_later_hint),
+                    text = onboardingServersText(state),
                     fontSize = 15.sp,
                     lineHeight = 21.sp,
                     color = colors.onSurfaceVariant,
