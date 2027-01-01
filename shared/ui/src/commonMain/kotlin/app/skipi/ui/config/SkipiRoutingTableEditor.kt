@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,6 +80,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/** Free space on either side of a protocol choice. */
+private val ProtocolRoom = 4.dp
 
 private val KnownProtocols = listOf("http", "tls", "quic", "bittorrent")
 
@@ -195,8 +199,14 @@ internal fun RoutingTableEditor(
                         }
                     }
                     Column(Modifier.fillMaxWidth()) {
-                        FieldLabel(stringResource(Res.string.routing_table_col_protocol), Modifier.padding(bottom = 5.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FieldLabel(stringResource(Res.string.routing_table_col_protocol), Modifier.padding(bottom = 2.dp))
+                        // Each choice has room around it, so its rounded click area does not cut the box; the row moves
+                        // back by that room to keep the boxes under the label.
+                        Row(
+                            Modifier.offset(x = -ProtocolRoom),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             KnownProtocols.forEach { protocol ->
                                 val checked = protocol in draft.protocols
                                 Row(
@@ -204,7 +214,8 @@ internal fun RoutingTableEditor(
                                         .toggleable(value = checked, role = Role.Checkbox) {
                                             state.change(immediate = true) { it.copy(protocols = if (checked) it.protocols - protocol else it.protocols + protocol) }
                                         }
-                                        .testTag("routing-protocol-$protocol"),
+                                        .testTag("routing-protocol-$protocol")
+                                        .padding(horizontal = ProtocolRoom, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {

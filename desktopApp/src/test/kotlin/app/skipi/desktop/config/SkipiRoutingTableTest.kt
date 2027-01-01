@@ -15,6 +15,10 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -68,7 +72,7 @@ private val RoutingProfile = """
 """.trimIndent() + "\n"
 
 class SkipiRoutingTableTest {
-    private class Harness(raw: String = RoutingProfile, width: Int = RoutingSceneWidth) {
+    private class Harness(raw: String = RoutingProfile, width: Int = RoutingSceneWidth, scale: Float = 1f) {
         var profile by mutableStateOf(TrafficConfigState(id = 5, name = "P", rawConfig = raw))
         val controller = TrafficConfigEditorController(
             object : TrafficConfigEditorProfileStore {
@@ -82,7 +86,11 @@ class SkipiRoutingTableTest {
         val edited = mutableListOf<ShadowrocketRule>()
         val policyRequests = mutableListOf<String>()
         var applyPolicy: ((String) -> Unit)? = null
-        val scene = ImageComposeScene(width = width, height = RoutingSceneHeight, density = Density(1f))
+        val scene = ImageComposeScene(
+            width = (width * scale).toInt(),
+            height = (RoutingSceneHeight * scale).toInt(),
+            density = Density(scale),
+        )
 
         init {
             scene.setContent {
@@ -244,6 +252,43 @@ class SkipiRoutingTableTest {
         assertTrue(left("routing-port") < left("routing-network-any"), "port and network share a row")
         assertTrue(kotlin.math.abs(top("routing-port") - top("routing-network-any")) < 12f, "port and network share a row")
         assertTrue(top("routing-port") < top("routing-protocol-http"))
+    }
+
+    /** The click area ended at the box: it cut the outline on the left and the corners, which looked crooked. */
+    @Test
+    fun theBoxOfAProtocolIsEvenOnAllSides() {
+        listOf(1f, 1.25f, 1.5f, 2f).forEach { scale ->
+            val harness = Harness(scale = scale)
+            try {
+                harness.clickText("Hypixel")
+                harness.settle()
+                val row = assertNotNull(harness.findTag("routing-protocol-tls")).boundsInRoot
+                val box = harness.scene.render().use { it.toComposeImageBitmap().toPixelMap() }.firstShape(row)
+
+                assertEven(box, box.map { it.reversed() }, "left and right differ at scale $scale")
+                assertEven(box, box.reversed(), "top and bottom differ at scale $scale")
+            } finally {
+                harness.scene.close()
+            }
+        }
+    }
+
+    /** The brightness of the leftmost thing drawn in [row], cut out to its own bounds. */
+    private fun PixelMap.firstShape(row: Rect): List<List<Float>> {
+        val ys = row.top.toInt() - 2..row.bottom.toInt() + 2
+        val background = this[row.left.toInt() - 3, ys.first].red
+        fun drawn(x: Int, y: Int) = kotlin.math.abs(this[x, y].red - background) > 0.02f
+        val left = (row.left.toInt() - 2..row.right.toInt()).first { x -> ys.any { y -> drawn(x, y) } }
+        val right = (left..row.right.toInt()).first { x -> ys.none { y -> drawn(x, y) } } - 1
+        val rows = ys.filter { y -> (left..right).any { x -> drawn(x, y) } }
+        return (rows.first()..rows.last()).map { y -> (left..right).map { x -> this[x, y].red } }
+    }
+
+    private fun assertEven(box: List<List<Float>>, mirrored: List<List<Float>>, message: String) {
+        assertTrue(box.size > 10 && box.first().size > 10, "no box was found: ${box.size} rows")
+        val worst = box.flatten().zip(mirrored.flatten()).maxOf { (a, b) -> kotlin.math.abs(a - b) }
+        // Smoothing of the corners alone gives up to 0.08, for the boxes of the rule list too; the cut gave 0.45.
+        assertTrue(worst < 0.1f, "$message: by $worst")
     }
 
     @Test
