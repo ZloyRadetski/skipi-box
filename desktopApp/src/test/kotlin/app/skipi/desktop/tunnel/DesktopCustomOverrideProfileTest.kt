@@ -6,6 +6,9 @@ package app.skipi.desktop
 import app.skipi.app.model.RoutingConfigRecord
 import features.proxy.server.model.Custom
 import features.proxy.server.model.ProxyServer
+import features.proxy.server.model.StrategyGroupConstants
+import features.proxy.server.model.StrategyGroup
+import features.proxy.server.model.GroupRouting
 import features.routing.model.RouteRule
 import features.proxy.server.model.encodePersistedProxyServer
 import kotlinx.serialization.json.Json
@@ -236,6 +239,51 @@ class DesktopCustomOverrideProfileTest {
         assertEquals(true, "2" in tags)
         assertEquals("2", rules.first { rule -> rule["domain"] != null }.getValue("outboundTag").jsonPrimitive.content)
         assertEquals("my-proxy", rules.last().getValue("outboundTag").jsonPrimitive.content)
+    }
+
+    @Test
+    fun aGroupBringsItsOwnRulesUntilTheAppHasSome() {
+        fun rawServer(id: Int, host: String) = DesktopStoredProxyServer(
+            id = id,
+            serverJson = Custom(remarks = host, configJson = raw.replace("edge.example", host)).encodePersistedProxyServer(),
+        )
+        val group = StrategyGroup(
+            remarks = "Auto",
+            strategy = StrategyGroupConstants.TYPE_LEAST_PING,
+            proxyServerIds = listOf(1, 2),
+            sourceRouting = GroupRouting(2, listOf(RouteRule(id = 1, domain = listOf("domain:near.example"), outboundTag = "direct"))),
+        )
+        fun config(routing: RoutingConfigRecord = RoutingConfigRecord(), profile: String? = null, strict: Boolean = false): Pair<Boolean, Boolean> {
+            val json = assertNotNull(
+                buildDesktopSelectedServerConfig(
+                    serverLibrary = DesktopServerLibrary(
+                        selectedServerId = 3,
+                        servers = listOf(
+                            rawServer(1, "a.example"),
+                            rawServer(2, "b.example"),
+                            DesktopStoredProxyServer(id = 3, serverJson = group.encodePersistedProxyServer()),
+                        ),
+                    ),
+                    configLibrary = profile?.let {
+                        DesktopConfigLibrary(selectedConfigId = 7, configs = listOf(DesktopStoredConfig(id = 7, name = "P", content = it)))
+                    } ?: DesktopConfigLibrary(),
+                    routing = routing,
+                    options = LocalProxyXrayConfigOptions(socksPort = 20_480),
+                    trafficConfigContentById = emptyMap(),
+                    subscriptionPingUrl = "",
+                    latencyByServerId = emptyMap(),
+                    strictFullTunnel = strict,
+                ),
+            ).getOrThrow()
+            return ("near.example" in json) to ("IPOnDemand" in json)
+        }
+
+        assertEquals(true to true, config())
+        assertEquals(true to true, config(profile = "[General]\n"))
+        assertEquals(false to true, config(strict = true))
+        val mine = listOf(RouteRule(id = 5, domain = listOf("domain:mine.example"), outboundTag = "direct"))
+        assertEquals(false to false, config(routing = RoutingConfigRecord(rules = mine)))
+        assertEquals(false to false, config(profile = "[Rule]\nDOMAIN-SUFFIX,mine.example,DIRECT\nFINAL,PROXY\n"))
     }
 
     @Test

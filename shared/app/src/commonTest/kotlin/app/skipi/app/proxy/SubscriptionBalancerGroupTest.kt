@@ -32,6 +32,8 @@ class SubscriptionBalancerGroupTest {
         assertEquals(listOf(result.idOf("Alpha"), result.idOf("Beta")), group.proxyServerIds)
         assertEquals(StrategyGroupConstants.TYPE_LEAST_LOAD, group.strategy)
         assertEquals(LeastLoadSettings(2, listOf("1s", "2s"), "3s", 0.1, 4), group.leastLoad)
+        // The rules of the balancer's own JSON come along, so the group routes like the servers next to it.
+        assertEquals(listOf(listOf("domain:near.example") to "direct"), group.sourceRouting?.rules?.map { it.domain to it.outboundTag })
         assertEquals(listOf("https://check.example/", "1m", "4s"), listOf(group.probeUrl, group.probeInterval, group.probeTimeout))
         assertEquals(result.servers.size, result.servers.map { it.id }.toSet().size)
         assertTrue(result.nextServerId > result.servers.maxOf { it.id })
@@ -145,7 +147,8 @@ class SubscriptionBalancerGroupTest {
                 {"tag": "direct", "protocol": "freedom"}
               ],
               "routing": {
-                "rules": [{"type": "field", "network": "tcp,udp", "balancerTag": "auto_x"}],
+                "domainStrategy": "IPIfNonMatch",
+                "rules": [{"domain": ["domain:near.example"], "outboundTag": "direct"}, {"type": "field", "network": "tcp,udp", "balancerTag": "auto_x"}],
                 "balancers": [{"tag": "auto_x", "selector": ["m_a_1", "m_b_2"], "fallbackTag": "m_a_1", "strategy": $strategy}]
               },
               "burstObservatory": {

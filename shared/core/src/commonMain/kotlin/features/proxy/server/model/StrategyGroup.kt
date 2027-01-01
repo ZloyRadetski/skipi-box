@@ -119,6 +119,8 @@ data class StrategyGroup(
     var leastLoad: LeastLoadSettings? = null,
     /** The provider's tag of the subscription balancer this group was made from; such a group belongs to its subscription. */
     var sourceBalancerTag: String? = null,
+    /** The rules that came with that balancer; see [providedRouting]. */
+    var sourceRouting: GroupRouting? = null,
 ) : ProxyServer<StrategyGroup> {
     override fun getInfo(): ProxyServerInfo {
         val source = if (proxyServerIds.isNotEmpty()) {
@@ -156,6 +158,7 @@ data class StrategyGroup(
         probeTimeout = other.probeTimeout
         leastLoad = other.leastLoad
         sourceBalancerTag = other.sourceBalancerTag
+        sourceRouting = other.sourceRouting
     }
 
     override fun validateBasic(): List<ProxyServerValidationIssue> = validateFull()
@@ -168,7 +171,8 @@ data class StrategyGroup(
 
     override fun connectionFingerprint(): String {
         return "strategy|$remarks|$strategy|$subscriptionGroupId|$proxyServerIds|$wholeGroupIds|$filter|$filterGroupIds|$selectedMemberId|$displayMode" +
-            leastLoad?.let { "|$it" }.orEmpty()
+            leastLoad?.let { "|$it" }.orEmpty() +
+            sourceRouting?.let { "|$it" }.orEmpty()
     }
 }
 

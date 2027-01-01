@@ -61,7 +61,7 @@ private fun JsonObject.takesEverything(): Boolean =
     keys.all { it in CatchAllRuleKeys } && textList("network").containsAll(listOf("tcp", "udp"))
 
 /** Xray takes a list either as an array or as one comma separated string. */
-private fun JsonObject.textList(key: String): List<String> = when (val value = this[key]) {
+internal fun JsonObject.textList(key: String): List<String> = when (val value = this[key]) {
     is JsonArray -> value.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     is JsonPrimitive -> value.contentOrNull.orEmpty().split(',')
     else -> emptyList()

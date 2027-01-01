@@ -38,6 +38,8 @@ import engine.xray.buildFreedomOutbound
 import engine.xray.xrayDirectOutboundDomainStrategy
 import engine.network.isIpv4Address
 import engine.xray.startupProxyServerHostDnsDomains
+import features.proxy.server.model.ProxyServer
+import features.proxy.server.model.providedRouting
 import features.proxy.server.model.customXrayConfigProxyServerHosts
 import platform.withSniffing
 import app.skipi.app.model.RoutingConfigRecord
@@ -159,7 +161,8 @@ internal fun buildDesktopSelectedServerConfigWithBridge(
             val profileRouting = profileRuntime.toRoutingRecord()
             DesktopSelectedServerXrayConfigFactory.buildGenerated(
                 serverLibrary = serverLibrary,
-                routing = if (strictFullTunnel) profileRouting.withStrictFullTunnelApplied() else profileRouting,
+                routing = (if (strictFullTunnel) profileRouting.withStrictFullTunnelApplied() else profileRouting)
+                    .orProvidedBy(selectedServer, strictFullTunnel),
                 trafficConfigContentById = trafficConfigContentById,
                 options = options,
                 subscriptionPingUrl = subscriptionPingUrl,
@@ -178,7 +181,8 @@ internal fun buildDesktopSelectedServerConfigWithBridge(
     return checkNotNull(selectedServerResult).mapCatching {
         DesktopSelectedServerXrayConfigFactory.buildGenerated(
             serverLibrary = serverLibrary,
-            routing = if (strictFullTunnel) routing.withStrictFullTunnelApplied() else routing,
+            routing = (if (strictFullTunnel) routing.withStrictFullTunnelApplied() else routing)
+                .orProvidedBy(selectedServer, strictFullTunnel),
             trafficConfigContentById = trafficConfigContentById,
             options = options,
             subscriptionPingUrl = subscriptionPingUrl,
@@ -191,6 +195,12 @@ internal fun buildDesktopSelectedServerConfigWithBridge(
             ?: error(desktopText(Res.string.desktop_select_server_before_connect))
     }
 }
+
+/** This routing, or the rules [server] brings for itself while this one has none. */
+private fun RoutingConfigRecord.orProvidedBy(server: ProxyServer<*>?, strictFullTunnel: Boolean): RoutingConfigRecord =
+    server?.providedRouting(rules, defaultOutboundTag, strictFullTunnel)
+        ?.let { provided -> copy(domainStrategy = provided.domainStrategy, rules = provided.rules) }
+        ?: this
 
 /**
  * Whether the Core config of the selected server answers the TUN's DNS when asked to: every config

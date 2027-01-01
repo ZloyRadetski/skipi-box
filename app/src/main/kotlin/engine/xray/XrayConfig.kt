@@ -9,6 +9,7 @@ import app.effectiveLocalDnsEnabled
 import features.logs.AppLog
 import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.Custom
+import features.proxy.server.model.providedRouting
 import engine.vpn.SkipiCoreRuntime
 import engine.vpn.withStrictFullTunnelApplied
 import kotlinx.serialization.json.JsonObject
@@ -171,14 +172,19 @@ private fun buildGeneratedXrayConfigResult(request: XrayConfigRequest): XrayGene
     val appState = request.appState
     val outboundPlan = request.outboundPlan ?: appState.buildXrayOutboundPlan(request.selectedServer)
     val dnsPlan = request.buildXrayDnsPlan(outboundPlan.proxyOutbounds.startupProxyServerDnsDomains())
+    val provided = request.selectedServer.server.providedRouting(
+        appRules = appState.routeRules,
+        appDefaultOutboundTag = appState.defaultRouteOutboundTag,
+        strictFullTunnel = appState.enableStrictFullTunnel,
+    )
     return buildGeneratedXrayConfig(
         XrayGeneratedConfigInput(
             outboundPlan = outboundPlan,
             dnsPlan = dnsPlan,
             log = request.buildXrayLogConfig(),
             inbounds = request.inbounds,
-            routeDomainStrategy = appState.routeDomainStrategy,
-            routeRules = appState.routeRules,
+            routeDomainStrategy = provided?.domainStrategy ?: appState.routeDomainStrategy,
+            routeRules = provided?.rules ?: appState.routeRules,
             defaultRouteOutboundTag = appState.defaultRouteOutboundTag,
             enableLocalDns = appState.effectiveLocalDnsEnabled,
             dnsHijackInboundTags = request.dnsHijackInboundTags,

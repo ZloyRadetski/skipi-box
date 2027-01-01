@@ -24,7 +24,7 @@ class ProvidedBalancer(
 
 /**
  * The balancer this raw config consists of, when its provider named every member (see [customXrayConfigMemberNames]).
- * Strategy and checks are read from Xray's own fields. Null for any other config and for a strategy SKIPI does not have.
+ * Strategy, checks and rules are read from Xray's own fields. Null for any other config and for a strategy SKIPI does not have.
  */
 fun Custom.providedBalancer(): ProvidedBalancer? {
     // Most servers of a subscription are no balancers: they are not worth parsing.
@@ -49,6 +49,7 @@ fun Custom.providedBalancer(): ProvidedBalancer? {
             remarks = remarks,
             strategy = type,
             sourceBalancerTag = tag,
+            sourceRouting = config.toGroupRouting(),
             probeUrl = ping?.stringValue("destination").orEmpty(),
             probeInterval = ping?.stringValue("interval") ?: defaults.probeInterval,
             probeTimeout = ping?.stringValue("timeout") ?: defaults.probeTimeout,
