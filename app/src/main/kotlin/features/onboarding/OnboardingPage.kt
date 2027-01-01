@@ -44,6 +44,8 @@ import app.modes.LanguageModeEnglish
 import app.modes.LanguageModePersian
 import app.modes.LanguageModeRussian
 import app.modes.LanguageModeSystem
+import app.skipi.ui.onboarding.onboardingAccentIndex
+import app.skipi.ui.onboarding.OnboardingAccentColors
 import app.skipi.ui.onboarding.OnboardingAppearance
 import app.skipi.ui.onboarding.OnboardingBottomBarSize
 import app.skipi.ui.onboarding.OnboardingImportResult
@@ -62,9 +64,7 @@ import features.subscription.usecase.formatSubscriptionErrorMessage
 import kotlinx.coroutines.launch
 import system.isIgnoringBatteryOptimizations
 import system.requestIgnoreBatteryOptimizations
-import androidx.compose.ui.graphics.toArgb
 import app.AppState
-import ui.KeyColors
 import ui.clipboard.getPlainText
 import ui.clipboard.setPlainText
 import utils.runCatchingCancellable
@@ -149,7 +149,7 @@ fun OnboardingPage(
     val onboardingState = SkipiOnboardingState(
         language = appState.languageMode.toOnboardingLanguage(),
         appearance = appState.colorMode.toOnboardingAppearance(),
-        accentSeedIndex = appState.onboardingAccentIndex(),
+        accentSeedIndex = onboardingAccentIndex(appState.enableMaterialYou, appState.customAccentColor),
         bottomBarSize = appState.bottomBarSize.toOnboardingBottomBarSize(),
         proxyServerCount = appState.proxyServers.size,
         permissions = OnboardingPermissionState(
@@ -245,11 +245,6 @@ private fun OnboardingBottomBarSize.toLegacyValue(): Int = when (this) {
     OnboardingBottomBarSize.Large -> BottomBarSizeLarge
 }
 
-private fun AppState.onboardingAccentIndex(): Int = when {
-    enableMaterialYou -> 0
-    customAccentColor == null -> -1
-    else -> KeyColors.indexOfFirst { it.toArgb().toLong() and 0xFFFFFFFFL == customAccentColor }.let { if (it < 0) -1 else it + 1 }
-}
 
 /** Index 0 is the system accent; any other index is a plain accent colour, not a generated Material palette. */
 private fun AppState.withOnboardingAccent(index: Int): AppState =
@@ -260,7 +255,7 @@ private fun AppState.withOnboardingAccent(index: Int): AppState =
             enableMaterialYou = false,
             seedIndex = 0,
             enableCustomColors = true,
-            customAccentColor = KeyColors[index - 1].toArgb().toLong() and 0xFFFFFFFFL,
+            customAccentColor = OnboardingAccentColors[index - 1],
         )
     }
 

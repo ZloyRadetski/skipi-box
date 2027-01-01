@@ -4,6 +4,8 @@
 package app.skipi.desktop
 
 import androidx.compose.runtime.Composable
+import app.skipi.ui.onboarding.OnboardingAccentColors
+import app.skipi.ui.onboarding.onboardingAccentIndex
 import app.skipi.ui.onboarding.OnboardingAppearance
 import app.skipi.ui.onboarding.OnboardingBottomBarSize
 import app.skipi.ui.onboarding.OnboardingImportResult
@@ -42,8 +44,16 @@ internal fun DesktopAppSettings.toOnboardingState(serverCount: Int) = SkipiOnboa
     showPermissionsStep = false,
     qrScanAvailable = false,
     showSystemAppearance = true,
-    showAccentColors = false,
+    accentSeedIndex = onboardingAccentIndex(systemAccent = dynamicColors, customAccent = customAccentColor.takeIf { customColorsEnabled }),
 )
+
+/** Index 0 is the system accent; any other index is a plain accent colour. */
+internal fun DesktopAppSettings.withOnboardingAccent(index: Int): DesktopAppSettings =
+    if (index <= 0) {
+        copy(dynamicColors = true, seedIndex = 0, customAccentColor = null)
+    } else {
+        copy(dynamicColors = false, seedIndex = 0, customColorsEnabled = true, customAccentColor = OnboardingAccentColors[index - 1])
+    }
 
 internal fun DesktopAppSettings.withOnboardingAppearance(appearance: OnboardingAppearance): DesktopAppSettings =
     copy(
@@ -91,7 +101,7 @@ internal fun DesktopOnboardingScreen(
             onFinish = onFinish,
             onLanguageSelected = { onSettingsChange(settings.withOnboardingLanguage(it)) },
             onAppearanceSelected = { onSettingsChange(settings.withOnboardingAppearance(it)) },
-            onAccentSelected = {},
+            onAccentSelected = { onSettingsChange(settings.withOnboardingAccent(it)) },
             onBottomBarSizeSelected = { onSettingsChange(settings.withOnboardingBottomBarSize(it)) },
             // The onboarding page has no status line, so a refused link is only logged.
             onOpenTelegram = { url -> browse(url, onMessage = { DesktopLogger.warn("Onboarding", it) }) },

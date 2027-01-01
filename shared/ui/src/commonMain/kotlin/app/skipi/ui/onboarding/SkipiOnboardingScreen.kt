@@ -81,10 +81,18 @@ private val TelegramBlue = Color(0xFF2AABEE)
 private val PermissionGreen = Color(0xFF10B981)
 private val PermissionBlue = Color(0xFF0070F3)
 private val PermissionAmber = Color(0xFFF59E0B)
-private val AccentPresets = listOf(
-    Color(0xFF3482FF), Color(0xFF36D167), Color(0xFF7C4DFF), Color(0xFFFFB21D),
-    Color(0xFFFF5722), Color(0xFFE91E63), Color(0xFF00BCD4),
+/** The accents to choose from, as opaque ARGB; the choice with index 0 is the system's own accent. Two rows of four. */
+val OnboardingAccentColors: List<Long> = listOf(
+    0xFF3482FF, 0xFF36D167, 0xFF7C4DFF, 0xFFFFB21D,
+    0xFFFF5722, 0xFFE91E63, 0xFF00BCD4, 0xFF9CCC2F,
 )
+
+/** The choice to mark for the stored settings; -1 when the accent is neither the system's nor one of the list. */
+fun onboardingAccentIndex(systemAccent: Boolean, customAccent: Long?): Int = when {
+    systemAccent -> 0
+    customAccent == null -> -1
+    else -> OnboardingAccentColors.indexOf(customAccent).let { if (it < 0) -1 else it + 1 }
+}
 
 enum class OnboardingStep { Welcome, Telegram, Permissions, Appearance, Import, Complete }
 
@@ -113,7 +121,6 @@ data class SkipiOnboardingState(
     val showPermissionsStep: Boolean = true,
     val qrScanAvailable: Boolean = true,
     val showSystemAppearance: Boolean = true,
-    val showAccentColors: Boolean = true,
 )
 
 /** What came of an import on the welcome screen. */
@@ -407,7 +414,6 @@ private fun AppearanceStep(state: SkipiOnboardingState, actions: SkipiOnboarding
             }
         }
         Spacer(Modifier.height(12.dp))
-        if (state.showAccentColors) {
         SurfaceCard {
             Column {
                 Text(stringResource(Res.string.onboarding_accent_color), fontWeight = themedFontWeight(FontWeight.Bold), color = SkipiTheme.colors.onSurface)
@@ -422,7 +428,7 @@ private fun AppearanceStep(state: SkipiOnboardingState, actions: SkipiOnboarding
                 Spacer(Modifier.height(12.dp))
                 // Two rows of equal circles: a single row squeezed the last colour to a sliver.
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AccentPresets.mapIndexed { index, color -> index + 1 to color }.chunked(4).forEach { rowItems ->
+                    OnboardingAccentColors.mapIndexed { index, color -> index + 1 to Color(color) }.chunked(4).forEach { rowItems ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             rowItems.forEach { (index, color) ->
                                 AccentDot(color, state.accentSeedIndex == index, Modifier.weight(1f)) { actions.onAccentSelected(index) }
@@ -434,7 +440,6 @@ private fun AppearanceStep(state: SkipiOnboardingState, actions: SkipiOnboarding
             }
         }
         Spacer(Modifier.height(12.dp))
-        }
         SurfaceCard {
             Column {
                 Text(stringResource(Res.string.onboarding_bottom_bar_size), fontWeight = themedFontWeight(FontWeight.Bold), color = SkipiTheme.colors.onSurface)
