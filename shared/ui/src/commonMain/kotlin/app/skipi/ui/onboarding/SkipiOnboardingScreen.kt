@@ -125,7 +125,7 @@ data class SkipiOnboardingActions(
     val onCopyTelegram: (String, String) -> Unit,
     val onRequestVpnPermission: () -> Unit,
     val onRequestNotificationPermission: () -> Unit,
-    val onOpenBatterySettings: () -> Unit,
+    val onRequestBatteryPermission: () -> Unit,
     val onReadClipboard: suspend () -> String?,
     val onImportText: suspend (String, Boolean) -> Unit,
     val onScanQr: suspend () -> String?,
@@ -351,17 +351,13 @@ private fun PermissionsStep(state: OnboardingPermissionState, actions: SkipiOnbo
             )
         }
         Spacer(Modifier.height(12.dp))
-        var batteryOpened by rememberSaveable { mutableStateOf(false) }
         PermissionCard(
             icon = MiuixIcons.Refresh,
             iconColor = PermissionGreen,
             title = stringResource(Res.string.onboarding_perm_battery_title),
             description = stringResource(Res.string.onboarding_perm_battery_desc),
-            granted = state.batteryOptimizationIgnored || batteryOpened,
-            onGrant = {
-                batteryOpened = true
-                actions.onOpenBatterySettings()
-            },
+            granted = state.batteryOptimizationIgnored,
+            onGrant = actions.onRequestBatteryPermission,
         )
     }
 }
@@ -407,11 +403,17 @@ private fun AppearanceStep(state: SkipiOnboardingState, actions: SkipiOnboarding
             Column {
                 Text(stringResource(Res.string.onboarding_accent_color), fontWeight = themedFontWeight(FontWeight.Bold), color = SkipiTheme.colors.onSurface)
                 Spacer(Modifier.height(14.dp))
-                // Index 0 is the system accent, the presets follow. Two rows of equal circles: a single row
-                // squeezed the last colour to a sliver.
-                val swatches = listOf(Color(0xFF9AA0A6)) + AccentPresets
+                // Index 0 is the system accent, the presets follow.
+                ChoiceChip(
+                    label = stringResource(Res.string.option_follow_system),
+                    selected = state.accentSeedIndex == 0,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { actions.onAccentSelected(0) },
+                )
+                Spacer(Modifier.height(12.dp))
+                // Two rows of equal circles: a single row squeezed the last colour to a sliver.
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    swatches.withIndex().chunked(4).forEach { rowItems ->
+                    AccentPresets.mapIndexed { index, color -> index + 1 to color }.chunked(4).forEach { rowItems ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             rowItems.forEach { (index, color) ->
                                 AccentDot(color, state.accentSeedIndex == index, Modifier.weight(1f)) { actions.onAccentSelected(index) }

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.verticalScroll
@@ -38,16 +39,14 @@ import app.skipi.ui.resources.onboarding_telegram_feature_releases_title
 import app.skipi.ui.resources.onboarding_telegram_open_button
 import app.skipi.ui.resources.onboarding_telegram_subtitle
 import app.skipi.ui.resources.onboarding_telegram_title
+import app.skipi.ui.home.sections.SectionIcon
 import app.skipi.ui.text.themedFontWeight
 import app.skipi.ui.theme.SkipiTheme
 import org.jetbrains.compose.resources.stringResource
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import top.yukonga.miuix.kmp.basic.Text
 
 private const val TelegramChannelUrl = "https://t.me/skipi_public"
@@ -74,7 +73,7 @@ fun SkipiOnboardingTelegramScreen(
             subtitle = stringResource(Res.string.onboarding_telegram_subtitle),
             tint = TelegramBlue,
         ) {
-            OnboardingIconTile(TelegramBlue) { PaperPlane(Color.White, Modifier.size(30.dp)) }
+            TelegramLogo(64.dp)
         }
 
         Spacer(Modifier.height(24.dp))
@@ -157,22 +156,11 @@ private fun TelegramFeature(title: String, description: String) {
     }
 }
 
+/** The Telegram logo. Its paper plane is a hole in the blue disc, so a white disc lies under it. */
 @Composable
-private fun PaperPlane(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier) { drawPlane(color) }
-}
-
-private fun DrawScope.drawPlane(color: Color) {
-    val w = size.width
-    val h = size.height
-    val body = Path().apply {
-        moveTo(w * 0.96f, h * 0.08f)
-        lineTo(w * 0.04f, h * 0.46f)
-        lineTo(w * 0.30f, h * 0.58f)
-        lineTo(w * 0.40f, h * 0.90f)
-        lineTo(w * 0.56f, h * 0.68f)
-        lineTo(w * 0.78f, h * 0.88f)
-        close()
+private fun TelegramLogo(size: Dp) {
+    Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size - 2.dp).clip(CircleShape).background(Color.White))
+        SectionIcon("telegram", size = size)
     }
-    drawPath(body, color)
 }

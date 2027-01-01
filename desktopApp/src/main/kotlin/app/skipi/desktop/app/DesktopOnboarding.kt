@@ -100,7 +100,7 @@ internal fun DesktopOnboardingScreen(
             },
             onRequestVpnPermission = {},
             onRequestNotificationPermission = {},
-            onOpenBatterySettings = {},
+            onRequestBatteryPermission = {},
             onReadClipboard = {
                 runCatching {
                     Toolkit.getDefaultToolkit().systemClipboard.getData(DataFlavor.stringFlavor) as? String

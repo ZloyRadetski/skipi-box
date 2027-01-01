@@ -57,7 +57,7 @@ import features.subscription.SubscriptionInstallConfigUseCase
 import features.subscription.toSubscriptionInstallConfigOrNull
 import kotlinx.coroutines.launch
 import system.isIgnoringBatteryOptimizations
-import system.openBatteryOptimizationSettings
+import system.requestIgnoreBatteryOptimizations
 import androidx.compose.ui.graphics.toArgb
 import app.AppState
 import ui.KeyColors
@@ -197,7 +197,7 @@ fun OnboardingPage(
             }
             runCatching { context.startActivity(intent) }
         },
-        onOpenBatterySettings = { openBatteryOptimizationSettings(context) },
+        onRequestBatteryPermission = { requestIgnoreBatteryOptimizations(context) },
         onReadClipboard = { runCatchingCancellable { clipboard.getPlainText() }.getOrNull() },
         onImportText = ::importRawText,
         onScanQr = { runCatchingCancellable { services.qrScanner() }.getOrNull() },
