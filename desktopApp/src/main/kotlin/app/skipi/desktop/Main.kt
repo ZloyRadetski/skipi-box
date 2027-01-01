@@ -203,8 +203,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import features.proxy.server.model.Custom
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.connectionEndpointOrNull
+import features.proxy.server.model.customXrayConfigMemberNames
 import features.proxy.server.model.stripLeadingCountryFlag
 import features.config.runtime.ActiveGeoResourceRefreshTrigger
 import features.config.TrafficConfigState
@@ -881,6 +883,8 @@ private fun runDesktopApplication(
                         OutboundLabels(
                             serverNames = automationServers.value.associate { server -> server.id to server.name },
                             selectedName = automationServers.value.firstOrNull { server -> server.id == selectedServerId }?.name,
+                            memberNames = (serverLibrary.servers.firstOrNull { it.id == selectedServerId }?.decode()?.getOrNull() as? Custom)
+                                ?.let { server -> customXrayConfigMemberNames(server.configJson) }.orEmpty(),
                         )
                     }
                 }

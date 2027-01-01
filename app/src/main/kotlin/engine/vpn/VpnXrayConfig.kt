@@ -8,6 +8,7 @@ import android.os.Process
 import app.AppState
 import app.activeTrafficConfig
 import app.effectiveLocalDnsEnabled
+import app.skipi.app.home.OutboundLabels
 import engine.hevtun.DefaultHevSocks5TunnelTcpReadWriteTimeoutMillis
 import engine.hevtun.HevSocks5TunnelConfig
 import engine.hevtun.HevSocks5TunnelConfigFileName
@@ -21,22 +22,22 @@ import engine.proxy.toLocalProxyOptionsFor
 import engine.xray.XrayConfigFactory
 import engine.xray.XrayConfigRequest
 import engine.xray.XrayCoreLogPaths
-import app.skipi.app.home.OutboundLabels
 import engine.xray.XrayOutboundPlan
 import engine.xray.XrayTags
 import engine.xray.buildXrayOutboundPlan
 import engine.xray.prepareXrayCoreLogPaths
 import engine.xray.validateXrayExternalRoutingResources
 import features.logs.AppLog
-import features.resources.runtime.prepareXrayResourceFilePaths
-import features.resources.runtime.XrayResourceFileScope
-import features.proxy.server.model.displayRemarks
 import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.Custom
-import system.toAndroidUserId
+import features.proxy.server.model.customXrayConfigMemberNames
+import features.proxy.server.model.displayRemarks
+import features.resources.resourceFileScope
+import features.resources.runtime.XrayResourceFileScope
+import features.resources.runtime.prepareXrayResourceFilePaths
 import java.io.File
 import kotlinx.serialization.json.JsonObject
-import features.resources.resourceFileScope
+import system.toAndroidUserId
 
 
 internal data class ActiveAmneziaWgBridge(
@@ -178,6 +179,8 @@ internal object VpnXrayConfigFactory {
                     server.id to server.server.displayRemarks().trim().ifBlank { "#${server.id}" }
                 },
                 selectedName = request.selectedServer.server.displayRemarks().trim().ifBlank { null },
+                memberNames = (request.selectedServer.server as? Custom)
+                    ?.let { server -> customXrayConfigMemberNames(server.configJson) }.orEmpty(),
             ),
         )
     }

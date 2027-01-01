@@ -4,6 +4,7 @@
 package engine.xray
 
 import features.proxy.server.model.Custom
+import features.proxy.server.model.CustomSkipiKey
 import features.proxy.server.model.customXrayConfigProxyServerHosts
 import features.proxy.server.model.formatCustomXrayConfigJson
 import features.proxy.server.model.parseCustomXrayConfigJsonObject
@@ -56,7 +57,7 @@ fun buildRawServerConfig(input: RawServerConfigInput): RawServerConfigResult {
     // fills with the application's log.
     val customJson = JsonObject(
         parseCustomXrayConfigJsonObject(input.server.configJson).filterKeys { key ->
-            UntrustedCustomTopLevelKeys.none { it.equals(key, ignoreCase = true) } &&
+            key != CustomSkipiKey && UntrustedCustomTopLevelKeys.none { it.equals(key, ignoreCase = true) } &&
                 (key == "log" || !key.equals("log", ignoreCase = true))
         },
     )
@@ -83,7 +84,7 @@ fun buildRawServerConfig(input: RawServerConfigInput): RawServerConfigResult {
     } else {
         customJson
     }
-    val routed = if (input.strictFullTunnel) rewritten.withStrictFullTunnelRouting() else rewritten
+    val routed = if (input.strictFullTunnel) rewritten.withStrictFullTunnelRouting(customJson.ownDefaultBalancerTag()) else rewritten
     val json = when (input.layout) {
         RawServerConfigLayout.Compact -> {
             val withLog = routed.updated { put("log", input.log) }

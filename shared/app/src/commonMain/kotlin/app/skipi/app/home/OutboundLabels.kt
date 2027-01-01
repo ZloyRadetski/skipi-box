@@ -16,8 +16,11 @@ import engine.xray.XrayTags
 data class OutboundLabels(
     val serverNames: Map<Int, String>,
     val selectedName: String?,
+    /** Names the selected raw server's provider gave to the servers inside it, by outbound tag. */
+    val memberNames: Map<String, String> = emptyMap(),
 ) {
     fun label(tag: String): String {
+        memberNames[tag]?.let { member -> return listOfNotNull(selectedName, member).joinToString(" - ") }
         // A profile group: `shadowrocket-group:<Name>`, its members `shadowrocket-group:<Name>-policy-<id>`.
         ShadowrocketGroupMemberTag.matchEntire(tag)?.let { match ->
             val server = serverNames[match.groupValues[2].toIntOrNull()] ?: return tag

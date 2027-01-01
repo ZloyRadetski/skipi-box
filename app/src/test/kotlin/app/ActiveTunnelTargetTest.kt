@@ -5,6 +5,7 @@ package app
 
 import engine.stats.ProxyTrafficStatsRuntime
 import engine.xray.XrayTags
+import features.proxy.server.model.Custom
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.VLESS
 import org.junit.Assert.assertEquals
@@ -53,6 +54,29 @@ class ActiveTunnelTargetTest {
                 blockName = "Block",
             ),
         )
+    }
+
+    @Test
+    fun aRawBalancerShowsTheMemberItsProviderNamed() {
+        val state = AppState(
+            selectedProxyServerId = 100,
+            proxyServers = listOf(
+                ProxyServerState(
+                    id = 100,
+                    server = Custom(remarks = "Auto", configJson = """{"skipi":{"members":{"auto_a_0":"Node A"}},"outbounds":[{}]}"""),
+                    groupId = 0,
+                ),
+            ),
+        )
+        fun title(tag: String?) = state.activeTunnelTargetDisplayName(
+            runtime = ProxyTrafficStatsRuntime(serverName = "Auto", finalOutboundTag = XrayTags.PROXY, selectedServerId = 100),
+            activeOutboundTag = tag,
+            directName = "Direct",
+            blockName = "Block",
+        )
+        assertEquals("Auto \u2014 Node A", title("auto_a_0"))
+        assertEquals("Auto", title("direct"))
+        assertEquals("Auto", title(null))
     }
 
     /** The title applies the active profile to every server, so a ping result must not resolve it again. */

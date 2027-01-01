@@ -164,6 +164,21 @@ fun customXrayConfigProxyServerHosts(value: String): List<String> {
     return outbounds?.customProxyServerHosts().orEmpty()
 }
 
+/** What a provider tells SKIPI inside a raw config, next to Xray's own sections; Core is never given it. */
+internal const val CustomSkipiKey = "skipi"
+
+/**
+ * The names a provider gave to the outbounds of a raw config, by tag: `"skipi": {"members": {"<tag>": "<name>"}}`.
+ * With them SKIPI can say which server a balancer inside the config is using.
+ */
+fun customXrayConfigMemberNames(value: String): Map<String, String> = runCatching {
+    parseCustomXrayConfigJsonObject(value).objectValue(CustomSkipiKey)?.objectValue("members").orEmpty()
+        .mapNotNull { (tag, name) ->
+            (name as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf(String::isNotEmpty)?.let { tag to it }
+        }
+        .toMap()
+}.getOrDefault(emptyMap())
+
 internal fun String.customXrayConfigOutboundsOrNull(): JsonArray? {
     return runCatching {
         parseCustomXrayConfigJsonObject(this)["outbounds"] as? JsonArray

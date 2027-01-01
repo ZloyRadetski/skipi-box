@@ -18,14 +18,12 @@ import kotlinx.serialization.json.put
  * closes the rule list, so the profile's own "first outbound is the default" cannot leave through a direct
  * one. SKIPI's DNS route for its direct DNS upstream stays: it carries name lookups, not application
  * traffic, and the proxy's own address still has to be resolved. A profile with no proxy outbound is
- * returned as it is, because there is nothing to route to.
+ * returned as it is, because there is nothing to route to. A balancer keeps its members, but not a direct way out;
+ * [ownBalancerTag] is the one the profile sends everything else to, and it then closes the list.
  */
-fun JsonObject.withStrictFullTunnelRouting(): JsonObject {
+fun JsonObject.withStrictFullTunnelRouting(ownBalancerTag: String? = ownDefaultBalancerTag()): JsonObject {
     val outbounds = (this["outbounds"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-    val freedomTags = outbounds
-        .filter { outbound -> outbound.stringValue("protocol").equals(XrayProtocols.FREEDOM, ignoreCase = true) }
-        .mapNotNull { outbound -> outbound.stringValue("tag") }
-        .toSet() + XrayTags.DIRECT
+    val freedomTags = outbounds.freedomOutboundTags()
     val proxyTag = outbounds.firstOrNull { it.stringValue("tag") == XrayTags.PROXY }?.stringValue("tag")
         ?: outbounds.firstOrNull { outbound ->
             val protocol = outbound.stringValue("protocol")?.lowercase()
@@ -44,7 +42,7 @@ fun JsonObject.withStrictFullTunnelRouting(): JsonObject {
     return updated {
         put(
             "routing",
-            routing.updated {
+            routing.withoutDirectBalancerFallback(freedomTags, proxyTag).updated {
                 put(
                     "rules",
                     buildJsonArray {
@@ -53,7 +51,7 @@ fun JsonObject.withStrictFullTunnelRouting(): JsonObject {
                             buildJsonObject {
                                 put("network", "tcp,udp")
                                 put("outboundTag", proxyTag)
-                            },
+                            }.withBalancerFor(proxyTag, ownBalancerTag),
                         )
                     },
                 )

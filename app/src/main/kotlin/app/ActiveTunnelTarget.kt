@@ -6,7 +6,9 @@ package app
 import engine.stats.ProxyTrafficStatsRuntime
 import engine.xray.XrayTags
 import features.config.ShadowrocketPolicyGroupTagPrefix
+import features.proxy.server.model.Custom
 import features.proxy.server.model.StrategyGroup
+import features.proxy.server.model.customXrayConfigMemberNames
 
 /**
  * Resolves the target frozen into a running tunnel. For a balancer, the
@@ -51,7 +53,7 @@ internal fun AppState.activeTunnelTargetDisplayName(
             when {
                 policyGroupName != null -> policyGroupName.withObservedMember(displayedMember)
                 targetServer?.server is StrategyGroup -> targetServer.displayName().withObservedMember(displayedMember)
-                targetServer != null -> targetServer.displayName()
+                targetServer != null -> targetServer.displayName().withObservedMember(targetServer.ownMemberName(activeOutboundTag))
                 finalTag.startsWith(ShadowrocketPolicyGroupTagPrefix) -> {
                     finalTag.removePrefix(ShadowrocketPolicyGroupTagPrefix).withObservedMember(displayedMember)
                 }
@@ -122,10 +124,14 @@ internal fun List<ProxyServerState>.sameIgnoringLatency(other: List<ProxyServerS
     }
 }
 
-private fun String.withObservedMember(member: ProxyServerState?): String {
-    val memberName = member?.displayName().orEmpty()
-    return if (memberName.isBlank()) this else "$this \u2014 $memberName"
-}
+private fun String.withObservedMember(member: ProxyServerState?): String = withObservedMember(member?.displayName())
+
+private fun String.withObservedMember(memberName: String?): String =
+    if (memberName.isNullOrBlank()) this else "$this \u2014 $memberName"
+
+/** The server inside a raw balancer that carries the traffic, when its provider named it. */
+private fun ProxyServerState.ownMemberName(outboundTag: String?): String? =
+    (server as? Custom)?.takeIf { outboundTag != null }?.let { customXrayConfigMemberNames(it.configJson)[outboundTag] }
 
 private fun ProxyServerState.displayName(): String {
     val info = server.getInfo()

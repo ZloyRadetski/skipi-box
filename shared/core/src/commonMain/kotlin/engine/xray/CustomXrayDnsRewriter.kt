@@ -75,6 +75,8 @@ fun rewriteCustomXrayDnsConfigWithReport(request: CustomXrayDnsRewriteRequest): 
             routeDirectDns = request.dnsPlan.routingOptions.routeDirectDns,
             proxyDnsOutboundTag = outboundsRewrite.proxyOutboundTag,
             skipiRouting = request.skipiRouting,
+            ownBalancerTag = request.config.ownDefaultBalancerTag(),
+            ownLoopbackRules = request.config.ownLoopbackRules(),
         ),
     )
     // Only SKIPI's own rules decide; the JSON's are not parsed for it.
@@ -107,17 +109,19 @@ fun rewriteCustomXrayDnsConfigWithReport(request: CustomXrayDnsRewriteRequest): 
     }.orEmpty()
 
     // Xray-core reads keys case-insensitively, so SKIPI's observatory replaces every spelling of the JSON's one.
+    // Xray runs one prober, so the members join the burst one when the JSON's own balancers use that.
+    val ownBurst = request.config.sectionIgnoreCase("burstObservatory")
+    val proberKey = if (ownBurst != null) "burstObservatory" else "observatory"
+    val ownProber = ownBurst ?: request.config.sectionIgnoreCase("observatory")
     val replacedKeys = setOf("fakedns", "inbounds", "dns", "outbounds", "routing") + UntrustedCustomTopLevelKeys +
-        listOfNotNull("observatory".takeIf { extras?.observatory != null })
-    val ownObservatory = request.config.entries
-        .lastOrNull { (key, _) -> key.equals("observatory", ignoreCase = true) }?.value as? JsonObject
+        listOfNotNull(proberKey.lowercase().takeIf { extras?.observatory != null })
     val config = request.config.updatedWithoutIgnoreCase(replacedKeys) {
         put("inbounds", request.inbounds.toJsonObjectArray())
         put("dns", buildXrayDnsConfig(routedDns?.plan ?: request.dnsPlan))
         putIfNotNull("fakeDns", request.dnsPlan.fakeDns)
         put("outbounds", outbounds)
         put("routing", if (extras == null || extras.balancers.isEmpty()) routing else routing.withBalancers(extras.balancers))
-        extras?.observatory?.let { probe -> put("observatory", ownObservatory.mergedObservatory(probe)) }
+        extras?.observatory?.let { probe -> put(proberKey, ownProber.mergedObservatory(probe)) }
     }
     return CustomXrayDnsRewriteResult(config, unapplied)
 }
@@ -139,6 +143,9 @@ private fun JsonObject.withBalancers(added: List<JsonObject>): JsonObject {
         })
     }
 }
+
+private fun JsonObject.sectionIgnoreCase(name: String): JsonObject? =
+    entries.lastOrNull { (key, _) -> key.equals(name, ignoreCase = true) }?.value as? JsonObject
 
 /** The JSON's own observatory keeps its settings and also probes [added]'s subjects. */
 private fun JsonObject?.mergedObservatory(added: JsonObject): JsonObject {
@@ -219,6 +226,8 @@ private data class CustomDnsRoutingPlan(
     val routeDirectDns: Boolean,
     val proxyDnsOutboundTag: String?,
     val skipiRouting: CustomSkipiRouting? = null,
+    val ownBalancerTag: String? = null,
+    val ownLoopbackRules: List<JsonObject> = emptyList(),
 )
 
 private fun JsonObject.rewriteCustomDnsRouting(plan: CustomDnsRoutingPlan): JsonObject {
@@ -226,9 +235,21 @@ private fun JsonObject.rewriteCustomDnsRouting(plan: CustomDnsRoutingPlan): Json
     val skipiRules = plan.skipiRouting?.let { skipi ->
         plan.proxyDnsOutboundTag?.takeIf(String::isNotBlank)?.let { proxyTag -> skipi.rules(proxyTag) }
     }
-    val existingRules = skipiRules?.let { rules -> buildJsonArray { rules.forEach(::add) } }
+    val existingRules = skipiRules
+        ?.let { rules ->
+            JsonArray(
+                plan.ownLoopbackRules +
+                    rules.map { rule -> rule.withBalancerFor(plan.proxyDnsOutboundTag, plan.ownBalancerTag) },
+            )
+        }
         ?: routing.arrayValue("rules") ?: buildJsonArray {}
-    return routing.updated {
+    // "proxy" in SKIPI's rules is a promise; the JSON's own rules keep the way out their author chose.
+    val proxyTag = plan.proxyDnsOutboundTag
+    val base = if (skipiRules == null || proxyTag == null) routing else routing.withoutDirectBalancerFallback(
+        freedomTags = objects("outbounds").freedomOutboundTags(),
+        proxyTag = proxyTag,
+    )
+    return base.updated {
         if (skipiRules != null) plan.skipiRouting.domainStrategy?.let { strategy -> put("domainStrategy", strategy) }
         put(
             "rules",
@@ -240,7 +261,10 @@ private fun JsonObject.rewriteCustomDnsRouting(plan: CustomDnsRoutingPlan): Json
                     add(buildCustomDnsUpstreamRoute(XrayTags.DIRECT_DNS, XrayTags.DIRECT))
                 }
                 if (plan.routeProxyDns && !plan.proxyDnsOutboundTag.isNullOrBlank()) {
-                    add(buildCustomDnsUpstreamRoute(XrayTags.PROXY_DNS, plan.proxyDnsOutboundTag))
+                    add(
+                        buildCustomDnsUpstreamRoute(XrayTags.PROXY_DNS, plan.proxyDnsOutboundTag)
+                            .withBalancerFor(plan.proxyDnsOutboundTag, plan.ownBalancerTag),
+                    )
                 }
                 existingRules.forEach(::add)
             },

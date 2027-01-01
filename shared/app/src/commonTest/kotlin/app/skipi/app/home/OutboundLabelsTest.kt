@@ -35,6 +35,13 @@ class OutboundLabelsTest {
     }
 
     @Test
+    fun aMemberTheSelectedServersProviderNamedReadsServerDashMember() {
+        val named = labels.copy(memberNames = mapOf("auto_a_0" to "Helsinki"))
+        assertEquals("Selected - Helsinki", named.label("auto_a_0"))
+        assertEquals("auto_b_1", named.label("auto_b_1"))
+    }
+
+    @Test
     fun anUnknownTagStaysAsCoreReportedIt() {
         assertEquals("77", labels.label("77"))
         assertEquals("100-policy-9", labels.label("100-policy-9"))
