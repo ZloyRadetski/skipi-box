@@ -22,6 +22,7 @@ class DesktopServerLatencyTesterTest {
                 receivedHost = host
                 receivedPort = port
                 receivedTimeoutMillis = timeoutMillis
+                null
             },
             clock = sequenceClock(1_000_000L, 38_500_000L),
         ).measure("  edge.example  ", 443, Duration.ofSeconds(2))
@@ -58,7 +59,7 @@ class DesktopServerLatencyTesterTest {
     fun rejectsInvalidEndpointBeforeOpeningSocket() {
         var connectorCalled = false
         val tester = DesktopServerLatencyTester(
-            connector = DesktopTcpConnector { _, _, _ -> connectorCalled = true },
+            connector = DesktopTcpConnector { _, _, _ -> connectorCalled = true; null },
             clock = sequenceClock(0L),
         )
 
@@ -72,7 +73,7 @@ class DesktopServerLatencyTesterTest {
     fun roundsSubMillisecondTimeoutUpForSocketApi() {
         var timeoutMillis = 0
         val tester = DesktopServerLatencyTester(
-            connector = DesktopTcpConnector { _, _, receivedTimeout -> timeoutMillis = receivedTimeout },
+            connector = DesktopTcpConnector { _, _, receivedTimeout -> timeoutMillis = receivedTimeout; null },
             clock = sequenceClock(0L, 0L),
         )
 

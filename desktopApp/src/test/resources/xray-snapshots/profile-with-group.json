@@ -44,7 +44,8 @@
         "address": "https://1.1.1.1/dns-query",
         "domains": [
           "domain:a.example",
-          "domain:b.example"
+          "domain:b.example",
+          "domain:c.example"
         ],
         "skipFallback": true,
         "tag": "dns-direct"
@@ -53,7 +54,8 @@
         "address": "https://8.8.8.8/dns-query",
         "domains": [
           "domain:a.example",
-          "domain:b.example"
+          "domain:b.example",
+          "domain:c.example"
         ],
         "skipFallback": true,
         "tag": "dns-direct"

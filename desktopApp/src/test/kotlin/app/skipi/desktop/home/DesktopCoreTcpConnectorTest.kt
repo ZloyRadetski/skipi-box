@@ -24,7 +24,16 @@ class DesktopCoreTcpConnectorTest {
             .measure("server.example", 443, Duration.ofMillis(2_500))
 
         assertEquals(Triple("server.example", 443, 2_500), seen)
-        assertTrue(result is DesktopServerLatencyResult.Success)
+        assertEquals(DesktopServerLatencyResult.Success(31), result)
+    }
+
+    /** Core leaves the lookup of the server's name out of its number: through a tunnel it takes longer than the ping. */
+    @Test
+    fun theLatencyIsTheOneCoreMeasuredNotTheLengthOfTheCall() {
+        val result = tester { _, _, _ -> Thread.sleep(80); Result.success(7L) }
+            .measure("server.example", 443, Duration.ofSeconds(1))
+
+        assertEquals(DesktopServerLatencyResult.Success(7), result)
     }
 
     @Test

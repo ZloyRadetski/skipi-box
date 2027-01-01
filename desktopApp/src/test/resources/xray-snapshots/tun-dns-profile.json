@@ -43,7 +43,8 @@
       {
         "address": "1.1.1.1",
         "domains": [
-          "domain:a.example"
+          "domain:a.example",
+          "domain:b.example"
         ],
         "skipFallback": true,
         "tag": "dns-direct"

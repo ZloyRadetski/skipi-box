@@ -15,10 +15,12 @@ import app.skipi.app.proxy.XrayOutboundPlanningInput
 import engine.xray.XrayFragmentOutboundOptions
 import engine.xray.XrayMuxOutboundOptions
 import engine.xray.XrayOutboundTransportOptions
+import engine.xray.startupProxyServerHostDnsDomains
 import engine.xray.xrayDirectOutboundDomainStrategy
 import engine.xray.xrayWireguardDomainStrategy
 import engine.xray.XrayGeneratedConfigInput
 import engine.xray.buildGeneratedXrayConfig
+import features.proxy.server.model.serverHost
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonArray
@@ -151,7 +153,12 @@ object DesktopSelectedServerXrayConfigFactory {
             val dnsInputs = profile?.toDnsInputs() ?: DesktopDnsInputs(tunDns = tunVpnDns)
             val dnsPlan = planDesktopXrayDns(
                 inputs = dnsInputs,
-                startupProxyServerDomains = plan.proxyOutbounds.startupProxyServerDnsDomains(),
+                // Every server in the list, not only the connected one: a ping asks this DNS for their addresses, and
+                // the proxy DNS would give the ones meant for the tunnel's exit.
+                startupProxyServerDomains = (
+                    plan.proxyOutbounds.startupProxyServerDnsDomains() +
+                        records.map { record -> record.server.serverHost() }.startupProxyServerHostDnsDomains()
+                    ).distinct(),
                 ruleValidator = ruleValidator,
                 answerTunDns = answerTunDns,
             )

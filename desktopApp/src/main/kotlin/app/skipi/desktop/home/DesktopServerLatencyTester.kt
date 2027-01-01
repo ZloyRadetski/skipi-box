@@ -35,10 +35,13 @@ typealias DesktopServerTcpEndpoint = ProxyServerEndpoint
 /** Strategy/chain/custom entries have no single endpoint and therefore cannot be TCP-probed directly. */
 fun ProxyServer<*>.desktopTcpEndpointOrNull(): DesktopServerTcpEndpoint? = connectionEndpointOrNull()
 
-/** Opens and closes a TCP connection. Kept injectable so UI tests never need a network. */
+/**
+ * Opens and closes a TCP connection. Kept injectable so UI tests never need a network. Returns the milliseconds the
+ * connect took when the connector measured it itself, or null to have the whole call measured.
+ */
 fun interface DesktopTcpConnector {
     @Throws(IOException::class)
-    fun connect(host: String, port: Int, timeoutMillis: Int)
+    fun connect(host: String, port: Int, timeoutMillis: Int): Long?
 }
 
 /** Monotonic time source used exclusively for elapsed latency. */
@@ -53,8 +56,9 @@ fun interface DesktopMonotonicClock {
 internal class DesktopCoreTcpConnector(
     private val measure: (host: String, port: Int, timeoutMillis: Int) -> Result<Long>,
 ) : DesktopTcpConnector {
-    override fun connect(host: String, port: Int, timeoutMillis: Int) {
-        val failure = measure(host, port, timeoutMillis).exceptionOrNull() ?: return
+    override fun connect(host: String, port: Int, timeoutMillis: Int): Long? {
+        val result = measure(host, port, timeoutMillis)
+        val failure = result.exceptionOrNull() ?: return result.getOrNull()
         val message = failure.message.orEmpty()
         if ("timeout" in message || "deadline exceeded" in message) {
             throw SocketTimeoutException(message)
@@ -64,10 +68,11 @@ internal class DesktopCoreTcpConnector(
 }
 
 private object SocketDesktopTcpConnector : DesktopTcpConnector {
-    override fun connect(host: String, port: Int, timeoutMillis: Int) {
+    override fun connect(host: String, port: Int, timeoutMillis: Int): Long? {
         Socket().use { socket ->
             socket.connect(InetSocketAddress(host, port), timeoutMillis)
         }
+        return null
     }
 }
 
@@ -104,9 +109,9 @@ class DesktopServerLatencyTester(
 
         val startedAtNanos = clock.nowNanos()
         return try {
-            connector.connect(normalizedHost, port, timeoutMillis)
+            val measured = connector.connect(normalizedHost, port, timeoutMillis)
             val elapsedNanos = (clock.nowNanos() - startedAtNanos).coerceAtLeast(0)
-            DesktopServerLatencyResult.Success(elapsedNanos / NanosPerMillisecond)
+            DesktopServerLatencyResult.Success(measured ?: (elapsedNanos / NanosPerMillisecond))
         } catch (error: SocketTimeoutException) {
             DesktopServerLatencyResult.Timeout
         } catch (error: IOException) {

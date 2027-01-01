@@ -245,4 +245,34 @@ class DesktopTunDnsTest {
         assertEquals(listOf("1.1.1.1"), withDns.getValue("dns").jsonArray.map { it.jsonPrimitive.content })
         assertFalse("dns" in Json.parseToJsonElement(openedPlan(coreAnswersDns = false)).jsonObject)
     }
+
+    /** A ping asks the session for the address of any server in the list, and the tunnel's exit may be given another one. */
+    @Test
+    fun theNamesOfAllServersInTheListGoToTheDirectDns() {
+        val library = DesktopServerLibraries.select(
+            DesktopServerLibraries.add(
+                DesktopServerLibraries.add(
+                    DesktopServerLibrary(),
+                    ProxyServer.parse("vless://8b4a2b20-c533-4d13-a3e0-bb0a8d7eb9c6@alpha.example:443#Alpha"),
+                ),
+                ProxyServer.parse("vless://8b4a2b20-c533-4d13-a3e0-bb0a8d7eb9c6@beta.example:443#Beta"),
+            ),
+            serverId = 1,
+        )
+        val root = Json.parseToJsonElement(
+            buildProfileConfigGenerated(
+                profile = DesktopStoredConfig(id = 1, name = "P", content = "[Rule]\nFINAL,PROXY\n"),
+                serverLibrary = library,
+                options = DesktopAppSettings().toLocalProxyXrayConfigOptions(),
+                answerTunDns = true,
+            ).json,
+        ).jsonObject
+        val direct = root.getValue("dns").jsonObject.getValue("servers").jsonArray
+            .filterIsInstance<JsonObject>()
+            .filter { it["tag"]?.jsonPrimitive?.content == "dns-direct" }
+            .flatMap { it.getValue("domains").jsonArray.map { domain -> domain.jsonPrimitive.content } }
+
+        assertTrue(direct.any { "alpha.example" in it }, "$direct")
+        assertTrue(direct.any { "beta.example" in it }, "$direct")
+    }
 }
