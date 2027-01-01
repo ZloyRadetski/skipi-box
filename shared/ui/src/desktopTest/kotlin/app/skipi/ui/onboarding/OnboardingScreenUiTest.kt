@@ -11,11 +11,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.unit.dp
 import app.skipi.ui.resources.Res
 import app.skipi.ui.resources.onboarding_clipboard_import_btn
@@ -67,10 +72,10 @@ class OnboardingScreenUiTest {
         onScanQr = { null },
     )
 
-    private fun ComposeUiTest.showStep(step: OnboardingStep) {
+    private fun ComposeUiTest.showStep(step: OnboardingStep, width: Dp = 400.dp) {
         setContent {
             ProvideSkipiTheme(colors = LocalAppColors.current) {
-                Box(Modifier.size(400.dp, 800.dp)) { SkipiOnboardingScreen(state, actions) }
+                Box(Modifier.size(width, 800.dp)) { SkipiOnboardingScreen(state, actions) }
             }
         }
         repeat(onboardingSteps(state).indexOf(step)) {
@@ -104,6 +109,30 @@ class OnboardingScreenUiTest {
         onNodeWithText(followSystem).performScrollTo().performClick()
 
         assertEquals(listOf(0), accents)
+    }
+
+    /** They filled the width of the window: on a monitor each colour was a circle of some 600dp. */
+    @Test
+    fun theAccentColoursStaySmallOnAWideWindow() = runDesktopComposeUiTest(width = 2600, height = 800) {
+        showStep(OnboardingStep.Appearance, width = 2560.dp)
+        val dots = accentBounds()
+
+        assertEquals(1, dots.map { it.top }.distinct().size)
+        dots.forEach { assertEquals(48f, it.width.value, 1f) }
+    }
+
+    @Test
+    fun theAccentColoursFillTwoRowsOnAPhone() = runComposeUiTest {
+        showStep(OnboardingStep.Appearance)
+        val dots = accentBounds()
+
+        assertEquals(2, dots.map { it.top }.distinct().size)
+        assertEquals(4, dots.map { it.left }.distinct().size)
+        dots.forEach { assertEquals(71f, it.width.value, 1f) }
+    }
+
+    private fun ComposeUiTest.accentBounds() = OnboardingAccentColors.indices.map { index ->
+        onNodeWithTag(onboardingAccentTag(index + 1)).getUnclippedBoundsInRoot()
     }
 
     @Test

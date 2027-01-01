@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,8 @@ fun onboardingAccentIndex(systemAccent: Boolean, customAccent: Long?): Int = whe
     customAccent == null -> -1
     else -> OnboardingAccentColors.indexOf(customAccent).let { if (it < 0) -1 else it + 1 }
 }
+
+internal fun onboardingAccentTag(index: Int): String = "onboarding_accent_$index"
 
 enum class OnboardingStep { Welcome, Telegram, Permissions, Appearance, Import, Complete }
 
@@ -426,17 +430,7 @@ private fun AppearanceStep(state: SkipiOnboardingState, actions: SkipiOnboarding
                     onClick = { actions.onAccentSelected(0) },
                 )
                 Spacer(Modifier.height(12.dp))
-                // Two rows of equal circles: a single row squeezed the last colour to a sliver.
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OnboardingAccentColors.mapIndexed { index, color -> index + 1 to Color(color) }.chunked(4).forEach { rowItems ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            rowItems.forEach { (index, color) ->
-                                AccentDot(color, state.accentSeedIndex == index, Modifier.weight(1f)) { actions.onAccentSelected(index) }
-                            }
-                            repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
+                AccentColors(selectedIndex = state.accentSeedIndex, onSelected = actions.onAccentSelected)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -754,6 +748,34 @@ private fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Mo
         )
     }
 }
+
+/**
+ * One row of circles of a fixed size where it fits; on a phone two rows that fill the width, because a single row
+ * squeezed the last colour to a sliver.
+ */
+@Composable
+private fun AccentColors(selectedIndex: Int, onSelected: (Int) -> Unit) {
+    val colors = OnboardingAccentColors.mapIndexed { index, color -> index + 1 to Color(color) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val oneRow = maxWidth >= AccentDotSize * colors.size + AccentDotSpacing * (colors.size - 1)
+        Column(verticalArrangement = Arrangement.spacedBy(AccentDotSpacing)) {
+            colors.chunked(if (oneRow) colors.size else 4).forEach { rowItems ->
+                Row(horizontalArrangement = Arrangement.spacedBy(AccentDotSpacing)) {
+                    rowItems.forEach { (index, color) ->
+                        AccentDot(
+                            color = color,
+                            selected = selectedIndex == index,
+                            modifier = (if (oneRow) Modifier.size(AccentDotSize) else Modifier.weight(1f)).testTag(onboardingAccentTag(index)),
+                        ) { onSelected(index) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val AccentDotSize = 48.dp
+private val AccentDotSpacing = 12.dp
 
 @Composable
 private fun AccentDot(color: Color, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
