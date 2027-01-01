@@ -27,11 +27,16 @@ SKIPI no longer tells Android which network the tunnel runs over, because it did
 - "Proxy" for a raw server means the balancer its JSON sends everything else to, because the first outbound alone loses the other servers and the reserve. Ordinary raw servers with a reserve inside had the same fault as subscription balancers.
 - The provider only adds names of the members. Strategy and checks stay in Xray's own fields, because then older SKIPI versions, the JSON editor and SKIPI read the same settings.
 - Under SKIPI's own rules a balancer never falls back to direct, because the rule said proxy. The JSON's own rules keep the way out their author chose, except in the strict full tunnel.
+- This replaces the earlier decision of the same day to keep subscription balancers as raw JSON servers, because the user meant proxy groups shown among the servers of the subscription.
+- The group belongs to the subscription: a refresh overwrites the user's edits, because the user chose that over locking the editor.
+- Members are found by name in the same subscription. If one is missing, the balancer stays a raw server, because a group without it would quietly differ from what the provider set up.
+- The raw server fix stays needed: ordinary servers with a reserve inside are still raw JSON.
 
 ## Tried and ruled out
 - Marking background work as allowed once its settings were opened: it showed "allowed" after a refusal too.
 - Letting probes rest without touching the age of the results: it fails because results expire, every server then counts as dead and the first connection after a pause goes to the fallback.
 - Turning such a server into a SKIPI group: whoever has no rules in SKIPI would lose the rules written in the JSON, and the members would need hidden servers in the list.
+- The earlier objection that members would need hidden servers in the list was wrong where the provider lists every member as a server too.
 
 ## Watch out
 - Android tells whether it blocks leaks only to a running VPN service and only since Android 10; otherwise the row shows how to switch it on.
@@ -60,3 +65,7 @@ In the code: SkipiVpnService.establishTun, setUnderlyingNetworks; logcat Connect
 - Checked with a real core on one machine: a dead first server, then a second one stopped while running.
 
 In the code: CustomXrayOwnBalancer.kt, CustomXrayDnsRewriter.kt, CustomXrayStrictTunnel.kt, customXrayConfigMemberNames.
+- A group follows SKIPI's rules, not the rules written in the JSON. Whoever has no rules in SKIPI loses, for example, direct access to local sites, so this should ship together with a config that brings them.
+- CoreLogStorageTest.persistedAppRepositoryRoundTrips fails now and then under full load: it reads the file without waiting for the background write.
+
+In the code: ProvidedBalancer.kt, SubscriptionServerCollectionReconciler.kt, StrategyGroup.sourceBalancerTag.
