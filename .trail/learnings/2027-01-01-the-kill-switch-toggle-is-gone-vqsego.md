@@ -31,12 +31,14 @@ SKIPI no longer tells Android which network the tunnel runs over, because it did
 - The group belongs to the subscription: a refresh overwrites the user's edits, because the user chose that over locking the editor.
 - Members are found by name in the same subscription. If one is missing, the balancer stays a raw server, because a group without it would quietly differ from what the provider set up.
 - The raw server fix stays needed: ordinary servers with a reserve inside are still raw JSON.
+The rules of the balancer's JSON are stored in the group and apply while SKIPI has none of its own, because ordinary servers of the same subscription already work that way and different balancers need different rules. The earlier warning that such groups must ship together with a config is no longer true.
 
 ## Tried and ruled out
 - Marking background work as allowed once its settings were opened: it showed "allowed" after a refusal too.
 - Letting probes rest without touching the age of the results: it fails because results expire, every server then counts as dead and the first connection after a pause goes to the fallback.
 - Turning such a server into a SKIPI group: whoever has no rules in SKIPI would lose the rules written in the JSON, and the members would need hidden servers in the list.
 - The earlier objection that members would need hidden servers in the list was wrong where the provider lists every member as a server too.
+- One config with common rules for everybody: Wi-Fi and LTE servers treat torrents and local sites differently, and one config cannot do both.
 
 ## Watch out
 - Android tells whether it blocks leaks only to a running VPN service and only since Android 10; otherwise the row shows how to switch it on.
@@ -69,3 +71,7 @@ In the code: CustomXrayOwnBalancer.kt, CustomXrayDnsRewriter.kt, CustomXrayStric
 - CoreLogStorageTest.persistedAppRepositoryRoundTrips fails now and then under full load: it reads the file without waiting for the background write.
 
 In the code: ProvidedBalancer.kt, SubscriptionServerCollectionReconciler.kt, StrategyGroup.sourceBalancerTag.
+- An edited group keeps these rules; there is no screen that shows them.
+- On Desktop a raw server loses the rules of its JSON when the active profile is empty, on Android it keeps them. Groups keep them on both.
+
+In the code: GroupRouting.kt (providedRouting, toGroupRouting), StrategyGroup.sourceRouting.
