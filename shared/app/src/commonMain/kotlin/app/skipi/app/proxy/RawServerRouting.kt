@@ -94,6 +94,8 @@ fun rawServerSkipiRouting(
                     // The renderer also writes direct and block; the raw config has its own.
                     .filter { outbound -> outbound.getValue("tag").jsonPrimitive.content in added },
                 balancers = buildXrayBalancers(plan.balancers),
+                // The raw config may bring a prober of its own, so a rule's group is always probed by the plain one:
+                // a least load group then goes by the last delay instead of the spread.
                 observatory = buildXrayObservatory(
                     selectors = plan.observatorySelectors,
                     probeUrl = plan.observatoryProbeUrl,

@@ -83,6 +83,7 @@ fun buildGeneratedXrayConfig(input: XrayGeneratedConfigInput): XrayGeneratedConf
             fragment = input.fragment,
         ),
     )
+    val observatory = plan.observatoryEntry()
     val generated = GeneratedXrayConfig(
         log = input.log,
         dns = input.dnsOverride ?: buildXrayDnsConfig(routedDns.plan),
@@ -90,13 +91,8 @@ fun buildGeneratedXrayConfig(input: XrayGeneratedConfigInput): XrayGeneratedConf
         outbounds = outbounds,
         routing = buildXrayRouting(routingPlan.copy(rules = routedDns.rules)),
         fakeDns = dnsPlan.fakeDns,
-        observatory = buildXrayObservatory(
-            selectors = plan.observatorySelectors,
-            probeUrl = plan.observatoryProbeUrl,
-            probeInterval = plan.observatoryProbeInterval,
-            probeTimeout = plan.observatoryProbeTimeout,
-        ),
-        burstObservatory = null,
+        observatory = observatory?.takeIf { it.first == "observatory" }?.second,
+        burstObservatory = observatory?.takeIf { it.first == "burstObservatory" }?.second,
         collectTrafficStats = input.collectTrafficStats,
     )
     return XrayGeneratedConfigResult(

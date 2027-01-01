@@ -3,6 +3,8 @@
 
 package engine.xray
 
+import features.proxy.server.model.LeastLoadSettings
+import kotlin.test.assertNotNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -55,5 +57,52 @@ class XrayOutboundPlanTest {
         assertEquals("https://probe.example/check", observatory?.get("probeURL")?.jsonPrimitive?.content)
         assertEquals("10s", observatory?.get("probeInterval")?.jsonPrimitive?.content)
         assertNull(buildXrayObservatory(emptyList(), fallbackProbeUrl = "url", fallbackProbeInterval = "1m"))
+    }
+
+    @Test
+    fun aLeastLoadBalancerCarriesItsSettingsAndUsesTheBurstObservatory() {
+        val plan = XrayOutboundPlan(
+            proxyOutbounds = emptyList(),
+            balancers = listOf(
+                XrayBalancerPlan(
+                    tag = "lte",
+                    selector = "lte-",
+                    strategy = "leastLoad",
+                    leastLoad = LeastLoadSettings(expected = 2, baselines = listOf("1s"), maxRtt = "900ms", tolerance = 0.1),
+                ),
+            ),
+            observatorySelectors = listOf("lte-", "lte-"),
+            routeTargets = emptyMap(),
+            dnsHostServers = emptyList(),
+            observatoryProbeUrl = "https://probe.example/check",
+            observatoryProbeInterval = "30s",
+            observatoryProbeTimeout = "4s",
+            burstSampling = 5,
+        )
+
+        assertEquals(
+            """{"type":"leastLoad","settings":{"expected":2,"baselines":["1s"],"maxRTT":"900ms","tolerance":0.1}}""",
+            buildXrayBalancers(plan.balancers).single().getValue("strategy").toString(),
+        )
+        val (key, block) = assertNotNull(plan.observatoryEntry())
+        assertEquals("burstObservatory", key)
+        assertEquals(
+            """{"subjectSelector":["lte-"],"pingConfig":{"destination":"https://probe.example/check","interval":"30s",""" +
+                """"timeout":"4s","sampling":5}}""",
+            block.toString(),
+        )
+        assertEquals("observatory", plan.copy(burstSampling = null).observatoryEntry()?.first)
+        assertNull(plan.copy(burstSampling = null, observatorySelectors = emptyList()).observatoryEntry())
+    }
+
+    /** Two steadiest servers and nothing else: no baselines, or every server under the limit would join. */
+    @Test
+    fun settingsThatAreNotGivenAreNotWritten() {
+        val balancer = XrayBalancerPlan("wifi", "wifi-", "leastLoad", leastLoad = LeastLoadSettings(expected = 2))
+
+        assertEquals(
+            """{"type":"leastLoad","settings":{"expected":2}}""",
+            buildXrayBalancers(listOf(balancer)).single().getValue("strategy").toString(),
+        )
     }
 }

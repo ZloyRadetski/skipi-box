@@ -16,6 +16,7 @@ import features.proxy.server.list.isLatencyFailureText
 import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.Custom
+import features.proxy.server.model.LeastLoadSettings
 import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.StrategyGroupConstants
 import features.proxy.server.model.customXrayConfigPrimaryProxyOutbound
@@ -71,6 +72,7 @@ object XrayOutboundPlanner {
         private var observatoryProbeUrl: String? = null
         private var observatoryProbeInterval: String? = null
         private var observatoryProbeTimeout: String? = null
+        private var burstSampling: Int? = null
 
         fun build(): XrayOutboundPlan {
             val rawProxyTag = input.rawProxyTag
@@ -105,6 +107,7 @@ object XrayOutboundPlanner {
                 observatoryProbeInterval = observatoryProbeInterval
                     ?: DefaultBalancerProbeInterval.takeIf { balancers.isNotEmpty() },
                 observatoryProbeTimeout = observatoryProbeTimeout,
+                burstSampling = burstSampling,
                 skippedMemberIds = skippedMemberIds,
             )
         }
@@ -181,6 +184,7 @@ object XrayOutboundPlanner {
                         members = members,
                         selectedMemberId = matchingStrategy?.selectedMemberId,
                         keepsOrder = group.type.equals("fallback", ignoreCase = true),
+                        leastLoad = matchingStrategy?.leastLoad,
                         probe = BalancerProbe(
                             url = matchingStrategy?.probeUrl?.trim()?.takeIf(String::isNotEmpty)
                                 ?: group.url.trim().takeIf(String::isNotEmpty)
@@ -270,6 +274,7 @@ object XrayOutboundPlanner {
                 // A verified startup member is carried in selectedMemberId only for this generated
                 // config; for an ordered fallback it must also be Xray's real fallbackTag.
                 keepsOrder = strategyGroup.strategy == StrategyGroupConstants.TYPE_FALLBACK,
+                leastLoad = strategyGroup.leastLoad,
                 probe = BalancerProbe(
                     url = strategyGroup.probeUrl.trim().takeIf(String::isNotEmpty)
                         ?: input.subscriptionPingUrl.trim().takeIf(String::isNotEmpty),
@@ -294,14 +299,17 @@ object XrayOutboundPlanner {
             members: List<ProxyServerRow>,
             selectedMemberId: Int?,
             keepsOrder: Boolean,
+            leastLoad: LeastLoadSettings?,
             probe: BalancerProbe,
         ) {
+            val spread = leastLoad.takeIf { strategy == StrategyGroupConstants.TYPE_LEAST_LOAD }
             val usable = usableMembers(members, selectedMemberId)
             check(usable.isNotEmpty()) { "Balancer '$groupName' has no servers that can be started" }
             val selected = usable.firstOrNull { it.id == selectedMemberId }
             // An ordered fallback falls back to the head of its list, so the head must join a capped balancer.
             val orderedHead = usable.first().takeIf { keepsOrder }
-            val joined = if (strategy.isLatencyDriven()) {
+            // Whoever set the spread up chose the members with it: none is dropped for a delay measured once.
+            val joined = if (strategy.isLatencyDriven() && spread == null) {
                 usable.fastestFirst(listOfNotNull(selected, orderedHead).distinct(), BalancerProbeMemberLimit)
             } else {
                 usable
@@ -311,8 +319,9 @@ object XrayOutboundPlanner {
             observatoryProbeUrl = observatoryProbeUrl ?: probe.url
             observatoryProbeInterval = shorterProbeInterval(observatoryProbeInterval, probe.interval)
             observatoryProbeTimeout = observatoryProbeTimeout ?: probe.timeout
+            spread?.let { burstSampling = maxOf(burstSampling ?: 1, it.sampling) }
 
-            val shape = BalancerShape(strategy, joined.map { it.id }, fallbackMember.id)
+            val shape = BalancerShape(strategy, joined.map { it.id }, fallbackMember.id, spread)
             balancerTagsByShape[shape]?.let { existingTag ->
                 routeTargets[tag] = XrayRouteTarget(existingTag, XrayRouteTargetKind.Balancer)
                 return
@@ -327,6 +336,7 @@ object XrayOutboundPlanner {
                 selector = selector,
                 strategy = strategy,
                 fallbackTag = "$selector${fallbackMember.id}",
+                leastLoad = spread,
             )
             routeTargets[tag] = XrayRouteTarget(tag, XrayRouteTargetKind.Balancer)
         }
@@ -417,7 +427,12 @@ internal const val BalancerProbeMemberLimit = 16
 private const val DefaultBalancerProbeInterval = StrategyGroupConstants.DEFAULT_PROBE_INTERVAL
 
 /** What makes two balancers interchangeable. */
-private data class BalancerShape(val strategy: String, val memberIds: List<Int>, val fallbackMemberId: Int)
+private data class BalancerShape(
+    val strategy: String,
+    val memberIds: List<Int>,
+    val fallbackMemberId: Int,
+    val leastLoad: LeastLoadSettings?,
+)
 
 private class BalancerProbe(val url: String?, val interval: String?, val timeout: String?)
 

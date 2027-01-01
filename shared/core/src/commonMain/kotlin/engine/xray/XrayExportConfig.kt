@@ -83,20 +83,13 @@ object XrayExportConfig {
                 put("balancers", buildXrayBalancers(plan.balancers).toJsonObjectArray())
             }
         }
-        val observatory = buildXrayObservatory(
-            selectors = plan.observatorySelectors,
-            probeUrl = plan.observatoryProbeUrl,
-            probeInterval = plan.observatoryProbeInterval,
-            probeTimeout = plan.observatoryProbeTimeout,
-        )
-
         val config = buildJsonObject {
             put("log", buildJsonObject { put("loglevel", "warning") })
             put("dns", dns)
             put("inbounds", exportInbounds(input.localProxyPort))
             put("outbounds", outbounds)
             put("routing", routing)
-            observatory?.let { put("observatory", it) }
+            plan.observatoryEntry()?.let { (key, block) -> put(key, block) }
         }
         return XrayConfigJson.encodeToString(config) + "\n"
     }

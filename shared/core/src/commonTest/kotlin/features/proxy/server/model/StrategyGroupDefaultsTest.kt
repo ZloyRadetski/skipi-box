@@ -53,4 +53,14 @@ class StrategyGroupDefaultsTest {
         assertEquals("30s", loaded.probeInterval)
         assertFalse("tolerance" in loaded.encodePersistedProxyServer())
     }
+
+    @Test
+    fun leastLoadSettingsAreSavedCopiedAndToldApart() {
+        val settings = LeastLoadSettings(expected = 2, baselines = listOf("1s"), maxRtt = "1s", tolerance = 0.1, sampling = 5)
+        val group = StrategyGroup(remarks = "LTE", strategy = StrategyGroupConstants.TYPE_LEAST_LOAD, leastLoad = settings)
+
+        assertEquals(settings, (group.encodePersistedProxyServer().decodePersistedProxyServer() as StrategyGroup).leastLoad)
+        assertEquals(settings, StrategyGroup().apply { update(group) }.leastLoad)
+        assertFalse(group.connectionFingerprint() == group.copy(leastLoad = null).connectionFingerprint())
+    }
 }

@@ -69,6 +69,24 @@ fun String.toXrayBalancerStrategy(): String = when (trim().lowercase()) {
     else -> StrategyGroupConstants.TYPE_LEAST_PING
 }
 
+/**
+ * What makes a least load group real: the spread of several recent checks decides, not one delay. The names and
+ * meanings are Xray's. A group without these settings uses the single lowest delay, as it always did.
+ */
+@Serializable
+data class LeastLoadSettings(
+    /** How many of the steadiest members share the connections; with [baselines] at least that many do. */
+    val expected: Int = 1,
+    /** Spread limits such as "1s", tried in order until [expected] members fit one. */
+    val baselines: List<String> = emptyList(),
+    /** A member slower than this on average is left out; blank for no limit. */
+    val maxRtt: String = "",
+    /** The share of failed checks, 0 to 1, past which a member is left out; null for no limit. */
+    val tolerance: Double? = null,
+    /** How many checks a member's spread is taken from. */
+    val sampling: Int = 3,
+)
+
 @Serializable
 data class StrategyGroup(
     var remarks: String = "",
@@ -97,6 +115,8 @@ data class StrategyGroup(
     /** An explicit opt-in for the expensive first-start parallel probe race. */
     var enableBurstProbe: Boolean = false,
     var probeTimeout: String = "5s",
+    /** Used by the least load strategy only. */
+    var leastLoad: LeastLoadSettings? = null,
 ) : ProxyServer<StrategyGroup> {
     override fun getInfo(): ProxyServerInfo {
         val source = if (proxyServerIds.isNotEmpty()) {
@@ -132,6 +152,7 @@ data class StrategyGroup(
         probeUrl = other.probeUrl
         enableBurstProbe = other.enableBurstProbe
         probeTimeout = other.probeTimeout
+        leastLoad = other.leastLoad
     }
 
     override fun validateBasic(): List<ProxyServerValidationIssue> = validateFull()
@@ -143,7 +164,8 @@ data class StrategyGroup(
     }
 
     override fun connectionFingerprint(): String {
-        return "strategy|$remarks|$strategy|$subscriptionGroupId|$proxyServerIds|$wholeGroupIds|$filter|$filterGroupIds|$selectedMemberId|$displayMode"
+        return "strategy|$remarks|$strategy|$subscriptionGroupId|$proxyServerIds|$wholeGroupIds|$filter|$filterGroupIds|$selectedMemberId|$displayMode" +
+            leastLoad?.let { "|$it" }.orEmpty()
     }
 }
 

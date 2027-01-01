@@ -4,6 +4,7 @@
 package engine.xray
 
 import engine.network.NetworkDefaults
+import features.proxy.server.model.LeastLoadSettings
 import features.proxy.server.model.ProxyServer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -50,6 +51,7 @@ data class XrayBalancerPlan(
      * loopback default outbound, or a balancer can route to itself.
      */
     val fallbackTag: String? = null,
+    val leastLoad: LeastLoadSettings? = null,
 )
 
 /** Portable output of proxy, balancer, and route planning. */
@@ -62,6 +64,8 @@ data class XrayOutboundPlan(
     val observatoryProbeUrl: String? = null,
     val observatoryProbeInterval: String? = null,
     val observatoryProbeTimeout: String? = null,
+    /** How many checks a member is judged by; set when a balancer needs the burst observatory instead of the plain one. */
+    val burstSampling: Int? = null,
     /** Balancer members left out because they cannot run; the host says so in its log. */
     val skippedMemberIds: Set<Int> = emptySet(),
 )
@@ -75,11 +79,45 @@ fun buildXrayBalancers(plans: List<XrayBalancerPlan>): List<JsonObject> = plans.
             "strategy",
             buildJsonObject {
                 put("type", plan.strategy)
+                plan.leastLoad?.let { put("settings", it.toXraySettings()) }
             },
         )
         plan.fallbackTag?.let { fallbackTag ->
             put("fallbackTag", fallbackTag)
         }
+    }
+}
+
+private fun LeastLoadSettings.toXraySettings(): JsonObject = buildJsonObject {
+    put("expected", expected)
+    if (baselines.isNotEmpty()) put("baselines", buildJsonArray { baselines.forEach(::add) })
+    maxRtt.takeIf(String::isNotBlank)?.let { put("maxRTT", it) }
+    tolerance?.let { put("tolerance", it) }
+}
+
+/**
+ * The prober of this plan's balancers, as the config key it goes under and its block, or null without balancers.
+ * Xray runs one prober for all of them: the burst one when a least load balancer needs the spread of several checks.
+ */
+fun XrayOutboundPlan.observatoryEntry(): Pair<String, JsonObject>? {
+    val sampling = burstSampling
+        ?: return buildXrayObservatory(
+            selectors = observatorySelectors,
+            probeUrl = observatoryProbeUrl,
+            probeInterval = observatoryProbeInterval,
+            probeTimeout = observatoryProbeTimeout,
+        )?.let { "observatory" to it }
+    return "burstObservatory" to buildJsonObject {
+        put("subjectSelector", buildJsonArray { observatorySelectors.distinct().forEach(::add) })
+        put(
+            "pingConfig",
+            buildJsonObject {
+                put("destination", observatoryProbeUrl?.takeIf(String::isNotBlank) ?: NetworkDefaults.CONNECTIVITY_CHECK_URL)
+                put("interval", observatoryProbeInterval?.takeIf(String::isNotBlank) ?: "1m")
+                put("timeout", observatoryProbeTimeout?.takeIf(String::isNotBlank) ?: "5s")
+                put("sampling", sampling)
+            },
+        )
     }
 }
 

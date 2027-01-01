@@ -12,6 +12,7 @@ import features.config.ShadowrocketPolicyGroupTagPrefix
 import features.proxy.server.model.AmneziaWg
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.Custom
+import features.proxy.server.model.LeastLoadSettings
 import features.proxy.server.model.NaiveProxy
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.StrategyGroup
@@ -906,4 +907,31 @@ class XrayOutboundPlannerTest {
         groupId = 1,
         server = server,
     )
+
+    @Test
+    fun aLeastLoadGroupWithSettingsIsJudgedBySeveralChecksAndKeepsAllItsMembers() {
+        val members = (1..20).map { id -> node(id, "S$id", "s$id.example") }
+        val settings = LeastLoadSettings(expected = 2, sampling = 5)
+        fun planOf(strategy: String, leastLoad: LeastLoadSettings?) = StrategyGroup(
+            remarks = "LTE",
+            strategy = strategy,
+            proxyServerIds = members.map { it.id },
+            leastLoad = leastLoad,
+        ).let { group -> XrayOutboundPlanner.plan(input(selected = record(100, group), servers = listOf(record(100, group)) + members)) }
+
+        val plan = planOf(StrategyGroupConstants.TYPE_LEAST_LOAD, settings)
+        assertEquals(5, plan.burstSampling)
+        assertEquals(settings, plan.balancers.single().leastLoad)
+        assertEquals(20, plan.proxyOutbounds.size)
+
+        // A group without settings, and settings left behind by another strategy, work as before.
+        for (plain in listOf(
+            planOf(StrategyGroupConstants.TYPE_LEAST_LOAD, null),
+            planOf(StrategyGroupConstants.TYPE_LEAST_PING, settings),
+        )) {
+            assertNull(plain.burstSampling)
+            assertNull(plain.balancers.single().leastLoad)
+            assertEquals(BalancerProbeMemberLimit, plain.proxyOutbounds.size)
+        }
+    }
 }
