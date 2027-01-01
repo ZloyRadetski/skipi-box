@@ -64,8 +64,9 @@ class ProxyHomeLatencyRunnerTest {
         assertEquals(setOf("fast" to "fast-result", "slow" to "slow-result"), published.toSet())
     }
 
+    /** A server the cancelled ping did not reach was not measured: "Error" beside it would be untrue. */
     @Test
-    fun cancellationMapsPendingProbeFailureAndRetainsCompletedPublication() = runTest {
+    fun cancellationReportsNothingForPendingProbesAndRetainsCompletedPublication() = runTest {
         val pendingProbeStarted = CompletableDeferred<Unit>()
         val published = mutableListOf<Pair<String, String>>()
         val runner = ProxyHomeLatencyRunner<String, String>(
@@ -89,10 +90,7 @@ class ProxyHomeLatencyRunnerTest {
 
         job.cancelAndJoin()
 
-        assertEquals(
-            setOf("completed" to "completed-result", "pending" to "failed"),
-            published.toSet(),
-        )
+        assertEquals(listOf("completed" to "completed-result"), published)
     }
 
     @Test

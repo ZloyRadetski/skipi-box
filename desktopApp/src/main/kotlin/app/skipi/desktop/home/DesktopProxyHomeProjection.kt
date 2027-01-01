@@ -72,6 +72,7 @@ internal fun projectDesktopProxyHomeProjection(
                     enabled = subscription.enabled,
                     refreshing = subscription.id in refreshingSubscriptionIds,
                     pinging = subscription.id in pingingSubscriptionIds,
+                    canCancelPing = true,
                     updateIntervalHours = subscription.updateInterval,
                     usedBytes = saturatingByteSum(
                         subscription.metadata.trafficUploadBytes,

@@ -9,6 +9,13 @@ import features.proxy.server.model.StrategyGroup
 import features.proxy.server.model.hasMemberSource
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -36,8 +43,16 @@ internal class DesktopStrategyGroupAwareTester(
 
     private suspend fun limited(server: ProxyServer<*>): DesktopServerLatencyResult {
         val mine = CompletableDeferred<DesktopServerLatencyResult>()
-        val earlier = answers.putIfAbsent(server, mine)
-        if (earlier != null) return earlier.await()
+        while (true) {
+            val earlier = answers.putIfAbsent(server, mine) ?: break
+            try {
+                return earlier.await()
+            } catch (givenUp: CancellationException) {
+                // Another asker stopped waiting for the shared probe, not this one: measure it here.
+                currentCoroutineContext().ensureActive()
+                answers.remove(server, earlier)
+            }
+        }
         try {
             return probePlaces.withPermit { single(server) }.also(mine::complete)
         } catch (error: Throwable) {
@@ -58,6 +73,14 @@ internal class DesktopStrategyGroupAwareTester(
             ?: DesktopServerLatencyResult.Error("No member of the group answered")
     }
 }
+
+private val blockingProbes = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/**
+ * Runs a probe that cannot be interrupted once it waits on a socket. A cancelled ping leaves it to end on its own
+ * instead of standing still until the last connection attempt times out.
+ */
+internal suspend fun <T> awaitBlockingProbe(probe: () -> T): T = blockingProbes.async { probe() }.await()
 
 /** The failure text of a card: a strategy group without any source of members says so instead of "timeout". */
 internal fun desktopLatencyErrorText(

@@ -134,7 +134,10 @@ internal class DesktopProxyHomeEffectContext(
             testServers(group.serverIds.map(Int::toString))
         } ?: unsupported(desktopText(Res.string.desktop_home_server_group_not_found))
         is ProxyHomeEffect.PingSubscription -> effect.id.toIntOrNull()?.let { id ->
-            if (pingingSubscriptionIds.isNotEmpty()) {
+            if (id in pingingSubscriptionIds && onCancelLatencyTests != null) {
+                // Its hourglass is the same button: a second press stops the ping, as on Android.
+                invoke(onCancelLatencyTests)
+            } else if (pingingSubscriptionIds.isNotEmpty()) {
                 unsupported(desktopText(Res.string.desktop_home_wait_subscription_check))
             } else {
                 val groupId = DesktopProxyGroupIds.subscription(id)

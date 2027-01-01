@@ -6,6 +6,8 @@ package app.skipi.app.home
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -36,6 +38,8 @@ class ProxyHomeLatencyRunner<Target, Outcome>(
                             probeLimiter.invoke(runProbe)
                         }
                     } catch (error: Throwable) {
+                        // A cancelled run has no result for this server: it was not measured, so it did not fail.
+                        currentCoroutineContext().ensureActive()
                         onProbeFailure(error)
                     }
                     onResult(target, result)

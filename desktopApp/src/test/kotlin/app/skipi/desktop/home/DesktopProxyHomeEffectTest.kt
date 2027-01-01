@@ -205,6 +205,22 @@ class DesktopProxyHomeEffectTest {
     }
 
     @Test
+    fun pressingTheHourglassOfASubscriptionBeingPingedCancelsThePing() {
+        var starts = 0
+        var cancels = 0
+        val effects = DesktopProxyHomeEffectContext(
+            subscriptions = listOf(DesktopStoredSubscription(id = 7, url = "https://example.com/sub")),
+            pingingSubscriptionIds = setOf(7),
+            onPingSubscription = { _, _ -> starts += 1 },
+            onCancelLatencyTests = { cancels += 1 },
+        )
+
+        assertTrue(effects.handle(ProxyHomeEffect.PingSubscription("7")).isSuccess)
+
+        assertEquals(0 to 1, starts to cancels)
+    }
+
+    @Test
     fun desktopImportDialogIsManualInputAndQrSourceIsRejected() {
         var dialogOpens = 0
         val effects = DesktopProxyHomeEffectContext(onOpenImportDialog = { dialogOpens += 1 })

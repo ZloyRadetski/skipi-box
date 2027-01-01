@@ -8,6 +8,8 @@ import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.StrategyGroup
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -114,5 +116,48 @@ class DesktopStrategyGroupLatencyTest {
             .awaitAll()
 
         assertTrue(peak.get() <= 2, "peak probes ${peak.get()}")
+    }
+
+    /** A group gives up on a member it outran; the member's own row was waiting for the same probe. */
+    @Test
+    fun aServerWhoseSharedProbeWasGivenUpIsMeasuredAgain() = runBlocking {
+        val probes = java.util.concurrent.atomic.AtomicInteger()
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val shared = DesktopStrategyGroupAwareTester(
+            members = { emptyList() },
+            concurrency = 4,
+            single = {
+                if (probes.incrementAndGet() == 1) {
+                    started.complete(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                }
+                DesktopServerLatencyResult.Success(210)
+            },
+        )
+        val givenUp = async { shared.test(1, slow) }
+        started.await()
+        val row = async { shared.test(2, slow) }
+        kotlinx.coroutines.yield()
+        givenUp.cancel()
+
+        assertEquals(DesktopServerLatencyResult.Success(210), kotlinx.coroutines.withTimeout(5_000) { row.await() })
+    }
+
+    @Test
+    fun aCancelledPingDoesNotWaitForAProbeThatCannotBeInterrupted() = runBlocking {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val ping = launch(kotlinx.coroutines.Dispatchers.Default) {
+            awaitBlockingProbe {
+                started.complete(Unit)
+                release.await()
+            }
+        }
+        started.await()
+        try {
+            kotlinx.coroutines.withTimeout(2_000) { ping.cancelAndJoin() }
+        } finally {
+            release.countDown()
+        }
     }
 }

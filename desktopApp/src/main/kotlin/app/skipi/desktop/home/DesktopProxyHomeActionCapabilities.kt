@@ -103,7 +103,8 @@ internal fun desktopProxyHomeAvailableActions(
                 ?.serverIds
                 ?.any { serverId -> canTestById[serverId.toString()] == true } == true
     }
-    if (pingableSubscription && pingingSubscriptionIds.isEmpty()) add(ProxyHomeActionId.PingSubscription)
+    // While a subscription is being pinged the same action cancels that ping.
+    if (pingableSubscription && (pingingSubscriptionIds.isEmpty() || hasCancelableLatencyTests)) add(ProxyHomeActionId.PingSubscription)
     if (subscriptions.any { it.url.isNotBlank() } && !updatingSubscription) {
         add(ProxyHomeActionId.RefreshSubscription)
     }

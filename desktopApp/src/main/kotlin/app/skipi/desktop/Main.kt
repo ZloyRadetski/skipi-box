@@ -1401,7 +1401,7 @@ private fun runDesktopApplication(
                                     url = httpPingUrl,
                                     timeoutMillis = latencyTimeout.toMillis().toInt(),
                                 )
-                                else -> withContext(Dispatchers.IO) {
+                                else -> awaitBlockingProbe {
                                     latencyTester.measure(
                                         host = endpoint.host,
                                         port = endpoint.port,
