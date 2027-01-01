@@ -211,8 +211,8 @@
     <string name="settings_seamless_network_switching_summary">اجازه دهید اندروید به‌طور خودکار Wi-Fi یا داده همراه را بدون راه‌اندازی مجدد تونل انتخاب کند</string>
     <string name="settings_kill_switch">کیل سوییچ (Kill Switch)</string>
     <string name="settings_kill_switch_summary">تنظیمات اندروید را باز می‌کند تا VPN همیشه‌روشن و مسدودسازی اتصالات بدون VPN را فعال کنید</string>
-    <string name="settings_system_vpn_settings">تنظیمات سیستم VPN</string>
-    <string name="settings_system_vpn_settings_summary">پیکربندی VPN همیشه‌روشن و مسدودسازی اتصالات بدون VPN در اندروید</string>
+    <string name="settings_kill_switch_on">روشن: بدون VPN اینترنت مسدود می‌شود</string>
+    <string name="settings_kill_switch_off">خاموش. در تنظیمات اندروید VPN همیشه‌روشن و مسدودسازی اتصالات بدون VPN را فعال کنید</string>
     <string name="settings_traffic_stats_notification">نمایش آمار ترافیک</string>
     <string name="settings_traffic_stats_notification_summary">نمایش سرعت فعلی و کل ترافیک در اعلان‌ها</string>
     <string name="settings_traffic_stats_notification_refresh_interval">فاصله به‌روزرسانی</string>

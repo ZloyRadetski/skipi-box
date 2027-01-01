@@ -29,7 +29,6 @@ class SettingsSearchCatalogTest {
         vpn = VpnSettingsCapabilities(
             hevTun = false,
             killSwitch = false,
-            systemVpnSettings = false,
             batteryOptimization = false,
             wakeLock = false,
             seamlessSwitching = false,

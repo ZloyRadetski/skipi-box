@@ -41,7 +41,7 @@ class DesktopSettingsNavigationTest {
                             state = VpnSettingsState(
                                 tunSummary = "", hevTunEnabled = true,
                                 strictFullTunnelEnabled = false, autoConnectOnAppOpen = false, autoConnectOnBoot = false,
-                                killSwitchEnabled = false, batteryOptimizationUnrestricted = true, wakeLockEnabled = false,
+                                leakBlocking = null, batteryOptimizationUnrestricted = true, wakeLockEnabled = false,
                                 seamlessNetworkSwitchingEnabled = false,
                             ),
                             labels = rememberVpnSettingsLabels(),
@@ -50,8 +50,8 @@ class DesktopSettingsNavigationTest {
                             onBack = {},
                             onOpenTunSettings = {}, onHevTunChange = {},
                             onStrictFullTunnelChange = {}, onAutoConnectOnOpenChange = {}, onAutoConnectOnBootChange = {},
-                            onKillSwitchChange = {}, onBatteryOptimizationChange = {}, onWakeLockChange = {},
-                            onSeamlessSwitchingChange = {}, onOpenSystemVpnSettings = {}, onOpenNetworkAutomation = {},
+                            onBatteryOptimizationChange = {}, onWakeLockChange = {},
+                            onSeamlessSwitchingChange = {}, onOpenKillSwitch = {}, onOpenNetworkAutomation = {},
                         )
                     }
                 }

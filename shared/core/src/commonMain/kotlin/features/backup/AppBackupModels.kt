@@ -73,7 +73,6 @@ private object BackupDefaults {
     const val localHttpProxyPassword = ""
     const val enableVpnAppendHttpProxy = false
     const val enableVpnHevTun = true
-    const val enableKillSwitch = false
     const val enableStrictFullTunnel = false
     const val tunMtu = "1400"
     const val tunVpnDns = "8.8.8.8"
@@ -232,7 +231,6 @@ data class AppBackupSettings(
     val localHttpProxyPassword: String = BackupDefaults.localHttpProxyPassword,
     val enableVpnAppendHttpProxy: Boolean = BackupDefaults.enableVpnAppendHttpProxy,
     val enableVpnHevTun: Boolean = BackupDefaults.enableVpnHevTun,
-    val enableKillSwitch: Boolean = BackupDefaults.enableKillSwitch,
     val enableStrictFullTunnel: Boolean = BackupDefaults.enableStrictFullTunnel,
     val tunMtu: String = BackupDefaults.tunMtu,
     val tunVpnDns: String = BackupDefaults.tunVpnDns,

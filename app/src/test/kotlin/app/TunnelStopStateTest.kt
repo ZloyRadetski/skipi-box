@@ -11,7 +11,6 @@ class TunnelStopStateTest {
         val state = AppState(
             proxyRunning = true,
             selectedProxyServerId = 42,
-            enableKillSwitch = true,
             enableTrafficStatsNotification = true,
             unappliedRoutingRules = listOf("stale-rule"),
         )

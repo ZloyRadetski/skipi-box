@@ -236,7 +236,6 @@ class SettingsFieldInventoryTest {
         "enableFakeDns",
         "enableIpv6",
         "enableIpv6Prefer",
-        "enableKillSwitch",
         "enableResolveProxyServerDomain",
         "enableResourceFileNotifications",
         "enableSeamlessNetworkSwitching",

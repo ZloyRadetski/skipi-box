@@ -69,7 +69,6 @@ internal fun SharedPreferences.Editor.putAppState(
         .putString(KeyLocalHttpProxyPassword, state.localHttpProxyPassword)
         .putBoolean(KeyEnableVpnAppendHttpProxy, state.enableVpnAppendHttpProxy)
         .putBoolean(KeyEnableVpnHevTun, state.enableVpnHevTun)
-        .putBoolean(KeyEnableKillSwitch, state.enableKillSwitch)
         .putBoolean(KeyEnableStrictFullTunnel, state.enableStrictFullTunnel)
         .putString(KeyTunMtu, state.tunMtu)
         .putString(KeyTunVpnDns, state.tunVpnDns)

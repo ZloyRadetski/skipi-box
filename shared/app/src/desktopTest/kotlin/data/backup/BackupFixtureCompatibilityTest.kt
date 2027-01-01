@@ -68,6 +68,8 @@ class BackupFixtureCompatibilityTest {
     private val retiredSettings = setOf(
         // The server list columns setting was removed: the list is always one column.
         ".data.settings.proxyServerListLayout",
+        // The kill switch setting was removed: Android's own setting does that, and a lost tunnel always blocks traffic.
+        ".data.settings.enableKillSwitch",
     )
 
     private fun sameContent(path: String, before: JsonPrimitive, after: JsonPrimitive): Boolean {

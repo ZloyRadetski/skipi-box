@@ -17,7 +17,6 @@ class VpnSettingsCapabilitiesTest {
                 capabilities.strictFullTunnel,
                 capabilities.autoConnectOnBoot,
                 capabilities.killSwitch,
-                capabilities.systemVpnSettings,
                 capabilities.batteryOptimization,
                 capabilities.wakeLock,
                 capabilities.seamlessSwitching,

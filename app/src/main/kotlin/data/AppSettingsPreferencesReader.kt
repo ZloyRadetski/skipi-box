@@ -161,7 +161,6 @@ internal fun readAppState(preferences: SharedPreferences): AppState {
             KeyEnableVpnHevTun,
             defaults.enableVpnHevTun,
         ),
-        enableKillSwitch = preferences.getBoolean(KeyEnableKillSwitch, defaults.enableKillSwitch),
         enableStrictFullTunnel = preferences.getBoolean(
             KeyEnableStrictFullTunnel,
             defaults.enableStrictFullTunnel,

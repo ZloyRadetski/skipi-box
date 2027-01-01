@@ -41,7 +41,6 @@ fun AppState.withVpnSettingsReset(): AppState {
         localHttpProxyPassword = localHttpProxyPassword,
         enableVpnAppendHttpProxy = defaults.enableVpnAppendHttpProxy,
         enableVpnHevTun = defaults.enableVpnHevTun,
-        enableKillSwitch = defaults.enableKillSwitch,
         enableStrictFullTunnel = defaults.enableStrictFullTunnel,
         tunMtu = defaults.tunMtu,
         tunVpnDns = defaults.tunVpnDns,

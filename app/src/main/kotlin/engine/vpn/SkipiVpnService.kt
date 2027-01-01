@@ -1084,7 +1084,7 @@ class SkipiVpnService : VpnService() {
         AppLog.info(LogTag, "Physical network changed to $network; recreating TUN and proxy runtime")
         runCatchingCancellable {
             stopNativeRuntimes("network handover", finalStop = false)
-            // A stuck native runtime must not be restarted over; fail the recovery (kill switch semantics apply).
+            // A stuck native runtime must not be restarted over; fail the recovery.
             check(decideVpnStart(nativeHealth) == VpnStartDecision.Allowed) {
                 getString(R.string.error_vpn_native_runtime_dirty)
             }
@@ -1111,22 +1111,15 @@ class SkipiVpnService : VpnService() {
             AppLog.info(LogTag, "Recovered VPN runtime after physical network handover")
         }.onFailure { error ->
             AppLog.error(LogTag, "Failed to recover VPN runtime after physical network handover", error)
-            if (handoverRecoveryFailureAction(config.enableKillSwitch) == HandoverRecoveryFailureAction.HoldBlackhole) {
-                // The TUN is still established with no core behind it, so traffic is dropped, not leaked. The
-                // recovery is tried again on this same network: before, only another network change retried it,
-                // and the phone stayed offline until airplane mode made one.
-                val delayMillis = handoverRetryDelayMillis(handoverRecoveryFailures++)
-                handoverRetryNotBefore = android.os.SystemClock.elapsedRealtime() + delayMillis
-                physicalNetworkHandoverTracker.retryRecovery(network)
-                scheduleNetworkHandoverReconciliation(callback, delayMillis)
-                AppLog.warn(LogTag, "Kill switch: keeping the TUN up without a core; retrying the recovery in ${delayMillis}ms")
-                return@onFailure
-            }
-            stopVpn(ForegroundNotificationDisposition.Remove)
-            stateStore.update { state -> state.copy(proxyRunning = false) }
-            ProxyTrafficStatsRuntimeStore.clear(applicationContext)
-            ProxyTrafficStatsService.reconcile(applicationContext, null)
-            stopSelfOnMain()
+            // The TUN is still established with no core behind it, so traffic is dropped, not leaked: a VPN the user
+            // turned on never falls back to the open network by itself. The recovery is tried again on this same
+            // network: before, only another network change retried it, and the phone stayed offline until airplane
+            // mode made one.
+            val delayMillis = handoverRetryDelayMillis(handoverRecoveryFailures++)
+            handoverRetryNotBefore = android.os.SystemClock.elapsedRealtime() + delayMillis
+            physicalNetworkHandoverTracker.retryRecovery(network)
+            scheduleNetworkHandoverReconciliation(callback, delayMillis)
+            AppLog.warn(LogTag, "Keeping the TUN up without a core; retrying the recovery in ${delayMillis}ms")
         }
     }
 
@@ -1169,6 +1162,15 @@ class SkipiVpnService : VpnService() {
         /** The instance whose start produced the tunnel that is up; a destroyed older instance must not stop it. */
         @Volatile
         private var tunnelOwner: SkipiVpnService? = null
+
+        /**
+         * Whether Android blocks connections without this VPN. Only a running service may ask, and only since
+         * Android 10: null when there is no answer.
+         */
+        internal fun systemLeakBlocking(): Boolean? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !running) return null
+            return runCatching { tunnelOwner?.isLockdownEnabled }.getOrNull()
+        }
 
         private val memoryFreeInProgress = AtomicBoolean(false)
 

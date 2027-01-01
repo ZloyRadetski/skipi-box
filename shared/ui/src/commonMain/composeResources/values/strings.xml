@@ -248,10 +248,10 @@
     <string name="settings_seamless_network_switching_summary">Let Android automatically select Wi-Fi or mobile data without restarting the tunnel</string>
     <string name="settings_kill_switch">Kill Switch</string>
     <string name="settings_kill_switch_summary">Opens Android settings to enable Always-on VPN and block connections without VPN</string>
+    <string name="settings_kill_switch_on">On: Android blocks the internet without VPN</string>
+    <string name="settings_kill_switch_off">Off. Turn on Always-on VPN and block connections without VPN in Android settings</string>
     <string name="settings_strict_full_tunnel">Strict full tunnel</string>
     <string name="settings_strict_full_tunnel_summary">Routes managed app traffic through the selected tunnel and disables app exceptions and Direct rules.</string>
-    <string name="settings_system_vpn_settings">System VPN settings</string>
-    <string name="settings_system_vpn_settings_summary">Configure Android Always-on VPN and "Block connections without VPN"</string>
     <string name="settings_traffic_stats_notification">Show traffic statistics</string>
     <string name="settings_traffic_stats_notification_summary">Show current speed and total traffic in notifications</string>
     <string name="settings_traffic_stats_notification_refresh_interval">Refresh interval</string>

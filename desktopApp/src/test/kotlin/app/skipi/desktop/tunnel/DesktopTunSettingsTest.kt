@@ -343,7 +343,6 @@ class DesktopTunSettingsTest {
         assertFalse(capabilities.hevTun)
         assertTrue(capabilities.strictFullTunnel)
         assertFalse(capabilities.killSwitch)
-        assertFalse(capabilities.systemVpnSettings)
         assertFalse(capabilities.batteryOptimization)
         assertFalse(capabilities.wakeLock)
         assertFalse(capabilities.seamlessSwitching)

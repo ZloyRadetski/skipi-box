@@ -17,15 +17,3 @@ internal fun planVpnRoutes(): List<VpnRoute> = listOf(
     VpnRoute(NetworkDefaults.IPV4_ANY_ADDRESS, 0),
     VpnRoute(NetworkDefaults.IPV6_ANY_ADDRESS, 0),
 )
-
-internal enum class HandoverRecoveryFailureAction {
-    /** Tear the VPN down; traffic returns to the physical network. */
-    StopVpn,
-
-    /** Keep the TUN established without a core so traffic is dropped, not leaked. */
-    HoldBlackhole,
-}
-
-internal fun handoverRecoveryFailureAction(enableKillSwitch: Boolean): HandoverRecoveryFailureAction {
-    return if (enableKillSwitch) HandoverRecoveryFailureAction.HoldBlackhole else HandoverRecoveryFailureAction.StopVpn
-}

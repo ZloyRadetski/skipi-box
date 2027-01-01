@@ -135,7 +135,6 @@ data class AppState(
     /** Legacy: an older version had a second switch for the VPN's HTTP proxy. It is still read, so that choice keeps the inbound on. */
     val enableVpnAppendHttpProxy: Boolean = false,
     val enableVpnHevTun: Boolean = true,
-    val enableKillSwitch: Boolean = false,
     /** Applies a strict policy at tunnel start without rewriting the stored profile. */
     val enableStrictFullTunnel: Boolean = false,
     val tunMtu: String = VpnDefaults.MTU.toString(),

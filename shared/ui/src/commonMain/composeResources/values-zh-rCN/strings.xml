@@ -211,8 +211,8 @@
     <string name="settings_seamless_network_switching_summary">由 Android 自动选择 Wi-Fi 或移动数据，无需重启隧道</string>
     <string name="settings_kill_switch">Kill Switch (断网急停)</string>
     <string name="settings_kill_switch_summary">打开 Android 设置，以启用始终开启的 VPN 并阻止未使用 VPN 的连接</string>
-    <string name="settings_system_vpn_settings">系统 VPN 设置</string>
-    <string name="settings_system_vpn_settings_summary">配置 Android 始终开启的 VPN 及“阻止未使用 VPN 的连接”</string>
+    <string name="settings_kill_switch_on">已开启：未使用 VPN 时 Android 会阻止网络连接</string>
+    <string name="settings_kill_switch_off">已关闭。请在 Android 设置中启用始终开启的 VPN 并阻止未使用 VPN 的连接</string>
     <string name="settings_traffic_stats_notification">显示流量统计</string>
     <string name="settings_traffic_stats_notification_summary">在通知中显示当前速度和总流量</string>
     <string name="settings_traffic_stats_notification_refresh_interval">刷新间隔</string>

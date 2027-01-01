@@ -242,10 +242,8 @@ private fun MutableList<SettingsSearchEntry>.vpn(host: SettingsSearchHost) = pag
         keywords = "autostart startup login boot автозапуск вход загрузка системы",
         shown = can.autoConnectOnBoot && host.desktopVpnRows)
     row("settings_kill_switch", Res.string.settings_kill_switch, Res.string.settings_kill_switch_summary,
-        keywords = "killswitch block leak аварийный выключатель блокировать утечка", shown = can.killSwitch)
-    row("settings_system_vpn_settings", Res.string.settings_system_vpn_settings,
-        Res.string.settings_system_vpn_settings_summary,
-        keywords = "always on system android постоянный системные", shown = can.systemVpnSettings)
+        keywords = "killswitch block leak always on system android аварийный выключатель блокировать утечка постоянный системные",
+        shown = can.killSwitch)
     row("settings_battery_optimization", Res.string.settings_battery_optimization,
         keywords = "battery power saving background батарея энергосбережение фон аккумулятор",
         shown = can.batteryOptimization)

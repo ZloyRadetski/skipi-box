@@ -32,6 +32,7 @@ import app.skipi.ui.settings.SkipiVpnSettingsScreen
 import app.skipi.ui.settings.rememberVpnSettingsLabels
 import app.skipi.ui.settings.VpnSettingsState
 import app.skipi.ui.settings.tunSettingsSummary
+import engine.vpn.SkipiVpnService
 import system.isIgnoringBatteryOptimizations
 import system.openAppDetailsSettings
 import system.openBatteryOptimizationSettings
@@ -48,10 +49,14 @@ fun SettingsVpnPage(padding: PaddingValues) {
     val updateAppState = LocalUpdateAppState.current
     val sheetState = rememberSettingsSheetState(updateAppState)
     var unrestricted by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+    var leakBlocking by remember { mutableStateOf(SkipiVpnService.systemLeakBlocking()) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) unrestricted = isIgnoringBatteryOptimizations(context)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                unrestricted = isIgnoringBatteryOptimizations(context)
+                leakBlocking = SkipiVpnService.systemLeakBlocking()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -70,7 +75,7 @@ fun SettingsVpnPage(padding: PaddingValues) {
         strictFullTunnelEnabled = appState.enableStrictFullTunnel,
         autoConnectOnAppOpen = appState.autoConnectOnAppOpen,
         autoConnectOnBoot = appState.autoConnectOnBoot,
-        killSwitchEnabled = appState.enableKillSwitch,
+        leakBlocking = leakBlocking,
         batteryOptimizationUnrestricted = unrestricted,
         wakeLockEnabled = appState.enableWakeLock,
         seamlessNetworkSwitchingEnabled = appState.enableSeamlessNetworkSwitching,
@@ -88,16 +93,12 @@ fun SettingsVpnPage(padding: PaddingValues) {
             onStrictFullTunnelChange = { value -> updateAppState { it.copy(enableStrictFullTunnel = value) } },
             onAutoConnectOnOpenChange = { value -> updateAppState { it.copy(autoConnectOnAppOpen = value) } },
             onAutoConnectOnBootChange = { value -> updateAppState { it.copy(autoConnectOnBoot = value) } },
-            onKillSwitchChange = { enabled ->
-                updateAppState { it.copy(enableKillSwitch = enabled) }
-                if (enabled) openSystemVpnSettings(context)
-            },
             onBatteryOptimizationChange = { enabled ->
                 if (enabled) requestIgnoreBatteryOptimizations(context) else openBatteryOptimizationSettings(context)
             },
             onWakeLockChange = { value -> updateAppState { it.copy(enableWakeLock = value) } },
             onSeamlessSwitchingChange = { value -> updateAppState { it.copy(enableSeamlessNetworkSwitching = value) } },
-            onOpenSystemVpnSettings = { openSystemVpnSettings(context) },
+            onOpenKillSwitch = { openSystemVpnSettings(context) },
             onOpenNetworkAutomation = { navigator.push(Route.SettingsNetworkAutomation) },
         )
         SettingsBottomSheetsHost(

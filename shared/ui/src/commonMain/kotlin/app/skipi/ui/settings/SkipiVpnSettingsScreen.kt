@@ -6,7 +6,6 @@ package app.skipi.ui.settings
 import app.skipi.ui.settings.search.SettingsSearchAnchor
 import app.skipi.ui.settings.search.SettingsSearchFocusEffect
 import app.skipi.ui.settings.search.SettingsSearchPage
-import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SettingsEthernet
@@ -46,6 +45,8 @@ import app.skipi.ui.resources.settings_battery_optimization_restricted
 import app.skipi.ui.resources.settings_battery_optimization_unrestricted
 import app.skipi.ui.resources.settings_category_vpn
 import app.skipi.ui.resources.settings_kill_switch
+import app.skipi.ui.resources.settings_kill_switch_off
+import app.skipi.ui.resources.settings_kill_switch_on
 import app.skipi.ui.resources.settings_kill_switch_summary
 import app.skipi.ui.resources.settings_network_automation_summary
 import app.skipi.ui.resources.settings_network_automation_title
@@ -55,8 +56,6 @@ import app.skipi.ui.resources.settings_seamless_network_switching_summary
 import app.skipi.ui.resources.settings_stability_and_background
 import app.skipi.ui.resources.settings_strict_full_tunnel
 import app.skipi.ui.resources.settings_strict_full_tunnel_summary
-import app.skipi.ui.resources.settings_system_vpn_settings
-import app.skipi.ui.resources.settings_system_vpn_settings_summary
 import app.skipi.ui.resources.settings_tun
 import app.skipi.ui.resources.settings_wake_lock
 import app.skipi.ui.resources.settings_wake_lock_summary
@@ -75,7 +74,8 @@ data class VpnSettingsState(
     val strictFullTunnelEnabled: Boolean,
     val autoConnectOnAppOpen: Boolean,
     val autoConnectOnBoot: Boolean,
-    val killSwitchEnabled: Boolean,
+    /** Whether Android blocks connections without the VPN; null when it does not tell. */
+    val leakBlocking: Boolean?,
     val batteryOptimizationUnrestricted: Boolean,
     val wakeLockEnabled: Boolean,
     val seamlessNetworkSwitchingEnabled: Boolean,
@@ -97,8 +97,8 @@ data class VpnSettingsLabels(
     val killSwitchSectionTitle: String,
     val killSwitchTitle: String,
     val killSwitchSummary: String,
-    val systemVpnSettingsTitle: String,
-    val systemVpnSettingsSummary: String,
+    val killSwitchOnSummary: String,
+    val killSwitchOffSummary: String,
     val stabilitySectionTitle: String,
     val batteryOptimizationTitle: String,
     val batteryUnrestrictedSummary: String,
@@ -120,7 +120,6 @@ data class VpnSettingsCapabilities(
     val strictFullTunnel: Boolean = true,
     val autoConnectOnBoot: Boolean = true,
     val killSwitch: Boolean = true,
-    val systemVpnSettings: Boolean = true,
     val batteryOptimization: Boolean = true,
     val wakeLock: Boolean = true,
     val seamlessSwitching: Boolean = true,
@@ -143,8 +142,8 @@ fun rememberVpnSettingsLabels(): VpnSettingsLabels = VpnSettingsLabels(
     killSwitchSectionTitle = stringResource(Res.string.settings_kill_switch),
     killSwitchTitle = stringResource(Res.string.settings_kill_switch),
     killSwitchSummary = stringResource(Res.string.settings_kill_switch_summary),
-    systemVpnSettingsTitle = stringResource(Res.string.settings_system_vpn_settings),
-    systemVpnSettingsSummary = stringResource(Res.string.settings_system_vpn_settings_summary),
+    killSwitchOnSummary = stringResource(Res.string.settings_kill_switch_on),
+    killSwitchOffSummary = stringResource(Res.string.settings_kill_switch_off),
     stabilitySectionTitle = stringResource(Res.string.settings_stability_and_background),
     batteryOptimizationTitle = stringResource(Res.string.settings_battery_optimization),
     batteryUnrestrictedSummary = stringResource(Res.string.settings_battery_optimization_unrestricted),
@@ -171,11 +170,10 @@ fun SkipiVpnSettingsScreen(
     onStrictFullTunnelChange: (Boolean) -> Unit,
     onAutoConnectOnOpenChange: (Boolean) -> Unit,
     onAutoConnectOnBootChange: (Boolean) -> Unit,
-    onKillSwitchChange: (Boolean) -> Unit,
     onBatteryOptimizationChange: (Boolean) -> Unit,
     onWakeLockChange: (Boolean) -> Unit,
     onSeamlessSwitchingChange: (Boolean) -> Unit,
-    onOpenSystemVpnSettings: () -> Unit,
+    onOpenKillSwitch: () -> Unit,
     onOpenNetworkAutomation: () -> Unit,
     capabilities: VpnSettingsCapabilities = VpnSettingsCapabilities(),
     /** Host-owned rows shown above the shared ones, for settings only that host has. */
@@ -255,24 +253,20 @@ fun SkipiVpnSettingsScreen(
                         }
                     }
                 }
-                if (capabilities.killSwitch || capabilities.systemVpnSettings) item(key = "vpn_kill_switch") {
+                if (capabilities.killSwitch) item(key = "vpn_kill_switch") {
                     SmallTitle(text = labels.killSwitchSectionTitle)
                     SkipiSettingsSectionCard {
-                        if (capabilities.killSwitch) SettingsSearchAnchor("settings_kill_switch") {
-                            SwitchPreference(
+                        // Only Android can switch this on, so the row reports it and opens the system page.
+                        SettingsSearchAnchor("settings_kill_switch") {
+                            ArrowPreference(
                                 title = labels.killSwitchTitle,
                                 startAction = settingIcon(Icons.Rounded.Block),
-                                summary = labels.killSwitchSummary,
-                                checked = state.killSwitchEnabled,
-                                onCheckedChange = onKillSwitchChange,
-                            )
-                        }
-                        if (capabilities.systemVpnSettings) SettingsSearchAnchor("settings_system_vpn_settings") {
-                            ArrowPreference(
-                                title = labels.systemVpnSettingsTitle,
-                                startAction = settingIcon(Icons.Rounded.VpnKey),
-                                summary = labels.systemVpnSettingsSummary,
-                                onClick = onOpenSystemVpnSettings,
+                                summary = when (state.leakBlocking) {
+                                    true -> labels.killSwitchOnSummary
+                                    false -> labels.killSwitchOffSummary
+                                    null -> labels.killSwitchSummary
+                                },
+                                onClick = onOpenKillSwitch,
                             )
                         }
                     }

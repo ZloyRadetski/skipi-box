@@ -110,7 +110,7 @@ internal fun DesktopVpnSettings(
         strictFullTunnelEnabled = settings.enableStrictFullTunnel,
         autoConnectOnAppOpen = settings.autoConnectOnAppOpen,
         autoConnectOnBoot = settings.launchOnLogin,
-        killSwitchEnabled = false,
+        leakBlocking = null,
         batteryOptimizationUnrestricted = true,
         wakeLockEnabled = false,
         seamlessNetworkSwitchingEnabled = false,
@@ -140,11 +140,10 @@ internal fun DesktopVpnSettings(
                 )
             }
         },
-        onKillSwitchChange = {},
         onBatteryOptimizationChange = {},
         onWakeLockChange = {},
         onSeamlessSwitchingChange = {},
-        onOpenSystemVpnSettings = {},
+        onOpenKillSwitch = {},
         onOpenNetworkAutomation = onOpenNetworkAutomation,
         capabilities = desktopVpnSettingsCapabilities(),
         autoConnectOnBootIsLaunchOnLogin = true,

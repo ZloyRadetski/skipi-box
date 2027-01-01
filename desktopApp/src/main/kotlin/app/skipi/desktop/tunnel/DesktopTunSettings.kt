@@ -112,7 +112,6 @@ internal fun desktopVpnSettingsCapabilities() = VpnSettingsCapabilities(
     strictFullTunnel = true,
     autoConnectOnBoot = true,
     killSwitch = false,
-    systemVpnSettings = false,
     batteryOptimization = false,
     wakeLock = false,
     seamlessSwitching = false,

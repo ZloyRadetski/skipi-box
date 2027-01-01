@@ -25,20 +25,4 @@ class VpnLeakProtectionTest {
 
         assertEquals(routes.distinct(), routes)
     }
-
-    @Test
-    fun failedHandoverRecoveryKeepsTheTunnelBlackholedWhenKillSwitchIsOn() {
-        assertEquals(
-            HandoverRecoveryFailureAction.HoldBlackhole,
-            handoverRecoveryFailureAction(enableKillSwitch = true),
-        )
-    }
-
-    @Test
-    fun failedHandoverRecoveryStopsTheVpnWhenKillSwitchIsOff() {
-        assertEquals(
-            HandoverRecoveryFailureAction.StopVpn,
-            handoverRecoveryFailureAction(enableKillSwitch = false),
-        )
-    }
 }
