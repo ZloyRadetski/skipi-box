@@ -39,6 +39,11 @@ data class OutboundLabels(
         return tag.toIntOrNull()?.let(serverNames::get)?.takeIf(String::isNotBlank) ?: tag
     }
 
+    /** The member of the selected server behind [tag]: of its balancer, or named by the provider of a raw one. */
+    fun selectedMember(tag: String): String? = memberNames[tag]
+        ?: MemberTag.matchEntire(tag)?.takeIf { it.groupValues[1] == XrayTags.PROXY }
+            ?.let { match -> serverNames[match.groupValues[2].toIntOrNull()] }
+
     private fun groupName(tag: String): String? =
         if (tag == XrayTags.PROXY) selectedName else tag.toIntOrNull()?.let(serverNames::get)
 

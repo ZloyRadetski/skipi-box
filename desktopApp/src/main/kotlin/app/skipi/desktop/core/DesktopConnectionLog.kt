@@ -10,6 +10,7 @@ import app.skipi.app.home.ConnectionLogReader
 import app.skipi.app.home.ConnectionLogMessage
 import app.skipi.app.home.ConnectionLogSource
 import app.skipi.app.home.ConnectionLogState
+import app.skipi.app.home.RecentMember
 import app.skipi.app.home.OutboundLabels
 import app.skipi.app.home.connectionLogLevel
 import app.skipi.app.home.parseConnectionLogSnapshot
@@ -74,8 +75,14 @@ internal fun connectionLogThreshold(levelName: String): ConnectionLogLevel? =
 internal class DesktopConnectionLog(
     read: (Long) -> Result<String>,
     private val readMessages: (Long) -> DesktopLogFeedSnapshot = { DesktopLogFeedSnapshot(0, emptyList()) },
-    labels: () -> OutboundLabels? = { null },
+    private val labels: () -> OutboundLabels? = { null },
 ) {
+    private val mutableActiveMember = MutableStateFlow<String?>(null)
+    private val recentMember = RecentMember()
+
+    /** The server the selected balancer is using, as the latest connections show; null for anything else. */
+    val activeMember: StateFlow<String?> = mutableActiveMember.asStateFlow()
+
     private val mutableState = MutableStateFlow(ConnectionLogState())
     private val connections = ConnectionLogReader(labels = labels, read = read)
     private var messageCursor = 0L
@@ -100,7 +107,17 @@ internal class DesktopConnectionLog(
         mutableState.update { state -> state.append(items) }
     }
 
-    private fun newConnections(): List<ConnectionLogEntry> = connections.next()
+    private fun newConnections(): List<ConnectionLogEntry> = connections.next().also { entries ->
+        if (entries.isEmpty()) return@also
+        val named = labels() ?: return@also
+        entries.forEach { entry -> named.selectedMember(entry.outbound)?.let(recentMember::record) }
+        mutableActiveMember.value = recentMember.name
+    }
+
+    private fun forgetActiveMember() {
+        recentMember.clear()
+        mutableActiveMember.value = null
+    }
 
     private fun newMessages(): List<ConnectionLogMessage> {
         val snapshot = readMessages(messageCursor)
@@ -112,11 +129,13 @@ internal class DesktopConnectionLog(
     @Synchronized
     fun startSession() {
         connections.reset()
+        forgetActiveMember()
     }
 
     @Synchronized
     fun clear() {
         connections.reset()
+        forgetActiveMember()
         messageCursor = 0
         mutableState.update(ConnectionLogState::clear)
     }

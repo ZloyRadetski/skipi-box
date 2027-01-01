@@ -2049,6 +2049,7 @@ private fun runDesktopApplication(
                             connectionClock = connectionClock,
                             lastGroupStore = lists.lastGroupStore,
                             connectionLog = desktopConnectionLog.takeIf { desktopSettings.showConnectionLog },
+                            activeMember = desktopConnectionLog.activeMember.collectAsState().value,
                             updateBanner = desktopTopBanners(
                                 update = appUpdateState.bannerModel()?.let { banner ->
                                     {

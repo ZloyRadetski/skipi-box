@@ -176,6 +176,7 @@ internal fun DesktopProxyHome(
     onSetServersPinned: ((Set<Int>, Boolean) -> Unit)? = null,
     onSetSectionEdits: ((Int, features.subscription.SubscriptionSectionEdits) -> Unit)? = null,
     onCancelLatencyTests: (() -> Unit)? = null,
+    activeMember: String? = null,
     onTestConnection: ((Int) -> Unit)? = null,
     onPrepareSubscription: suspend (DesktopSubscriptionInstallUri) -> Result<String>,
     onImport: suspend (DesktopProxyImportInput) -> Result<String>,
@@ -391,7 +392,8 @@ internal fun DesktopProxyHome(
         tunnelSnapshot = desktopProxyHomeTunnelSnapshot(running = running, connecting = connecting),
         connectedSince = connectionClock.update(running),
         selectedServerId = serverLibrary.selectedServerId?.toString(),
-        selectedServerTitle = selectedTitle,
+        // As on Android: the balancer, and the server it is using.
+        selectedServerTitle = if (running && activeMember != null) "$selectedTitle \u2014 $activeMember" else selectedTitle,
         activeProfileName = activeProfileName,
         canToggleTunnel = canToggleTunnel,
         tunnelBusy = connecting,

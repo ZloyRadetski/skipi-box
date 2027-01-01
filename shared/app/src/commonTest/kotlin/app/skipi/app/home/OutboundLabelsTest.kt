@@ -42,6 +42,14 @@ class OutboundLabelsTest {
     }
 
     @Test
+    fun onlyTheSelectedServersMembersCountAsItsMembers() {
+        val named = labels.copy(memberNames = mapOf("auto_a_0" to "Helsinki"))
+        assertEquals("Frankfurt", named.selectedMember("proxy-policy-20"))
+        assertEquals("Helsinki", named.selectedMember("auto_a_0"))
+        listOf("proxy", "direct", "100-policy-20", "proxy-policy-9", "20").forEach { tag -> assertEquals(null, named.selectedMember(tag)) }
+    }
+
+    @Test
     fun anUnknownTagStaysAsCoreReportedIt() {
         assertEquals("77", labels.label("77"))
         assertEquals("100-policy-9", labels.label("100-policy-9"))

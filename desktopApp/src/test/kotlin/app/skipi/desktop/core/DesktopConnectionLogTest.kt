@@ -9,6 +9,7 @@ import app.skipi.app.home.ConnectionLogMessageRow
 import app.skipi.app.home.ConnectionLogRow
 import app.skipi.app.home.ConnectionLogSource
 import app.skipi.app.home.ConnectionLogState
+import app.skipi.app.home.OutboundLabels
 import features.logs.ParsedCoreLogLine
 import features.logs.parseCoreLogLine
 import features.logs.parseCoreLogTimeMillis
@@ -52,6 +53,29 @@ class DesktopConnectionLogTest {
 
         assertEquals(listOf(0L, 2L), cursors)
         assertEquals(listOf("c.test", "b.test", "a.test"), log.state.value.connections.map { it.host })
+    }
+
+    @Test
+    fun theMemberOfTheSelectedBalancerIsNamedUntilTheSessionEnds() {
+        fun entry(seq: Int, outbound: String) =
+            """{"seq":$seq,"time":1000,"host":"a.test","port":443,"network":"tcp","outbound":"$outbound"}"""
+        val replies = ArrayDeque(
+            listOf(
+                """{"seq":1,"entries":[${entry(1, "direct")}]}""",
+                """{"seq":3,"entries":[${entry(2, "proxy-policy-20")},${entry(3, "direct")}]}""",
+            ),
+        )
+        val log = DesktopConnectionLog(
+            read = { Result.success(replies.removeFirst()) },
+            labels = { OutboundLabels(serverNames = mapOf(20 to "Helsinki"), selectedName = "Auto") },
+        )
+
+        log.poll()
+        assertEquals(null, log.activeMember.value)
+        log.poll()
+        assertEquals("Helsinki", log.activeMember.value)
+        log.startSession()
+        assertEquals(null, log.activeMember.value)
     }
 
     @Test
