@@ -24,10 +24,14 @@ The user wants the subscription's least load balancers on SKIPI's own engine, tw
 
 Probes of such a balancer rest without traffic, because probing servers nobody uses only costs battery.
 SKIPI no longer tells Android which network the tunnel runs over, because it did so 0.75 s late: after Wi-Fi was switched off the VPN had no live network just as Android told the apps about the change, and Telegram showed "Waiting for network" for about a minute. The user confirmed on a phone with Android 17 that it is gone.
+- "Proxy" for a raw server means the balancer its JSON sends everything else to, because the first outbound alone loses the other servers and the reserve. Ordinary raw servers with a reserve inside had the same fault as subscription balancers.
+- The provider only adds names of the members. Strategy and checks stay in Xray's own fields, because then older SKIPI versions, the JSON editor and SKIPI read the same settings.
+- Under SKIPI's own rules a balancer never falls back to direct, because the rule said proxy. The JSON's own rules keep the way out their author chose, except in the strict full tunnel.
 
 ## Tried and ruled out
 - Marking background work as allowed once its settings were opened: it showed "allowed" after a refusal too.
 - Letting probes rest without touching the age of the results: it fails because results expire, every server then counts as dead and the first connection after a pause goes to the fallback.
+- Turning such a server into a SKIPI group: whoever has no rules in SKIPI would lose the rules written in the JSON, and the members would need hidden servers in the list.
 
 ## Watch out
 - Android tells whether it blocks leaks only to a running VPN service and only since Android 10; otherwise the row shows how to switch it on.
@@ -51,3 +55,8 @@ In the code: LeastLoadSettings, XrayOutboundPlan.observatoryEntry, burstSampling
 - Recreating the tunnel after a change is still needed: it is about the core's old sockets, not about what Android reports.
 
 In the code: SkipiVpnService.establishTun, setUnderlyingNetworks; logcat ConnectivityService "changed underlying networks".
+- Until the first checks finish, a second or two after start, connections use the first member. If that one is dead, they fail.
+- The ping of such a server measures its first outbound, not the best member.
+- Checked with a real core on one machine: a dead first server, then a second one stopped while running.
+
+In the code: CustomXrayOwnBalancer.kt, CustomXrayDnsRewriter.kt, CustomXrayStrictTunnel.kt, customXrayConfigMemberNames.
