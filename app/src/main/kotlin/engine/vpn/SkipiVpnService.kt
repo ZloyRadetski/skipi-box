@@ -106,7 +106,6 @@ class SkipiVpnService : VpnService() {
     private var multilink: AndroidMultilink? = null
     private var pendingNetworkHandover: PendingNetworkHandover? = null
     private val physicalNetworkHandoverTracker = PhysicalNetworkHandoverTracker<Network>()
-    private val underlyingNetworkTracker = UnderlyingNetworkTracker<Network>()
 
     /** Failed handover recoveries in a row on the current network, and the earliest time to try again (elapsed realtime). */
     private var handoverRecoveryFailures = 0
@@ -486,12 +485,11 @@ class SkipiVpnService : VpnService() {
         builder.applyApplicationPolicy(config)
         builder.applyAppendHttpProxy(config)
 
-        val pfd = builder.establish() ?: error(getString(R.string.error_vpn_tunnel_establish_failed))
-        underlyingNetworkTracker.reset()
-        if (config.enableSeamlessNetworkSwitching) {
-            runCatching { setUnderlyingNetworks(null) }
-        }
-        return pfd
+        // The network the tunnel runs over is never named (setUnderlyingNetworks): left alone, Android keeps it at the
+        // default network by itself and at once. Naming it from our callbacks came most of a second late, and a Wi-Fi
+        // that was switched off left the VPN without any network just when Android told the apps about the change:
+        // Telegram then showed "Waiting for network" for about a minute.
+        return builder.establish() ?: error(getString(R.string.error_vpn_tunnel_establish_failed))
     }
 
     private fun Builder.applyVpnRoutes(): Builder {
@@ -938,7 +936,6 @@ class SkipiVpnService : VpnService() {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                 .build()
             connectivityManager.registerNetworkCallback(request, callback)
-            updateUnderlyingNetworks(initialNetwork)
             AppLog.info(LogTag, "Registered physical-network handover observer (initial=$initialNetwork)")
         }.onFailure { error ->
             if (networkHandoverCallback === callback) {
@@ -1024,7 +1021,6 @@ class SkipiVpnService : VpnService() {
                 handoverRecoveryFailures = 0
                 handoverRetryNotBefore = 0L
             }
-            updateUnderlyingNetworks(currentNetwork)
             if (currentNetwork == null || !physicalNetworkHandoverTracker.hasPendingRecovery(currentNetwork)) {
                 return@withLock
             }
@@ -1062,20 +1058,6 @@ class SkipiVpnService : VpnService() {
         }
     }
 
-    private fun updateUnderlyingNetworks(network: Network?) {
-        runCatching {
-            underlyingNetworkTracker.update(network) { changed ->
-                setUnderlyingNetworks(changed?.let { arrayOf(it) }).also { updated ->
-                    if (!updated) {
-                        AppLog.warn(LogTag, "Could not update VPN underlying network: tunnel is no longer established")
-                    }
-                }
-            }
-        }.onFailure { error ->
-            AppLog.warn(LogTag, "Failed to update VPN underlying network", error)
-        }
-    }
-
     private suspend fun reloadRuntimeAfterNetworkHandover(
         config: VpnServiceStartConfig,
         network: Network,
@@ -1096,7 +1078,6 @@ class SkipiVpnService : VpnService() {
             tunFileDescriptor = newTun
             runCatching { previousTun?.close() }
                 .onFailure { error -> AppLog.warn(LogTag, "Failed to close previous TUN after network handover", error) }
-            updateUnderlyingNetworks(network)
             SkipiCoreRuntime.setSocketProtector { fd ->
                 this@SkipiVpnService.protect(fd)
             }
