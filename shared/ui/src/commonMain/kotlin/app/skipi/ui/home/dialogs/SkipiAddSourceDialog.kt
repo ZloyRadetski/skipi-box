@@ -36,8 +36,8 @@ import app.skipi.ui.resources.proxy_server_list_import_clipboard
 import app.skipi.ui.resources.proxy_server_list_import_file
 import app.skipi.ui.resources.subscription_add
 import app.skipi.ui.resources.subscription_invalid_url
-import app.skipi.ui.resources.subscription_url
 import app.skipi.ui.text.themedFontWeight
+import app.skipi.ui.subscription.subscriptionUrlLabel
 import features.proxy.server.model.ProxyServer
 import features.subscription.isValidManualSubscriptionUrl
 import org.jetbrains.compose.resources.stringResource
@@ -207,7 +207,7 @@ fun SkipiAddSourceDialog(
                 TextField(
                     value = subscriptionUrl,
                     onValueChange = onSubscriptionUrlChange,
-                    label = stringResource(Res.string.subscription_url),
+                    label = stringResource(subscriptionUrlLabel(subscriptionUrl)),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isSubmitting,
                 )

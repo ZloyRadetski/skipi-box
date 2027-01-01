@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import features.subscription.SubscriptionDeviceHeadersMode
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -271,7 +272,7 @@ fun SubscriptionGroupEditorDialog(
                     inputTransformation = InputTransformation {
                         url = asCharSequence().toString()
                     },
-                    label = stringResource(Res.string.subscription_url),
+                    label = stringResource(subscriptionUrlLabel(url)),
                     lineLimits = TextFieldLineLimits.SingleLine,
                 )
                 AnimatedVisibility(
@@ -699,3 +700,7 @@ private fun deviceHeadersModeTitle(mode: SubscriptionDeviceHeadersMode): String 
         SubscriptionDeviceHeadersMode.Disabled -> Res.string.subscription_device_headers_disabled
     },
 )
+
+/** An empty field shows its label where the address goes, in one line with the hint; next to an address it is only the name. */
+internal fun subscriptionUrlLabel(url: String): StringResource =
+    if (url.isBlank()) Res.string.subscription_url_empty else Res.string.subscription_url
