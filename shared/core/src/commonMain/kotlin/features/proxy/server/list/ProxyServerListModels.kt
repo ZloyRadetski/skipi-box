@@ -27,7 +27,6 @@ enum class ProxyServerListToolAction {
     RestartService,
     TestLatency,
     TestRealConnection,
-    UpdateSubscriptions,
     SetSortDefault,
     SetSortName,
     SetSortLatency,

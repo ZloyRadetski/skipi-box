@@ -353,7 +353,6 @@ internal class DesktopProxyHomeEffectContext(
     }
 
     private fun runServerTool(tool: ProxyHomeServerTool): Result<Unit> = when (tool) {
-        ProxyHomeServerTool.UpdateSubscriptions -> refreshAllSubscriptions()
         ProxyHomeServerTool.RestartService -> onRestartService?.let(::invoke)
             ?: unsupported(desktopText(Res.string.desktop_home_restart_not_connected))
         ProxyHomeServerTool.ResetTunnel -> onResetTunnel?.let(::invoke)

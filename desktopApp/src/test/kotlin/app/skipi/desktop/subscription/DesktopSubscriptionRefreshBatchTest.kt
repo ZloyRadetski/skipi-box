@@ -4,7 +4,6 @@
 package app.skipi.desktop
 
 import app.skipi.app.home.ProxyHomeEffect
-import app.skipi.app.home.ProxyHomeServerTool
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -41,7 +40,7 @@ class DesktopSubscriptionRefreshBatchTest {
     }
 
     @Test
-    fun serverToolAndHomeEffectUseTheSameBatchRefreshCallback() {
+    fun theHomeEffectRunsTheBatchRefreshCallback() {
         var calls = 0
         val context = DesktopProxyHomeEffectContext(
             subscriptions = listOf(DesktopStoredSubscription(id = 7, url = "https://example.test/sub")),
@@ -49,8 +48,7 @@ class DesktopSubscriptionRefreshBatchTest {
         )
 
         assertTrue(context.handle(ProxyHomeEffect.RefreshAllSubscriptions).isSuccess)
-        assertTrue(context.handle(ProxyHomeEffect.RunServerTool(ProxyHomeServerTool.UpdateSubscriptions)).isSuccess)
 
-        assertEquals(2, calls)
+        assertEquals(1, calls)
     }
 }

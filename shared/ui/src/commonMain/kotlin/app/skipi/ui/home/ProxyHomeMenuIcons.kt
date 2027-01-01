@@ -58,7 +58,6 @@ internal fun homeMenuActionIcon(id: String): ImageVector {
         "tool" -> when (name) {
             ProxyHomeServerTool.RestartService.name -> SkipiMenuIcons.Restart
             ProxyHomeServerTool.ResetTunnel.name -> SkipiMenuIcons.ResetTunnel
-            ProxyHomeServerTool.UpdateSubscriptions.name -> SkipiMenuIcons.RefreshAll
             ProxyHomeServerTool.DeleteDuplicateServers.name -> SkipiMenuIcons.Duplicates
             ProxyHomeServerTool.DeleteInvalidServers.name -> SkipiMenuIcons.Invalid
             else -> SkipiMenuIcons.DeleteAll

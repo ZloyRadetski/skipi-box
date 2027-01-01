@@ -27,8 +27,9 @@ class DesktopProxyHomeActionCapabilitiesTest {
         )
 
         assertTrue(ProxyHomeActionId.RefreshAllSubscriptions in capabilities.actions)
-        assertTrue(ProxyHomeActionId.RunServerTool in capabilities.actions)
-        assertEquals(setOf(ProxyHomeServerTool.UpdateSubscriptions), capabilities.serverTools)
+        // The menu offers the refresh itself, so "More" neither repeats it nor opens with nothing else in it.
+        assertEquals(emptySet(), capabilities.serverTools)
+        assertFalse(ProxyHomeActionId.RunServerTool in capabilities.actions)
     }
 
     @Test
@@ -62,10 +63,8 @@ class DesktopProxyHomeActionCapabilitiesTest {
         )
 
         assertFalse(ProxyHomeActionId.RefreshAllSubscriptions in missingCallback.actions)
-        assertFalse(ProxyHomeServerTool.UpdateSubscriptions in missingCallback.serverTools)
         assertFalse(ProxyHomeActionId.RunServerTool in missingCallback.actions)
         assertFalse(ProxyHomeActionId.RefreshAllSubscriptions in blankUrl.actions)
-        assertFalse(ProxyHomeServerTool.UpdateSubscriptions in blankUrl.serverTools)
         assertFalse(ProxyHomeActionId.RunServerTool in blankUrl.actions)
     }
 

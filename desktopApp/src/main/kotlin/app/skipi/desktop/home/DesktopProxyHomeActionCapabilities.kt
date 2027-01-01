@@ -33,9 +33,6 @@ internal fun desktopProxyHomeActionCapabilities(
     onSetSectionEdits: ((Int, features.subscription.SubscriptionSectionEdits) -> Unit)? = null,
 ): DesktopProxyHomeActionCapabilities {
     val serverTools = buildSet {
-        if (onRefreshAllSubscriptions != null && subscriptions.any { it.url.isNotBlank() }) {
-            add(ProxyHomeServerTool.UpdateSubscriptions)
-        }
         if (onDeleteDuplicateServers != null) add(ProxyHomeServerTool.DeleteDuplicateServers)
         if (onDeleteInvalidServers != null) add(ProxyHomeServerTool.DeleteInvalidServers)
         if (onRestartService != null) add(ProxyHomeServerTool.RestartService)
@@ -43,7 +40,7 @@ internal fun desktopProxyHomeActionCapabilities(
         if (onDeleteAllServers != null) add(ProxyHomeServerTool.DeleteAllServers)
     }
     val actions = buildSet {
-        if (ProxyHomeServerTool.UpdateSubscriptions in serverTools) {
+        if (onRefreshAllSubscriptions != null && subscriptions.any { it.url.isNotBlank() }) {
             add(ProxyHomeActionId.RefreshAllSubscriptions)
         }
         if (serverTools.isNotEmpty()) add(ProxyHomeActionId.RunServerTool)

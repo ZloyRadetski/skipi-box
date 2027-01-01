@@ -1180,15 +1180,12 @@ fun ProxyServerListPage(
                         val action = when (effect.tool) {
                             ProxyHomeServerTool.RestartService -> ProxyServerListToolAction.RestartService
                             ProxyHomeServerTool.ResetTunnel -> error("Handled above")
-                            ProxyHomeServerTool.UpdateSubscriptions -> ProxyServerListToolAction.UpdateSubscriptions
                             ProxyHomeServerTool.DeleteDuplicateServers -> ProxyServerListToolAction.DeleteDuplicateServers
                             ProxyHomeServerTool.DeleteInvalidServers -> ProxyServerListToolAction.DeleteInvalidServers
                             ProxyHomeServerTool.DeleteAllServers -> ProxyServerListToolAction.DeleteAllServers
                         }
                         if (action.isDeletion && proxyListState.enableDeletionConfirmation) {
                             homeDialogs = homeDialogs.copy(pendingToolDeletion = action)
-                        } else if (action == ProxyServerListToolAction.UpdateSubscriptions) {
-                            updateAllSubscriptions()
                         } else {
                             handleProxyServerListToolAction(
                                 action = action,
