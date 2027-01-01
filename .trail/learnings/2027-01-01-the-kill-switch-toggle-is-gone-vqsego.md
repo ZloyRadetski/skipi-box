@@ -20,9 +20,13 @@ The user asked for errors to be visible on Desktop. Home's status banner was rem
 Under TUN a ping looks a server's name up in the running session's DNS. The names of all servers in the list therefore go to the direct DNS, not only the connected one's: the proxy DNS gives the address meant for the tunnel's exit.
 
 The log uses Home's pull gesture; its own copy let two animations finish one refresh, which is what made the text jump.
+The user wants the subscription's least load balancers on SKIPI's own engine, two servers at once included, because lowest ping keeps switching servers. The settings are Xray's own and optional; a group without them keeps its old meaning, because what a strategy means is the user's call.
+
+Probes of such a balancer rest without traffic, because probing servers nobody uses only costs battery.
 
 ## Tried and ruled out
 - Marking background work as allowed once its settings were opened: it showed "allowed" after a refusal too.
+- Letting probes rest without touching the age of the results: it fails because results expire, every server then counts as dead and the first connection after a pause goes to the fallback.
 
 ## Watch out
 - Android tells whether it blocks leaks only to a running VPN service and only since Android 10; otherwise the row shows how to switch it on.
@@ -36,3 +40,9 @@ In the code: SkipiVpnService.systemLeakBlocking and reloadRuntimeAfterNetworkHan
 - None of this was tried in a running app yet.
 
 In the code: DesktopNotices, desktopMessageNeedsAttention, DesktopPaste, SkipiPullToRefreshController, startupProxyServerDomains in DesktopSelectedServerXrayConfigFactory; skipi-core MeasureTcpDelay and resolveServersBySession; targetOpaqueRowIsRemovedAndItsCompositeReferencesArePruned.
+- With baselines set, "expected" is a minimum, so every server under the limit gets connections. Exactly two servers means no baselines.
+- Xray runs one prober per config, so one such group switches every balancer of the config to the burst prober.
+- A raw server whose rules name such a group still uses the plain prober, because its config may bring its own.
+- Not measured on a device. The resting part needs the next Core release.
+
+In the code: LeastLoadSettings, XrayOutboundPlan.observatoryEntry, burstSampling; skipi-core patches/xray-observatory, app/observatory/burst.
