@@ -4,7 +4,7 @@
 package features.proxy.server.model
 
 /**
- * TLS client fingerprints of the bundled Xray core (v26.12.22, transport/internet/tls/tls.go).
+ * TLS client fingerprints of the bundled Xray core (v26.12.31, transport/internet/tls/tls.go).
  * The core lowercases the name. TLS accepts `unsafe` and `hellogolang`; REALITY refuses both.
  */
 
